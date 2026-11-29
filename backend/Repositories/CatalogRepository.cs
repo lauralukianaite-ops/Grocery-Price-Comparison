@@ -112,7 +112,25 @@ public class CatalogRepository : ICatalogRepository
                 .ThenBy(x => x.BestPrice).ThenBy(x => x.Item.Name).ThenBy(x => x.Item.Id)
         };
 
-        throw new NotImplementedException();
+        var totalCount = await sorted.CountAsync();
+
+        var pageItems = await sorted
+            .Skip((query.Page - 1) * query.PageSize)
+            .Take(query.PageSize)
+            .Select(x => x.Item)
+            .ToListAsync();
+
+        var pageIds = pageItems.Select(i => i.Id).ToList();
+        var offers = await latestPrices
+            .Where(p => pageIds.Contains(p.ItemId))
+            .Include(p => p.Store)
+            .ToListAsync();
+
+        var offersByItem = offers.ToLookup(p => p.ItemId);
+        foreach (var item in pageItems)
+            item.Prices = offersByItem[item.Id].ToList();
+
+        return new PageResult<Item>(pageItems,totalCount);
     }
 
 }
