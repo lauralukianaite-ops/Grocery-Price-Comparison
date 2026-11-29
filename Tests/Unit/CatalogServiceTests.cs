@@ -14,28 +14,27 @@ namespace backend.Tests;
 
 public class CatalogServiceTests
 {
-    private readonly Mock<IItemsRepository> _items = new();
+    private readonly Mock<ICatalogRepository> _catalog = new();
     private readonly Mock<IStoresRepository> _stores = new();
     private readonly CatalogService _service;
 
     public CatalogServiceTests()
     {
-        _service = new CatalogService(_items.Object, _stores.Object);
+        _service = new CatalogService(_catalog.Object, _stores.Object);
     }
 
     [Fact]
     public async Task GetCatalogAsync_OutOfRangePageAndPageSize_ClampsValuesBeforeCallingRepository()
     {
-        _items.Setup(r => r.GetLatestPricesWithStoreAsync(It.IsAny<string>(), It.IsAny<List<int>>()))
-              .ReturnsAsync(new List<Price>());
+        _catalog.Setup(r => r.GetCatalogPageAsync(It.IsAny<CatalogQuery>()))
+              .ReturnsAsync(new PageResult<Item>(new List<Item>(),0));
 
         var response = await _service.GetCatalogAsync(
             new CatalogQuery(0, 1000, null, null, CatalogSort.Name, null));
 
         Assert.Equal(1, response.Page);
         Assert.Equal(100, response.PageSize);
-        _items.Verify(r => r.GetLatestPricesWithStoreAsync(null, null), Times.Once);
-        _items.Verify(r => r.GetItemsAsync(), Times.Never);
+        _catalog.Verify(r => r.GetCatalogPageAsync(It.Is<CatalogQuery>(q => q.Page == 1 && q.PageSize == 100)), Times.Once);
     }
 
     [Fact]
@@ -50,8 +49,10 @@ public class CatalogServiceTests
             new() { ItemId = 1, Item = item, StoreId = 1, Store = iki, Cost = 1m, RecordedAt = DateTime.UtcNow }
         };
 
-        _items.Setup(r => r.GetLatestPricesWithStoreAsync(It.IsAny<string>(), It.IsAny<List<int>>()))
-              .ReturnsAsync(prices);
+        item.Prices = prices;
+
+        _catalog.Setup(r => r.GetCatalogPageAsync(It.IsAny<CatalogQuery>()))
+              .ReturnsAsync(new PageResult<Item>([item], 1));
 
         var response = await _service.GetCatalogAsync(
             new CatalogQuery(1, 12, null, null, CatalogSort.Name, null));

@@ -66,7 +66,7 @@ public class CatalogServiceIntegrationTests
                 ]
             });
         await context.SaveChangesAsync();
-        return (context, new CatalogService(new ItemsRepository(context), new StoresRepository(context)));
+        return (context, new CatalogService(new CatalogRepository(context), new StoresRepository(context)));
     }
 
     [Fact]
