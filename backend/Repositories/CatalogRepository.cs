@@ -62,6 +62,24 @@ public class CatalogRepository : ICatalogRepository
 
         }
 
+        var perItem = latestPrices
+            .GroupBy(p => p.ItemId)
+            .Select(g => new
+            {
+                ItemId = g.Key,
+                BestPrice = g.Min(p => p.Cost),
+                BestDiscount = g.Max(p =>
+                    p.RetailCost != null && p.RetailCost > 0 && p.RetailCost > p.Cost
+                        ? (p.RetailCost.Value - p.Cost) / p.RetailCost.Value
+                        : 0m)
+            });
+
+        var joined = itemsQuery.Join(
+            perItem,
+            item => item.Id,
+            stats => stats.ItemId,
+            (item, stats) => new { Item = item, stats.BestPrice, stats.BestDiscount });
+
         throw new NotImplementedException();
     }
 
