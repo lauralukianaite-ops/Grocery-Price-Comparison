@@ -3,6 +3,7 @@ using backend.Entities;
 using backend.Common;
 using backend.ValueObjects;
 using Microsoft.EntityFrameworkCore;
+using backend.Enums;
 
 namespace backend.Repositories;
 
@@ -79,6 +80,37 @@ public class CatalogRepository : ICatalogRepository
             item => item.Id,
             stats => stats.ItemId,
             (item, stats) => new { Item = item, stats.BestPrice, stats.BestDiscount });
+
+        if (query.MinPrice != null)
+        {
+            joined = joined.Where(entry => entry.BestPrice >= query.MinPrice.Value);
+        }
+
+        if (query.MaxPrice != null)
+        {
+            joined = joined.Where(entry => entry.BestPrice <= query.MaxPrice.Value);
+        }
+
+        if (query.DiscountedOnly)
+        {
+            joined = joined.Where(entry => entry.BestDiscount > 0);
+        }
+
+        var sorted = query.Sort switch
+        {
+            CatalogSort.PriceLow => joined.OrderBy(x => x.BestPrice)
+                .ThenBy(x => x.Item.Name).ThenBy(x => x.Item.Id),
+            CatalogSort.PriceHigh => joined.OrderByDescending(x => x.BestPrice)
+                .ThenBy(x => x.Item.Name).ThenBy(x => x.Item.Id),
+            CatalogSort.Name => joined.OrderBy(x => x.Item.Name).ThenBy(x => x.Item.Id),
+            CatalogSort.NameDescending => joined.OrderByDescending(x => x.Item.Name)
+                .ThenBy(x => x.Item.Id),
+            CatalogSort.DiscountLow => joined.OrderBy(x => x.BestDiscount)
+                .ThenBy(x => x.BestPrice).ThenBy(x => x.Item.Name)
+                .ThenBy(x => x.Item.Id),
+            _ => joined.OrderByDescending(x => x.BestDiscount)
+                .ThenBy(x => x.BestPrice).ThenBy(x => x.Item.Name).ThenBy(x => x.Item.Id)
+        };
 
         throw new NotImplementedException();
     }
