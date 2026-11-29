@@ -138,13 +138,17 @@ public class CatalogServiceIntegrationTests
         Assert.Equal(["Bananas", "Citrina", "Datule"], result.Items.Select(i => i.Name));
     }
 
-    [Fact]
-    public async Task GetCatalogAsync_WhenStoreFilterIsProvided_ReturnsOnlyThatStoresOffersCaseInsensitively()
+    [Theory]
+    [InlineData("rimi")]
+    [InlineData(" rimi ")]
+    [InlineData("RIMI")]
+    [InlineData(" Rimi")]
+    public async Task GetCatalogAsync_StoreFilterWithAnyCasingOrSpaces_ReturnsOnlyThatStoresOffers(string store)
     {
         var (context, service) = await SeedAsync();
         await using var _ = context;
 
-        var result = await service.GetCatalogAsync(Query(store: "rimi"));
+        var result = await service.GetCatalogAsync(Query(store: store));
 
         Assert.Equal(2, result.TotalCount);
         Assert.All(result.Items, i => Assert.All(i.Offers, p => Assert.Equal("Rimi", p.StoreName)));
