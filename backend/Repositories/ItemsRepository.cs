@@ -13,29 +13,6 @@ public class ItemsRepository : IItemsRepository
         _context = context;
     }
 
-    public async Task<List<Price>> GetLatestPricesWithStoreAsync(string? storeName = null, List<int>? storeIds = null)
-    {
-        var latestPrices = _context.Prices.AsNoTracking()
-            .Where(p => !_context.Prices.Any(n =>
-                n.ItemId == p.ItemId &&
-                n.StoreId == p.StoreId &&
-                (n.RecordedAt > p.RecordedAt ||
-                 (n.RecordedAt == p.RecordedAt && n.Id > p.Id))));
-
-        if (!string.IsNullOrWhiteSpace(storeName))
-            latestPrices = latestPrices.Where(p => p.Store!.Name.ToLower() == storeName);
-
-        if (storeIds is { Count: > 0 })
-        {
-            latestPrices = latestPrices.Where(price => storeIds.Contains(price.StoreId));
-        }
-
-        return await latestPrices
-            .Include(p => p.Store)
-            .Include(p => p.Item)
-            .ToListAsync();
-    }
-
     public async Task<List<Item>> GetItemsWithPriceAndStoreAsync()
     {
         return await _context.Items
