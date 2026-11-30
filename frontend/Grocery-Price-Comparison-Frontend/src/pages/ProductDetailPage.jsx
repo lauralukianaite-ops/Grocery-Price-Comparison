@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { ArrowLeft, Clock3, Store } from "lucide-react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { Badge } from "../components/ui/badge";
@@ -15,6 +16,7 @@ import {
 import { APP_ROUTES } from "../router/routes";
 import { cn } from "../lib/utils";
 import SimilarProducts from "../features/catalog/ui/SimilarProducts";
+import { getProductsByIds } from "../features/catalog/api/catalogApi";
 
 function resolveProduct(productId, routeProduct) {
   const requestedId = String(productId);
@@ -29,19 +31,43 @@ function resolveProduct(productId, routeProduct) {
 export default function ProductDetailPage() {
   const { productId } = useParams();
   const { state } = useLocation();
-  const product = resolveProduct(productId, state?.product);
+  const initialProduct = resolveProduct(productId, state?.product);
+  const canLoad = /^\d+$/.test(productId) && Number(productId) > 0 && Number(productId) <= 2147483647;
+  const [request, setRequest] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+  const requestKey = `${productId}:${attempt}`;
+
+  useEffect(() => {
+    if (initialProduct || !canLoad) return;
+    const controller = new AbortController();
+    getProductsByIds([productId], controller.signal)
+      .then(([product]) => {
+        if (!controller.signal.aborted) setRequest({ key: requestKey, product });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setRequest({ key: requestKey, failed: true });
+      });
+    return () => controller.abort();
+  }, [productId, initialProduct, canLoad, requestKey]);
+
+  const currentRequest = request?.key === requestKey ? request : null;
+  const product = initialProduct ?? currentRequest?.product;
 
   if (!product) {
+    const isLoading = canLoad && !currentRequest;
     return (
       <main
         id="main-content"
         tabIndex="-1"
         className="mx-auto w-full max-w-[var(--page-content-width)] px-4 py-16 text-center sm:px-6 lg:px-8 xl:px-10"
       >
-        <h1 className="text-3xl font-semibold tracking-tight">Product not found</h1>
-        <p className="mt-3 text-muted-foreground">
-          This product is not available in the current catalog.
-        </p>
+        <h1 className="text-3xl font-semibold tracking-tight">
+          {isLoading ? "Loading product…" : currentRequest?.failed ? "Could not load product" : "Product not found"}
+        </h1>
+        {currentRequest?.failed ? (
+          <button type="button" className={cn(buttonVariants(), "mt-6 mr-2")}
+            onClick={() => setAttempt((previous) => previous + 1)}>Retry</button>
+        ) : !isLoading && <p className="mt-3 text-muted-foreground">This product is not available in the current catalog.</p>}
         <Link
           className={cn(buttonVariants(), "mt-6")}
           to={APP_ROUTES.products}
