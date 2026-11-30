@@ -7,12 +7,12 @@ namespace backend.Services;
 
 public class CatalogService : ICatalogService
 {
-    private readonly IItemsRepository _itemsRepository;
+    private readonly ICatalogRepository _catalogRepository;
     private readonly IStoresRepository _storesRepository;
 
-    public CatalogService(IItemsRepository itemsRepository, IStoresRepository storesRepository)
+    public CatalogService(ICatalogRepository catalogRepository, IStoresRepository storesRepository)
     {
-        _itemsRepository = itemsRepository;
+        _catalogRepository = catalogRepository;
         _storesRepository = storesRepository;
     }
 
@@ -21,10 +21,10 @@ public class CatalogService : ICatalogService
         var normalized = query with
         {
             Page = Math.Max(query.Page, 1),
-            PageSize = Math.Clamp(query.PageSize, 1, 100)
+            PageSize = Math.Clamp(query.PageSize, 1, 100),
         };
 
-        var result = await _itemsRepository.GetCatalogPageAsync(normalized);
+        var result = await _catalogRepository.GetCatalogPageAsync(normalized);
 
         var catalogItems = result.Items.Select(item => new CatalogItemDto(
             item.Id,

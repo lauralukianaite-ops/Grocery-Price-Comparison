@@ -91,7 +91,7 @@ public class ItemsControllerTests
         await context.SaveChangesAsync();
 
         var catalogService = new CatalogService(
-            new ItemsRepository(context),
+            new CatalogRepository(context),
             new StoresRepository(context));
 
         var controller = new ItemsController(null!, null!, null!, catalogService);

@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 
-namespace backend.Services;
+namespace backend.Common;
 
 public static class TextSimilarity
 {
