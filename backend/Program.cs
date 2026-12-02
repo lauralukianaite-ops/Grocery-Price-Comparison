@@ -1,11 +1,14 @@
+using backend.Authorization;
 using backend.Data;
 using backend.Services;
 using Microsoft.EntityFrameworkCore;
 using backend.Repositories;
 using backend.Services.Interfaces;
 using System.Text.Json.Serialization;
+using System.Diagnostics;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 
+var startup = Stopwatch.StartNew();
 DotNetEnv.Env.Load();
 
 var builder = WebApplication.CreateBuilder(args);
@@ -32,8 +35,13 @@ else
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(connectionString));
 builder.Services.AddSingleton<IItemSimilarityIndex, ItemSimilarityIndex>();
+builder.Services.AddSingleton<IItemSimilarityIndexRefresher, ItemSimilarityIndexRefresher>();
+builder.Services.AddHostedService<ItemSimilarityIndexWorker>();
 builder.Services.AddScoped<IItemsRepository, ItemsRepository>();
-builder.Services.AddScoped<ICatalogRepository, CatalogRepository>();
+builder.Services.AddScoped<CatalogRepository>();
+builder.Services.AddScoped<ICatalogRepository>(services => services.GetRequiredService<CatalogRepository>());
+builder.Services.AddScoped<ISimilarityFallbackRepository>(services => services.GetRequiredService<CatalogRepository>());
+builder.Services.AddScoped<ISimilarityIndexRepository, SimilarityIndexRepository>();
 builder.Services.AddScoped<IBasketsRepository, BasketsRepository>();
 builder.Services.AddScoped<IStoresRepository, StoresRepository>();
 builder.Services.AddScoped<IUsersRepository, UsersRepository>();
@@ -66,19 +74,18 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         options.Audience = auth0Audience;
         options.MapInboundClaims = false;
     });
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(SimilarityIndexAuthorization.Configure);
 
 var app = builder.Build();
+app.Lifetime.ApplicationStarted.Register(() =>
+    app.Logger.LogInformation("API is listening. Startup took {ElapsedSeconds:F1} seconds.", startup.Elapsed.TotalSeconds));
 
-using (var scope = app.Services.CreateScope())
+await using (var scope = app.Services.CreateAsyncScope())
 {
-    var repo = scope.ServiceProvider.GetRequiredService<IItemsRepository>();
-    var index = scope.ServiceProvider.GetRequiredService<IItemSimilarityIndex>();
+    app.Logger.LogInformation("Checking store locations.");
     var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     await StoreLocationSeeder.SeedAsync(context);
-
-    var items = await repo.GetItemsWithPriceAndStoreAsync();
-    index.BuildOrUpdateIndex(items);
+    app.Logger.LogInformation("Store location check finished after {ElapsedSeconds:F1} seconds.", startup.Elapsed.TotalSeconds);
 }
 
 if (app.Environment.IsDevelopment())

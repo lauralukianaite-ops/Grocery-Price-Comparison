@@ -14,22 +14,23 @@ public class ItemSimilarityIndex : IItemSimilarityIndex
 {
     private static readonly char[] Separators = { ' ', ',', '-' };
 
-    private volatile List<PrecomputedItem> _indexedItems = new();
-    private readonly object _syncLock = new();
+    private volatile List<PrecomputedItem>? _indexedItems;
 
-    public void BuildOrUpdateIndex(IEnumerable<Item> items)
+    public bool IsReady => _indexedItems is not null;
+
+    public void BuildOrUpdateIndex(IEnumerable<Item> items, CancellationToken cancellationToken = default)
     {
-        var freshList = items.Select(item=>
+        var freshList = new List<PrecomputedItem>();
+        foreach (var item in items)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var normalized = TextSimilarity.Normalize(item.Name);
             var trigrams = TextSimilarity.ExtractTrigrams(normalized);
-            return new PrecomputedItem(item,normalized,trigrams);
-        }).ToList();
-
-        lock (_syncLock)
-        {
-            _indexedItems = freshList;
+            freshList.Add(new PrecomputedItem(item, normalized, trigrams));
         }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        _indexedItems = freshList;
     }
 
     public List<SimilarItemMatch> Find(string query, double threshold)
@@ -37,7 +38,7 @@ public class ItemSimilarityIndex : IItemSimilarityIndex
         var currentItems = _indexedItems;
         var normalizedQuery = TextSimilarity.Normalize(query);
 
-        if(string.IsNullOrEmpty(normalizedQuery) || currentItems.Count == 0)
+        if (string.IsNullOrEmpty(normalizedQuery) || currentItems is null || currentItems.Count == 0)
             return new List<SimilarItemMatch>();
 
         var queryTrigrams = TextSimilarity.ExtractTrigrams(normalizedQuery);

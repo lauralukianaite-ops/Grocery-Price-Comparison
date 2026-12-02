@@ -1,7 +1,9 @@
 ﻿using backend.Repositories;
 using backend.Services;
+using backend.Authorization;
 using backend.Services.Interfaces;
 using backend.ValueObjects;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace backend.Controllers;
@@ -76,9 +78,10 @@ public class ItemsController : ControllerBase
     [HttpGet("search/{itemName}")]
     public async Task<IActionResult> GetSimilarItems(
         string itemName,
-        [FromQuery] double threshold = ItemSimilarityService.DefaultThreshold)
+        [FromQuery] double threshold = ItemSimilarityService.DefaultThreshold,
+        CancellationToken cancellationToken = default)
     {
-        var similarItems = await _similarityService.GetSimilarItemsAsync(itemName, threshold);
+        var similarItems = await _similarityService.GetSimilarItemsAsync(itemName, threshold, cancellationToken);
         return Ok(similarItems);
     }
 
@@ -95,9 +98,11 @@ public class ItemsController : ControllerBase
         Ok(await _catalogService.GetStoresAsync());
 
     [HttpPost("refresh-index")]
-    public async Task<IActionResult> RefreshIndex()
+    [Authorize(Policy = SimilarityIndexAuthorization.Policy)]
+    public async Task<IActionResult> RefreshIndex(
+        [FromServices] IItemSimilarityIndexRefresher refresher, CancellationToken cancellationToken)
     {
-        await _similarityService.RefreshIndexAsync();
+        await refresher.RefreshAsync(cancellationToken);
         return NoContent();
     }
 }

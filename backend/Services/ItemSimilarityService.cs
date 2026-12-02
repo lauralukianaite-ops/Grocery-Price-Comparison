@@ -8,22 +8,18 @@ namespace backend.Services;
 public class ItemSimilarityService : IItemSimilarityService
 {
     public const double DefaultThreshold = 0.3;
+    private const int FallbackItemLimit = 50;
     private readonly IItemSimilarityIndex _similarityIndex;
-    private readonly IItemsRepository _repository;
+    private readonly ISimilarityFallbackRepository _fallbackRepository;
 
-    public ItemSimilarityService(IItemSimilarityIndex similarityIndex, IItemsRepository repository)
+    public ItemSimilarityService(IItemSimilarityIndex similarityIndex, ISimilarityFallbackRepository fallbackRepository)
     {
         _similarityIndex = similarityIndex ?? throw new ArgumentNullException(nameof(similarityIndex));
-        _repository = repository;
+        _fallbackRepository = fallbackRepository ?? throw new ArgumentNullException(nameof(fallbackRepository));
     }
 
-    public async Task RefreshIndexAsync()
-    {
-        var items = await _repository.GetItemsWithPriceAndStoreAsync();
-        _similarityIndex.BuildOrUpdateIndex(items);
-    }
-
-    public Task<SimilarItemsResponseDto> GetSimilarItemsAsync(string itemName, double threshold = DefaultThreshold)
+    public async Task<SimilarItemsResponseDto> GetSimilarItemsAsync(
+        string itemName, double threshold = DefaultThreshold, CancellationToken cancellationToken = default)
     {
         if (threshold < 0 || threshold > 1)
             throw new ArgumentOutOfRangeException(nameof(threshold), "Threshold must be between 0 and 1.");
@@ -31,17 +27,35 @@ public class ItemSimilarityService : IItemSimilarityService
         if (string.IsNullOrWhiteSpace(itemName))
             throw new ArgumentException("Item name can't be empty.");
 
-        var matches = _similarityIndex.Find(itemName, threshold);
+        var matches = _similarityIndex.IsReady
+            ? _similarityIndex.Find(itemName, threshold)
+            : await FindFallbackMatchesAsync(itemName, cancellationToken);
 
         var similarItems = matches.SelectMany(ToDtos).ToList();
 
-        var response = new SimilarItemsResponseDto(
+        return new SimilarItemsResponseDto(
             BaseItemName: itemName,
             Threshold: threshold,
             SimilarItems: similarItems
         );
 
-        return Task.FromResult(response);
+    }
+
+    private async Task<List<SimilarItemMatch>> FindFallbackMatchesAsync(string itemName, CancellationToken cancellationToken)
+    {
+        var normalizedName = TextSimilarity.Normalize(itemName);
+        if (normalizedName.Length == 0)
+            return [];
+
+        var items = await _fallbackRepository.FindSimilarityFallbackItemsAsync(normalizedName, FallbackItemLimit, cancellationToken);
+        var queryTrigrams = TextSimilarity.ExtractTrigrams(normalizedName);
+        return items.Select(item =>
+            {
+                var nameTrigrams = TextSimilarity.ExtractTrigrams(TextSimilarity.Normalize(item.Name));
+                return new SimilarItemMatch(item, TextSimilarity.CalculateJaccard(queryTrigrams, nameTrigrams));
+            })
+            .OrderByDescending(match => match.Score)
+            .ToList();
     }
 
     public double CalculateSimilarity(string firstName, string secondName)

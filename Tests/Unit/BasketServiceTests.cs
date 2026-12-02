@@ -6,6 +6,7 @@ using backend.Entities;
 using backend.Enums;
 using backend.Services;
 using backend.Repositories;
+using Moq;
 using Xunit;
 
 namespace backend.Tests;
@@ -19,7 +20,8 @@ public class BasketServiceTests
     private const double UserLongitude = 25.2797;
 
     private static readonly BasketService Service = 
-        new BasketService(null, null, new FakeDiscountService(null), new ItemSimilarityService(new ItemSimilarityIndex(), null), null);
+        new BasketService(null, null, new FakeDiscountService(null),
+            new ItemSimilarityService(new ItemSimilarityIndex(), Mock.Of<ISimilarityFallbackRepository>()), null);
 
     private static Item I(int id, string name)
     {
