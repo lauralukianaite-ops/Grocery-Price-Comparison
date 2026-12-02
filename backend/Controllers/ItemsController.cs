@@ -81,6 +81,12 @@ public class ItemsController : ControllerBase
         [FromQuery] double threshold = ItemSimilarityService.DefaultThreshold,
         CancellationToken cancellationToken = default)
     {
+        if (!double.IsFinite(threshold) || threshold is < 0 or > 1)
+        {
+            ModelState.AddModelError(nameof(threshold), "Threshold must be a finite number between 0 and 1.");
+            return ValidationProblem(ModelState);
+        }
+
         var similarItems = await _similarityService.GetSimilarItemsAsync(itemName, threshold, cancellationToken);
         return Ok(similarItems);
     }
