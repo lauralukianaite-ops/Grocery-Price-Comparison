@@ -1,4 +1,4 @@
-import { FlaskConical, PackageSearch } from "lucide-react";
+import { PackageSearch } from "lucide-react";
 import {
   Alert,
   AlertAction,
@@ -14,7 +14,6 @@ export default function CatalogResults({
   items,
   hasSearchOrFilters,
   isLoading,
-  isUsingSeededProducts,
   error,
   onRetry,
   onClearSearchAndFilters,
@@ -24,7 +23,7 @@ export default function CatalogResults({
     return <ProductGridSkeleton />;
   }
 
-  if (error && !isUsingSeededProducts) {
+  if (error) {
     return (
       <Alert className="py-4">
         <PackageSearch aria-hidden="true" />
@@ -39,22 +38,6 @@ export default function CatalogResults({
 
   return (
     <>
-      {isUsingSeededProducts && (
-        <Alert className="mb-5 py-4">
-          <FlaskConical aria-hidden="true" />
-          <AlertTitle>Showing sample products</AlertTitle>
-          <AlertDescription>
-            The live catalog is temporarily unavailable. Browse these sample
-            products or retry to load current store prices.
-          </AlertDescription>
-          <AlertAction>
-            <Button size="sm" variant="outline" onClick={onRetry}>
-              Retry
-            </Button>
-          </AlertAction>
-        </Alert>
-      )}
-
       {items.length > 0 ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {items.map((product) => (
