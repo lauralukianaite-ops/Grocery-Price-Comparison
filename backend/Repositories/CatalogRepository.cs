@@ -7,7 +7,7 @@ using backend.Enums;
 
 namespace backend.Repositories;
 
-public class CatalogRepository : ICatalogRepository
+public class CatalogRepository : ICatalogRepository, ISimilarityFallbackRepository
 {
     private readonly AppDbContext _context;
 
@@ -22,12 +22,7 @@ public class CatalogRepository : ICatalogRepository
             ? null
             : query.Store.Trim().ToLower();
 
-        var latestPrices = _context.Prices.AsNoTracking()
-            .Where(p => !_context.Prices.Any(n =>
-                n.ItemId == p.ItemId &&
-                n.StoreId == p.StoreId &&
-                (n.RecordedAt > p.RecordedAt ||
-                 (n.RecordedAt == p.RecordedAt && n.Id > p.Id))));
+        var latestPrices = CatalogOffers.Latest(_context);
 
         if (storeFilter is not null)
             latestPrices = latestPrices.Where(p => p.Store!.Name.ToLower() == storeFilter);
@@ -44,24 +39,8 @@ public class CatalogRepository : ICatalogRepository
             itemsQuery = itemsQuery.Where(i => query.ItemIds.Contains(i.Id));
         }
 
-        if(!string.IsNullOrWhiteSpace(query.Search))
-        {
-            var term = TextSimilarity.Normalize(query.Search);
-            // Match names without Lithuanian accents before counting results and selecting the page.
-            var searchableItems = itemsQuery.Select(item => new { Item = item, Name = item.Name.ToLower() });
-            foreach (var letter in "ąčęėįšųūž")
-            {
-                var accented = letter.ToString();
-                var plain = TextSimilarity.Normalize(accented);
-                searchableItems = searchableItems.Select(item => new
-                {
-                    item.Item,
-                    Name = item.Name.Replace(accented, plain)
-                });
-            }
-            itemsQuery = searchableItems.Where(item => item.Name.Contains(term)).Select(item => item.Item);
-
-        }
+        if (!string.IsNullOrWhiteSpace(query.Search))
+            itemsQuery = FindByName(itemsQuery, TextSimilarity.Normalize(query.Search));
 
         var perItem = latestPrices
             .GroupBy(p => p.ItemId)
@@ -120,17 +99,46 @@ public class CatalogRepository : ICatalogRepository
             .Select(x => x.Item)
             .ToListAsync();
 
-        var pageIds = pageItems.Select(i => i.Id).ToList();
-        var offers = await latestPrices
-            .Where(p => pageIds.Contains(p.ItemId))
-            .Include(p => p.Store)
-            .ToListAsync();
+        await CatalogOffers.LoadForItemsAsync(_context, pageItems, latestPrices);
+        return new PageResult<Item>(pageItems, totalCount);
+    }
 
-        var offersByItem = offers.ToLookup(p => p.ItemId);
-        foreach (var item in pageItems)
-            item.Prices = offersByItem[item.Id].ToList();
+    public async Task<List<Item>> FindSimilarityFallbackItemsAsync(
+        string normalizedName, int limit, CancellationToken cancellationToken)
+    {
+        var pricedItems = _context.Items.AsNoTracking().Where(item => item.Prices.Any());
+        var items = await FindByName(pricedItems, normalizedName, prioritizeMatches: true)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+        await CatalogOffers.LoadForItemsAsync(_context, items, cancellationToken: cancellationToken);
+        return items;
+    }
 
-        return new PageResult<Item>(pageItems,totalCount);
+    private static IQueryable<Item> FindByName(IQueryable<Item> items, string term, bool prioritizeMatches = false)
+    {
+        // Match names without Lithuanian accents before selecting candidates.
+        var searchableItems = items.Select(item => new { Item = item, Name = item.Name.ToLower() });
+        foreach (var letter in "ąčęėįšųūž")
+        {
+            var accented = letter.ToString();
+            var plain = TextSimilarity.Normalize(accented);
+            searchableItems = searchableItems.Select(item => new
+            {
+                item.Item,
+                Name = item.Name.Replace(accented, plain)
+            });
+        }
+
+        var matches = searchableItems.Where(item => item.Name.Contains(term));
+        if (prioritizeMatches)
+        {
+            matches = matches.OrderByDescending(item => item.Name == term)
+                .ThenByDescending(item => item.Name.StartsWith(term))
+                .ThenBy(item => item.Name)
+                .ThenBy(item => item.Item.Id);
+        }
+
+        return matches.Select(item => item.Item);
     }
 
 }
