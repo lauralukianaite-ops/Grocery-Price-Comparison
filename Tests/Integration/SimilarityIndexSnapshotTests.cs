@@ -48,11 +48,11 @@ public sealed class SimilarityIndexSnapshotTests
             await using var context = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
                 .UseNpgsql(connectionString.ConnectionString).Options);
             var repository = new SimilarityIndexRepository(context);
-            var progress = new List<(int Loaded, int Total)>();
-            var firstSnapshot = await repository.LoadSnapshotAsync((loaded, total) =>
+            var progress = new List<SimilarityIndexLoadProgress>();
+            var firstSnapshot = await repository.LoadSnapshotAsync(update =>
             {
-                progress.Add((loaded, total));
-                if (loaded != 1000)
+                progress.Add(update);
+                if (update.Loaded != 1000)
                     return;
 
                 using var readOnly = context.Database.GetDbConnection().CreateCommand();
@@ -67,11 +67,11 @@ public sealed class SimilarityIndexSnapshotTests
                 scraperCommit.ExecuteNonQuery();
             }, token);
 
-            Assert.Equal([(0, 1001), (1000, 1001), (1001, 1001)], progress);
+            Assert.Equal([new(0, 1001), new(1000, 1001), new(1001, 1001)], progress);
             Assert.Equal(1001, firstSnapshot.Count);
             Assert.Equal(2m, Assert.Single(firstSnapshot.Single(item => item.Id == 1001).Prices).Cost);
 
-            var nextSnapshot = await repository.LoadSnapshotAsync((_, _) => { }, token);
+            var nextSnapshot = await repository.LoadSnapshotAsync(_ => { }, token);
             Assert.Equal(1002, nextSnapshot.Count);
             Assert.Equal(3m, Assert.Single(nextSnapshot.Single(item => item.Id == 1001).Prices).Cost);
         }

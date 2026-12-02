@@ -108,7 +108,7 @@ public class ItemsController : ControllerBase
     public async Task<IActionResult> RefreshIndex(
         [FromServices] IItemSimilarityIndexRefresher refresher, CancellationToken cancellationToken)
     {
-        await refresher.RefreshAsync(cancellationToken);
+        await refresher.RebuildIndexAsync(cancellationToken);
         return NoContent();
     }
 }

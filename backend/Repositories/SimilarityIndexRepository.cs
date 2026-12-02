@@ -9,7 +9,8 @@ public sealed class SimilarityIndexRepository(AppDbContext context) : ISimilarit
 {
     private const int BatchSize = 1000;
 
-    public async Task<List<Item>> LoadSnapshotAsync(Action<int, int> reportProgress, CancellationToken cancellationToken)
+    public async Task<List<Item>> LoadSnapshotAsync(
+        Action<SimilarityIndexLoadProgress> reportProgress, CancellationToken cancellationToken)
     {
         // The scraper can commit between batches. Keep the count, items, and offers on one snapshot.
         await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
@@ -18,7 +19,7 @@ public sealed class SimilarityIndexRepository(AppDbContext context) : ISimilarit
         var latestOffers = CatalogOffers.QueryLatestPerItemAndStore(context);
         var total = await catalog.CountAsync(cancellationToken);
         var items = new List<Item>(total);
-        reportProgress(0, total);
+        reportProgress(new SimilarityIndexLoadProgress(0, total));
         int? lastId = null;
 
         while (items.Count < total)
@@ -31,7 +32,7 @@ public sealed class SimilarityIndexRepository(AppDbContext context) : ISimilarit
             await CatalogOffers.PopulateLatestOffersAsync(batch, latestOffers, cancellationToken);
             items.AddRange(batch);
             lastId = batch[^1].Id;
-            reportProgress(items.Count, total);
+            reportProgress(new SimilarityIndexLoadProgress(items.Count, total));
         }
 
         await transaction.CommitAsync(cancellationToken);

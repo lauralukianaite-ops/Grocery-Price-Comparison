@@ -24,7 +24,7 @@ public sealed class ItemSimilarityIndexWorker(
             {
                 try
                 {
-                    await refresher.RefreshAsync(stoppingToken, onlyIfMissing: true);
+                    await refresher.EnsureIndexReadyAsync(stoppingToken);
                     return;
                 }
                 catch (Exception exception) when (IsTransient(exception) && !stoppingToken.IsCancellationRequested)

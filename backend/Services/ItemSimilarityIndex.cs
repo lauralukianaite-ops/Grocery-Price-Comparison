@@ -14,23 +14,23 @@ public class ItemSimilarityIndex : IItemSimilarityIndex
 {
     private static readonly char[] Separators = { ' ', ',', '-' };
 
-    private volatile List<PrecomputedItem>? _indexedItems;
+    private volatile IReadOnlyList<PrecomputedItem>? _indexedItems;
 
     public bool IsReady => _indexedItems is not null;
 
     public void BuildOrUpdateIndex(IEnumerable<Item> items, CancellationToken cancellationToken = default)
     {
-        var freshList = new List<PrecomputedItem>();
+        var newSnapshot = new List<PrecomputedItem>();
         foreach (var item in items)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var normalized = TextSimilarity.Normalize(item.Name);
             var trigrams = TextSimilarity.ExtractTrigrams(normalized);
-            freshList.Add(new PrecomputedItem(item, normalized, trigrams));
+            newSnapshot.Add(new PrecomputedItem(item, normalized, trigrams));
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        _indexedItems = freshList;
+        _indexedItems = newSnapshot;
     }
 
     public List<SimilarItemMatch> Find(string query, double threshold)

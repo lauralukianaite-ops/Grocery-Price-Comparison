@@ -2,5 +2,6 @@ namespace backend.Services.Interfaces;
 
 public interface IItemSimilarityIndexRefresher
 {
-    Task RefreshAsync(CancellationToken cancellationToken, bool onlyIfMissing = false);
+    Task EnsureIndexReadyAsync(CancellationToken cancellationToken);
+    Task RebuildIndexAsync(CancellationToken cancellationToken);
 }

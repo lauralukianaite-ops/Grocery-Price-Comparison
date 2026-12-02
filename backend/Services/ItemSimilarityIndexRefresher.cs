@@ -11,58 +11,62 @@ public sealed class ItemSimilarityIndexRefresher(
     IItemSimilarityIndex index,
     ILogger<ItemSimilarityIndexRefresher> logger) : IItemSimilarityIndexRefresher, IAsyncDisposable
 {
-    private readonly CancellationTokenSource _shutdown =
+    private readonly CancellationTokenSource _buildLifetime =
         CancellationTokenSource.CreateLinkedTokenSource(applicationLifetime.ApplicationStopping);
-    private readonly object _gate = new();
-    private Task? _currentBuild;
+    private readonly object _buildLock = new();
+    private Task? _activeBuild;
     private bool _disposed;
 
-    public Task RefreshAsync(CancellationToken cancellationToken, bool onlyIfMissing = false)
+    public Task EnsureIndexReadyAsync(CancellationToken cancellationToken) =>
+        WaitForBuildAsync(skipIfReady: true, cancellationToken);
+
+    public Task RebuildIndexAsync(CancellationToken cancellationToken) =>
+        WaitForBuildAsync(skipIfReady: false, cancellationToken);
+
+    private Task WaitForBuildAsync(bool skipIfReady, CancellationToken callerCancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        lock (_gate)
+        callerCancellationToken.ThrowIfCancellationRequested();
+        lock (_buildLock)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            _shutdown.Token.ThrowIfCancellationRequested();
-            if (onlyIfMissing && index.IsReady)
+            var buildCancellationToken = _buildLifetime.Token;
+            buildCancellationToken.ThrowIfCancellationRequested();
+            if (skipIfReady && index.IsReady)
                 return Task.CompletedTask;
 
-            // A request owns its wait. The shared build is owned by the application.
-            if (_currentBuild is not { IsCompleted: false })
-            {
-                var buildToken = _shutdown.Token;
-                _currentBuild = Task.Run(() => RebuildAsync(buildToken), buildToken);
-            }
+            // The application owns the build, and each caller can cancel its own wait.
+            if (_activeBuild is null || _activeBuild.IsCompleted)
+                _activeBuild = Task.Run(() => BuildAndPublishAsync(buildCancellationToken), buildCancellationToken);
 
-            return _currentBuild.WaitAsync(cancellationToken);
+            return _activeBuild.WaitAsync(callerCancellationToken);
         }
     }
 
     public async ValueTask DisposeAsync()
     {
         Task? build;
-        lock (_gate)
+        lock (_buildLock)
         {
             if (_disposed)
                 return;
 
             _disposed = true;
-            build = _currentBuild;
+            build = _activeBuild;
         }
 
         try
         {
-            await _shutdown.CancelAsync();
+            await _buildLifetime.CancelAsync();
             if (build is not null)
                 await build.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
         finally
         {
-            _shutdown.Dispose();
+            _buildLifetime.Dispose();
         }
     }
 
-    private async Task RebuildAsync(CancellationToken cancellationToken)
+    private async Task BuildAndPublishAsync(CancellationToken cancellationToken)
     {
         var elapsed = Stopwatch.StartNew();
         try
@@ -87,9 +91,9 @@ public sealed class ItemSimilarityIndexRefresher(
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         var repository = scope.ServiceProvider.GetRequiredService<ISimilarityIndexRepository>();
-        LoadProgress? progress = null;
+        SimilarityIndexLoadProgress? progress = null;
         var load = repository.LoadSnapshotAsync(
-            (loaded, total) => Volatile.Write(ref progress, new LoadProgress(loaded, total)), cancellationToken);
+            update => Volatile.Write(ref progress, update), cancellationToken);
 
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
         while (!load.IsCompleted)
@@ -98,23 +102,24 @@ public sealed class ItemSimilarityIndexRefresher(
             if (await Task.WhenAny(load, tick) == load)
                 break;
 
-            var current = Volatile.Read(ref progress);
-            var elapsedSeconds = elapsed.Elapsed.TotalSeconds;
-            if (current is { Loaded: > 0 } && current.Loaded < current.Total)
-            {
-                var remainingSeconds = elapsedSeconds * (current.Total - current.Loaded) / current.Loaded;
-                logger.LogInformation("Loading similarity index catalog. {Loaded} / {Total} items, {ElapsedSeconds:F1} seconds elapsed, about {RemainingSeconds:F0} seconds remaining.",
-                    current.Loaded, current.Total, elapsedSeconds, remainingSeconds);
-            }
-            else
-            {
-                logger.LogInformation("Loading similarity index catalog. {Loaded} items loaded, {ElapsedSeconds:F1} seconds elapsed.",
-                    current?.Loaded ?? 0, elapsedSeconds);
-            }
+            LogLoadProgress(Volatile.Read(ref progress), elapsed.Elapsed.TotalSeconds);
         }
 
         return await load;
     }
 
-    private sealed record LoadProgress(int Loaded, int Total);
+    private void LogLoadProgress(SimilarityIndexLoadProgress? progress, double elapsedSeconds)
+    {
+        if (progress is { Loaded: > 0 } && progress.Loaded < progress.Total)
+        {
+            var remainingSeconds = elapsedSeconds * (progress.Total - progress.Loaded) / progress.Loaded;
+            logger.LogInformation("Loading similarity index catalog. {Loaded} / {Total} items, {ElapsedSeconds:F1} seconds elapsed, about {RemainingSeconds:F0} seconds remaining.",
+                progress.Loaded, progress.Total, elapsedSeconds, remainingSeconds);
+        }
+        else
+        {
+            logger.LogInformation("Loading similarity index catalog. {Loaded} items loaded, {ElapsedSeconds:F1} seconds elapsed.",
+                progress?.Loaded ?? 0, elapsedSeconds);
+        }
+    }
 }
