@@ -38,21 +38,24 @@ public class ItemSimilarityService : IItemSimilarityService
             Threshold: threshold,
             SimilarItems: similarItems
         );
-
     }
 
     private async Task<List<SimilarItemMatch>> FindFallbackMatchesAsync(string itemName, CancellationToken cancellationToken)
     {
-        var normalizedName = TextSimilarity.Normalize(itemName);
-        if (normalizedName.Length == 0)
+        var normalizedQuery = TextSimilarity.Normalize(itemName);
+        if (normalizedQuery.Length == 0)
             return [];
 
-        var items = await _fallbackRepository.FindSimilarityFallbackItemsAsync(normalizedName, FallbackItemLimit, cancellationToken);
-        var queryTrigrams = TextSimilarity.ExtractTrigrams(normalizedName);
-        return items.Select(item =>
+        var candidates = await _fallbackRepository.FindSimilarityFallbackItemsAsync(
+            normalizedQuery, FallbackItemLimit, cancellationToken);
+        var queryTrigrams = TextSimilarity.ExtractTrigrams(normalizedQuery);
+
+        return candidates
+            .Select(item =>
             {
                 var nameTrigrams = TextSimilarity.ExtractTrigrams(TextSimilarity.Normalize(item.Name));
-                return new SimilarItemMatch(item, TextSimilarity.CalculateJaccard(queryTrigrams, nameTrigrams));
+                var score = TextSimilarity.CalculateJaccard(queryTrigrams, nameTrigrams);
+                return new SimilarItemMatch(item, score);
             })
             .OrderByDescending(match => match.Score)
             .ToList();

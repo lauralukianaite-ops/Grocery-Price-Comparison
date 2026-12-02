@@ -22,7 +22,7 @@ public class CatalogRepository : ICatalogRepository, ISimilarityFallbackReposito
             ? null
             : query.Store.Trim().ToLower();
 
-        var latestPrices = CatalogOffers.Latest(_context);
+        var latestPrices = CatalogOffers.QueryLatestPerItemAndStore(_context);
 
         if (storeFilter is not null)
             latestPrices = latestPrices.Where(p => p.Store!.Name.ToLower() == storeFilter);
@@ -40,7 +40,8 @@ public class CatalogRepository : ICatalogRepository, ISimilarityFallbackReposito
         }
 
         if (!string.IsNullOrWhiteSpace(query.Search))
-            itemsQuery = FindByName(itemsQuery, TextSimilarity.Normalize(query.Search));
+            itemsQuery = FindMatchingNames(itemsQuery, TextSimilarity.Normalize(query.Search))
+                .Select(match => match.Item);
 
         var perItem = latestPrices
             .GroupBy(p => p.ItemId)
@@ -99,7 +100,7 @@ public class CatalogRepository : ICatalogRepository, ISimilarityFallbackReposito
             .Select(x => x.Item)
             .ToListAsync();
 
-        await CatalogOffers.LoadForItemsAsync(_context, pageItems, latestPrices);
+        await CatalogOffers.PopulateLatestOffersAsync(pageItems, latestPrices);
         return new PageResult<Item>(pageItems, totalCount);
     }
 
@@ -107,38 +108,45 @@ public class CatalogRepository : ICatalogRepository, ISimilarityFallbackReposito
         string normalizedName, int limit, CancellationToken cancellationToken)
     {
         var pricedItems = _context.Items.AsNoTracking().Where(item => item.Prices.Any());
-        var items = await FindByName(pricedItems, normalizedName, prioritizeMatches: true)
+        var items = await FindMatchingNames(pricedItems, normalizedName)
+            .OrderByDescending(match => match.NormalizedName == normalizedName)
+            .ThenByDescending(match => match.NormalizedName.StartsWith(normalizedName))
+            .ThenBy(match => match.NormalizedName)
+            .ThenBy(match => match.Item.Id)
             .Take(limit)
+            .Select(match => match.Item)
             .ToListAsync(cancellationToken);
-        await CatalogOffers.LoadForItemsAsync(_context, items, cancellationToken: cancellationToken);
+        var latestOffers = CatalogOffers.QueryLatestPerItemAndStore(_context);
+        await CatalogOffers.PopulateLatestOffersAsync(items, latestOffers, cancellationToken);
         return items;
     }
 
-    private static IQueryable<Item> FindByName(IQueryable<Item> items, string term, bool prioritizeMatches = false)
+    private static IQueryable<SearchableItem> FindMatchingNames(IQueryable<Item> items, string term)
     {
         // Match names without Lithuanian accents before selecting candidates.
-        var searchableItems = items.Select(item => new { Item = item, Name = item.Name.ToLower() });
+        var searchableItems = items.Select(item => new SearchableItem
+        {
+            Item = item,
+            NormalizedName = item.Name.ToLower()
+        });
+
         foreach (var letter in "ąčęėįšųūž")
         {
             var accented = letter.ToString();
             var plain = TextSimilarity.Normalize(accented);
-            searchableItems = searchableItems.Select(item => new
+            searchableItems = searchableItems.Select(item => new SearchableItem
             {
-                item.Item,
-                Name = item.Name.Replace(accented, plain)
+                Item = item.Item,
+                NormalizedName = item.NormalizedName.Replace(accented, plain)
             });
         }
 
-        var matches = searchableItems.Where(item => item.Name.Contains(term));
-        if (prioritizeMatches)
-        {
-            matches = matches.OrderByDescending(item => item.Name == term)
-                .ThenByDescending(item => item.Name.StartsWith(term))
-                .ThenBy(item => item.Name)
-                .ThenBy(item => item.Item.Id);
-        }
-
-        return matches.Select(item => item.Item);
+        return searchableItems.Where(item => item.NormalizedName.Contains(term));
     }
 
+    private sealed class SearchableItem
+    {
+        public required Item Item { get; init; }
+        public required string NormalizedName { get; init; }
+    }
 }
