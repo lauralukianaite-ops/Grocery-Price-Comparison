@@ -10,12 +10,12 @@ import {
   formatPrice,
   formatUpdatedAt,
   getSeededProduct,
-  ProductPriceHistoryChart,
   ProductVisual,
 } from "../features/catalog";
 import { APP_ROUTES } from "../router/routes";
 import { cn } from "../lib/utils";
 import SimilarProducts from "../features/catalog/ui/SimilarProducts";
+import ProductPriceHistory from "../features/catalog/ui/ProductPriceHistory";
 import { getProductsByIds } from "../features/catalog/api/catalogApi";
 
 function resolveProduct(productId, routeProduct) {
@@ -183,7 +183,7 @@ export default function ProductDetailPage() {
 
       <SimilarProducts key={product.id} product={product} />
 
-      <ProductPriceHistoryChart priceHistory={product.priceHistory} />
+      <ProductPriceHistory key={product.id} product={product} />
     </main>
   );
 }

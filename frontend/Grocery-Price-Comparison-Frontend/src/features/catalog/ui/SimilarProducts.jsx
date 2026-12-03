@@ -32,7 +32,7 @@ export default function SimilarProducts({ product }) {
 
   return (
     <section aria-labelledby="similar-products" className="mt-10">
-      <h2 id="similar-products" className="text-xl font-semibold">Similar Products</h2>
+      <h2 id="similar-products" className="text-xl font-semibold">Similar products</h2>
       {state.loading ? (
         <p className="mt-5 text-sm text-muted-foreground" role="status">Loading similar products...</p>
       ) : state.error ? (
