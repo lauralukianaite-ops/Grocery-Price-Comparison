@@ -141,6 +141,9 @@ public class ItemSimilarityServiceIndexIntegrationTests
         Assert.Equal("Iki", match.Store);
         Assert.Equal(2, match.Cost);
 
+        var exactOnly = await service.GetSimilarItemsAsync("SVIEZIA varske", threshold: 1.0);
+        Assert.Equal(1, Assert.Single(exactOnly.SimilarItems).Id);
+
         var firstCandidate = await repository.FindSimilarityFallbackItemsAsync("sviezia varske", 1, CancellationToken.None);
         Assert.Equal(1, Assert.Single(firstCandidate).Id);
     }

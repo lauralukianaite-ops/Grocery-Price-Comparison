@@ -29,7 +29,7 @@ public class ItemSimilarityService : IItemSimilarityService
 
         var matches = _similarityIndex.IsReady
             ? _similarityIndex.Find(itemName, threshold)
-            : await FindFallbackMatchesAsync(itemName, cancellationToken);
+            : await FindFallbackMatchesAsync(itemName, threshold, cancellationToken);
 
         var similarItems = matches.SelectMany(ToDtos).ToList();
 
@@ -40,7 +40,8 @@ public class ItemSimilarityService : IItemSimilarityService
         );
     }
 
-    private async Task<List<SimilarItemMatch>> FindFallbackMatchesAsync(string itemName, CancellationToken cancellationToken)
+    private async Task<List<SimilarItemMatch>> FindFallbackMatchesAsync(
+        string itemName, double threshold, CancellationToken cancellationToken)
     {
         var normalizedQuery = TextSimilarity.Normalize(itemName);
         if (normalizedQuery.Length == 0)
@@ -57,6 +58,7 @@ public class ItemSimilarityService : IItemSimilarityService
                 var score = TextSimilarity.CalculateJaccard(queryTrigrams, nameTrigrams);
                 return new SimilarItemMatch(item, score);
             })
+            .Where(match => match.Score >= threshold)
             .OrderByDescending(match => match.Score)
             .ToList();
     }
