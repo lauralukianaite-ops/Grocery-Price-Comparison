@@ -27,8 +27,10 @@ public class UserIntegrationTests
         _context = new AppDbContext(options);
         
         var usersRepository = new UsersRepository(_context);
+        var userSettingsRepository = new UserSettingsRepository(_context);
         var service = new UserService(usersRepository);
-        _controller = new UsersController(service);
+        var settingsService = new UserSettingsService(service, userSettingsRepository);
+        _controller = new UsersController(service, settingsService);
     }
     
     private void SignInWith(string? sub, string? email)
