@@ -6,13 +6,22 @@ using backend.Services.Interfaces;
 
 namespace backend.Services;
 
-public class FakeDiscountService : IFakeDiscountService
+public class FakeDiscountService : IFakeDiscountService, IDiscountBatchLookup
 {
     private readonly IItemsRepository _itemsRepository;
 
     public FakeDiscountService(IItemsRepository itemsRepository)
     {
         _itemsRepository = itemsRepository;
+    }
+
+    public async Task<IReadOnlyDictionary<int, List<DiscountFlagResponseDto>>> GetDiscountFlagsAsync(
+        IReadOnlyCollection<int> itemIds, CancellationToken cancellationToken)
+    {
+        var today = DateTime.UtcNow.Date;
+        var since = today.AddDays(-DiscountHistoryPolicy.LookbackDays);
+        var items = await _itemsRepository.GetItemsWithRecentPricesAsync(itemIds, since, cancellationToken);
+        return items.ToDictionary(item => item.Id, item => FindDiscountFlags(item.Prices, today));
     }
 
     public async Task<List<DiscountFlagResponseDto>?> GetDiscountFlag(int itemId)
@@ -39,7 +48,7 @@ public class FakeDiscountService : IFakeDiscountService
     {
         return storePrices
             .GroupBy(p => p.RecordedAt.Date)
-            .Select(g => g.OrderByDescending(p => p.RecordedAt).First())
+            .Select(g => g.OrderByDescending(p => p.RecordedAt).ThenByDescending(p => p.Id).First())
             .OrderByDescending(p => p.RecordedAt.Date)
             .ToList();
     }

@@ -7,6 +7,8 @@ public interface IItemsRepository
     Task<List<Item>>GetItemsWithPriceAndStoreAsync();
     Task<bool> ExistsAsync(int itemId);
     Task<List<Price>> GetPriceWithStoreByItemIdAsync(int itemId);
+    Task<List<Item>> GetItemsWithRecentPricesAsync(
+        IReadOnlyCollection<int> itemIds, DateTime since, CancellationToken cancellationToken);
     Task<List<Item>> GetItemsAsync();
     Task<List<Price>> GetNewestPricesWithStoreAndItemSinceAsync(DateTime since, List<int>? bannedIds = null);
 }

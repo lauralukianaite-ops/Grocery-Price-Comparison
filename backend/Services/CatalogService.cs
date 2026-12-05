@@ -7,6 +7,8 @@ namespace backend.Services;
 
 public class CatalogService : ICatalogService
 {
+    public const int MaximumPageSize = 100;
+
     private readonly ICatalogRepository _catalogRepository;
     private readonly IStoresRepository _storesRepository;
 
@@ -21,7 +23,7 @@ public class CatalogService : ICatalogService
         var normalized = query with
         {
             Page = Math.Max(query.Page, 1),
-            PageSize = Math.Clamp(query.PageSize, 1, 100),
+            PageSize = Math.Clamp(query.PageSize, 1, MaximumPageSize),
         };
 
         var result = await _catalogRepository.GetCatalogPageAsync(normalized);

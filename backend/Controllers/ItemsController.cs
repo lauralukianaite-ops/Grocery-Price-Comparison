@@ -99,6 +99,16 @@ public class ItemsController : ControllerBase
         return Ok(check);
     }
 
+    [HttpGet("discount-check")]
+    public async Task<IActionResult> GetDiscountChecks(
+        [FromQuery] int[] ids, [FromServices] IDiscountBatchLookup discountLookup, CancellationToken cancellationToken)
+    {
+        if (ids.Length is 0 or > CatalogService.MaximumPageSize || ids.Any(id => id <= 0))
+            return BadRequest($"Provide between 1 and {CatalogService.MaximumPageSize} positive item IDs.");
+
+        return Ok(await discountLookup.GetDiscountFlagsAsync(ids.Distinct().ToArray(), cancellationToken));
+    }
+
     [HttpGet("stores")]
     public async Task<IActionResult> GetStores() =>
         Ok(await _catalogService.GetStoresAsync());
