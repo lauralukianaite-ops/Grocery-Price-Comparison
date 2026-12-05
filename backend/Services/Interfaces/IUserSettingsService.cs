@@ -1,0 +1,9 @@
+using System.Security.Claims;
+using backend.DTOs;
+
+namespace backend.Services.Interfaces;
+
+public interface IUserSettingsService
+{
+    Task<UserSettingsDto> GetAsync(ClaimsPrincipal principal);
+}
