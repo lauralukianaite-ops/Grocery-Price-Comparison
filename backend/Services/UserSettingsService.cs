@@ -74,6 +74,27 @@ public class UserSettingsService : IUserSettingsService
         return problems;
     }
 
+    public async Task<UserSettingsDto> SaveAsync(ClaimsPrincipal principal, UserSettingsDto dto)
+    {
+        var user = await _userService.GetOrCreateCurrentUserAsync(principal);
+        var settings = await _userSettingsRepository.GetByUserIdAsync(user.Id);
+
+        if (settings == null)
+            settings = new UserSettings { AppUserId = user.Id };
+
+        settings.StartAddress = dto.StartAddress;
+        settings.StartLatitude = dto.StartLatitude;
+        settings.StartLongitude = dto.StartLongitude;
+        settings.CostPerKm = dto.CostPerKm;
+        settings.FuelLitersPer100Km = dto.FuelLitersPer100Km;
+        settings.FuelPricePerLitre = dto.FuelPricePerLitre;
+        settings.MaxKm = dto.MaxKm;
+        settings.MaxStores = dto.MaxStores;
+
+        await _userSettingsRepository.AddOrUpdateUserSettingsAsync(settings);
+        return ToDto(settings);
+    }
+
     private static UserSettingsDto ToDto(UserSettings settings)
     {
         return new UserSettingsDto(
