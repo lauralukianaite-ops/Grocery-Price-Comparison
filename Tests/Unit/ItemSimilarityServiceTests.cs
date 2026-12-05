@@ -17,13 +17,14 @@ namespace backend.Tests;
 public class ItemSimilarityServiceTests
 {
     private readonly Mock<IItemSimilarityIndex> _indexMock = new();
-    private readonly Mock<IItemsRepository> _repositoryMock = new();
+    private readonly Mock<ISimilarityFallbackRepository> _fallbackMock = new(MockBehavior.Strict);
 
     private ItemSimilarityService CreateService()
     {
+        _indexMock.SetupGet(index => index.IsReady).Returns(true);
         return new ItemSimilarityService(
             _indexMock.Object,
-            _repositoryMock.Object
+            _fallbackMock.Object
         );
     }
 
@@ -136,20 +137,9 @@ public class ItemSimilarityServiceTests
     }
  
     [Fact]
-    public async Task RefreshIndexAsync_RepositoryReturnsItems_RebuildsIndex()
-    {
-        var items = new List<Item> { new Item { Id = 1, Name = "Ananasas" } };
-        _repositoryMock.Setup(r => r.GetItemsWithPriceAndStoreAsync()).ReturnsAsync(items);
- 
-        await CreateService().RefreshIndexAsync();
- 
-        _indexMock.Verify(x => x.BuildOrUpdateIndex(items), Times.Once);
-    }
- 
-    [Fact]
     public void Constructor_NullSimilarityIndex_ThrowsArgumentNullException()
     {
-        Assert.Throws<ArgumentNullException>(() => new ItemSimilarityService(null!, _repositoryMock.Object));
+        Assert.Throws<ArgumentNullException>(() => new ItemSimilarityService(null!, _fallbackMock.Object));
     }
  
     [Fact]
