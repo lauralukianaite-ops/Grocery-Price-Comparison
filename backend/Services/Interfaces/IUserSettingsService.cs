@@ -6,4 +6,5 @@ namespace backend.Services.Interfaces;
 public interface IUserSettingsService
 {
     Task<UserSettingsDto> GetAsync(ClaimsPrincipal principal);
+    List<string> FindProblems(UserSettingsDto settings);
 }

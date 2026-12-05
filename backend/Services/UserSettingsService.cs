@@ -22,7 +22,7 @@ public class UserSettingsService : IUserSettingsService
         var user = await _userService.GetOrCreateCurrentUserAsync(principal);
         var settings = await _userSettingsRepository.GetByUserIdAsync(user.Id);
 
-        if(settings == null)
+        if (settings == null)
         {
             return new UserSettingsDto(
                 StartAddress: null,
@@ -36,6 +36,42 @@ public class UserSettingsService : IUserSettingsService
             );
         }
         return ToDto(settings);
+    }
+
+    public List<string> FindProblems(UserSettingsDto settings)
+    {
+        var problems = new List<string>();
+
+        if (settings.StartLatitude is null && settings.StartLongitude is not null)
+            problems.Add("Latitude is missing.");
+        if (settings.StartLatitude is not null && settings.StartLongitude is null)
+            problems.Add("Longitude is missing.");
+        if (settings.StartLatitude < -90 || settings.StartLatitude > 90)
+            problems.Add("Latitude must be between -90 and 90.");
+        if (settings.StartLongitude < -180 || settings.StartLongitude > 180)
+            problems.Add("Longitude must be between -180 and 180.");
+        if (settings.StartAddress is not null && (settings.StartLatitude is null || settings.StartLongitude is null))
+            problems.Add("A starting address needs coordinates.");
+
+        if (settings.CostPerKm < 0)
+            problems.Add("Cost per km must be 0 or more.");
+        if (settings.FuelLitersPer100Km <= 0)
+            problems.Add("Fuel consumption must be more than 0.");
+        if (settings.FuelPricePerLitre <= 0)
+            problems.Add("Fuel price must be more than 0.");
+        if (settings.FuelLitersPer100Km is not null && settings.FuelPricePerLitre is null)
+            problems.Add("Fuel price is missing.");
+        if (settings.FuelLitersPer100Km is null && settings.FuelPricePerLitre is not null)
+            problems.Add("Fuel consumption is missing.");
+        if (settings.CostPerKm is not null && (settings.FuelLitersPer100Km is not null || settings.FuelPricePerLitre is not null))
+            problems.Add("Set either cost per km or fuel consumption and price, not both.");
+
+        if (settings.MaxKm <= 0)
+            problems.Add("Maximum distance must be more than 0 km.");
+        if (settings.MaxStores < 1)
+            problems.Add("Maximum number of stores must be at least 1.");
+
+        return problems;
     }
 
     private static UserSettingsDto ToDto(UserSettings settings)
