@@ -33,4 +33,16 @@ public class UsersController : ControllerBase
         var settings = await _userSettingsService.GetAsync(User);
         return Ok(settings);
     }
+
+    [HttpPut("me/settings")]
+    [Authorize]
+    public async Task<IActionResult> SaveSettings([FromBody] UserSettingsDto dto)
+    {
+        var problems = _userSettingsService.FindProblems(dto);
+        if(problems.Count > 0)
+            return BadRequest(problems);
+        
+        var saved = await _userSettingsService.SaveAsync(User, dto);
+        return Ok(saved);
+    }
 }
