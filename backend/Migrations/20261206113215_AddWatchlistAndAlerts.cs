@@ -17,14 +17,14 @@ namespace backend.Migrations
                 table: "AppUsers",
                 type: "boolean",
                 nullable: false,
-                defaultValue: false);
+                defaultValue: true);
 
             migrationBuilder.AddColumn<bool>(
                 name: "InAppAlertsEnabled",
                 table: "AppUsers",
                 type: "boolean",
                 nullable: false,
-                defaultValue: false);
+                defaultValue: true);
 
             migrationBuilder.CreateTable(
                 name: "WatchlistItems",
