@@ -18,6 +18,8 @@ public class AppDbContext : DbContext
     public DbSet<BasketRequestItem> BasketRequestItems { get; set; }
     public DbSet<BannedItem> BannedItems { get; set; }
     public DbSet<AppUser> AppUsers { get; set; }
+    public DbSet<WatchlistItem> WatchlistItems { get; set; }
+    public DbSet<Alert>  Alerts { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -90,6 +92,31 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<AppUser>(entity =>
         {
             entity.HasIndex(u => u.Auth0Id).IsUnique();
+        });
+        
+        modelBuilder.Entity<WatchlistItem>(entity =>
+        {
+            entity.HasIndex(w => new { w.AppUserId, w.ItemId, w.StoreId }).IsUnique();
+            entity.HasOne(w => w.Item)
+                .WithMany()
+                .HasForeignKey(w => w.ItemId);
+            entity.HasOne(w => w.Store)
+                .WithMany()
+                .HasForeignKey(w => w.StoreId);
+            entity.HasOne(w => w.AppUser)   
+                .WithMany()
+                .HasForeignKey(w => w.AppUserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.Property(w => w.TargetPrice).HasPrecision(10, 2);
+        });
+        
+        modelBuilder.Entity<Alert>(entity =>
+        {
+            entity.HasOne(a => a.WatchlistItem)
+                .WithMany()
+                .HasForeignKey(a => a.WatchlistItemId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.Property(a => a.Price).HasPrecision(10, 2);
         });
     }
 }
