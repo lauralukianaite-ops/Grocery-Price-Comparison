@@ -17,14 +17,15 @@ namespace backend.Tests.Integration;
 public class UserSettingsIntegrationTests
 {
     private readonly AppDbContext _context;
+    private readonly DbContextOptions<AppDbContext> _options;
     private readonly UsersController _controller;
     
     public UserSettingsIntegrationTests()
     {
-        var options = new DbContextOptionsBuilder<AppDbContext>()
+        _options = new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .Options;
-        _context = new AppDbContext(options);
+        _context = new AppDbContext(_options);
 
         var usersRepository = new UsersRepository(_context);
         var userSettingsRepository = new UserSettingsRepository(_context);
@@ -101,7 +102,8 @@ public class UserSettingsIntegrationTests
         var second = first with { MaxKm = 20, MaxStores = 3 };
         await _controller.SaveSettings(second);
 
-        var row = Assert.Single(_context.UserSettings);
+        using var freshContext = new AppDbContext(_options);
+        var row = Assert.Single(freshContext.UserSettings);
         Assert.Equal(second.MaxKm, row.MaxKm);
         Assert.Equal(second.MaxStores, row.MaxStores);
     }
@@ -116,7 +118,8 @@ public class UserSettingsIntegrationTests
         var result = await _controller.SaveSettings(second);
 
         var badRequest = Assert.IsType<BadRequestObjectResult>(result);
-        Assert.Empty(_context.UserSettings);
+        using var freshContext = new AppDbContext(_options);
+        Assert.Empty(freshContext.UserSettings);
     }
 
     // There are two users, who cannot see each others settings: when ona signs in - she cannot see Jonas's settings
