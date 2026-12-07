@@ -95,6 +95,32 @@ public class CatalogServiceIntegrationTests
     }
 
     [Fact]
+    public async Task GetCatalogAsync_LatestPriceBreaksTimestampTiesBeforeApplyingDiscountFilter()
+    {
+        var (context, service) = await SeedAsync();
+        await using var _ = context;
+        context.Prices.Add(new Price
+        {
+            Id = 6,
+            ItemId = 2,
+            StoreId = 1,
+            Cost = 2m,
+            RetailCost = 2m,
+            RecordedAt = new DateTime(2026, 1, 2)
+        });
+        await context.SaveChangesAsync();
+
+        var query = Query(ids: [2]) with { StoreIds = [1] };
+        var unfiltered = await service.GetCatalogAsync(query);
+        var discounted = await service.GetCatalogAsync(query with { DiscountedOnly = true });
+
+        var product = Assert.Single(unfiltered.Items);
+        Assert.Equal(2m, Assert.Single(product.Offers).Cost);
+        Assert.Empty(discounted.Items);
+        Assert.Equal(0, discounted.TotalCount);
+    }
+
+    [Fact]
     public async Task GetCatalogAsync_WhenSortIsDiscountHigh_OrdersByBiggestDiscountFirst()
     {
         var (context, service) = await SeedAsync();

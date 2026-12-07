@@ -1,4 +1,3 @@
-using backend.Data;
 using backend.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -6,22 +5,36 @@ namespace backend.Repositories;
 
 internal static class CatalogOffers
 {
-    public static IQueryable<Price> QueryLatestPerItemAndStore(AppDbContext context) =>
-        context.Prices.AsNoTracking().Where(price => !context.Prices.Any(newer =>
-            newer.ItemId == price.ItemId && newer.StoreId == price.StoreId &&
-            (newer.RecordedAt > price.RecordedAt ||
-             (newer.RecordedAt == price.RecordedAt && newer.Id > price.Id))));
+    public static IQueryable<Price> QueryLatestPerItemAndStore(IQueryable<Price> prices)
+    {
+        var latestDates = prices
+            .GroupBy(price => new { price.ItemId, price.StoreId })
+            .Select(offers => new
+            {
+                offers.Key.ItemId,
+                offers.Key.StoreId,
+                RecordedAt = offers.Max(price => price.RecordedAt)
+            });
+
+        // Only rows at the newest timestamp need the ID tie-breaker.
+        return from price in prices
+               join date in latestDates
+                   on new { price.ItemId, price.StoreId, price.RecordedAt } equals date
+               where !prices.Any(other => other.ItemId == price.ItemId && other.StoreId == price.StoreId &&
+                   other.RecordedAt == price.RecordedAt && other.Id > price.Id)
+               select price;
+    }
 
     public static async Task PopulateLatestOffersAsync(
-        IReadOnlyCollection<Item> items, IQueryable<Price> latestOffers,
+        IReadOnlyCollection<Item> items, IQueryable<Price> prices,
         CancellationToken cancellationToken = default)
     {
         if (items.Count == 0)
             return;
 
         var itemIds = items.Select(item => item.Id).ToArray();
-        var offers = await latestOffers
-            .Where(price => itemIds.Contains(price.ItemId))
+        var pagePrices = prices.Where(price => itemIds.Contains(price.ItemId));
+        var offers = await QueryLatestPerItemAndStore(pagePrices)
             .Include(price => price.Store)
             .ToListAsync(cancellationToken);
         var offersByItem = offers.ToLookup(price => price.ItemId);

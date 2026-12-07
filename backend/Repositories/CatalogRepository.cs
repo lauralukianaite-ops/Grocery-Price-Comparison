@@ -18,31 +18,16 @@ public class CatalogRepository : ICatalogRepository, ISimilarityFallbackReposito
 
     public async Task<PageResult<Item>> GetCatalogPageAsync(CatalogQuery query)
     {
-        var storeFilter = string.IsNullOrWhiteSpace(query.Store)
-            ? null
-            : query.Store.Trim().ToLower();
-
-        var latestPrices = CatalogOffers.QueryLatestPerItemAndStore(_context);
-
-        if (storeFilter is not null)
-            latestPrices = latestPrices.Where(p => p.Store!.Name.ToLower() == storeFilter);
-
-        if (query.StoreIds is { Count: > 0 })
-        {
-            latestPrices = latestPrices.Where(price => query.StoreIds.Contains(price.StoreId));
-        }
-
-        var itemsQuery = _context.Items.AsNoTracking().AsQueryable();
-
-        if(query.ItemIds != null)
-        {
+        var itemsQuery = _context.Items.AsNoTracking();
+        if (query.ItemIds is not null)
             itemsQuery = itemsQuery.Where(i => query.ItemIds.Contains(i.Id));
-        }
 
         if (!string.IsNullOrWhiteSpace(query.Search))
             itemsQuery = FindMatchingNames(itemsQuery, TextSimilarity.Normalize(query.Search))
                 .Select(match => match.Item);
 
+        var matchingPrices = FilterOffers(_context.Prices.AsNoTracking(), query);
+        var latestPrices = CatalogOffers.QueryLatestPerItemAndStore(matchingPrices);
         var perItem = latestPrices
             .GroupBy(p => p.ItemId)
             .Select(g => new
@@ -76,6 +61,15 @@ public class CatalogRepository : ICatalogRepository, ISimilarityFallbackReposito
             joined = joined.Where(entry => entry.BestDiscount > 0);
         }
 
+        // Price limits and discount filters need current offers. Other counts only need a matching store offer.
+        var totalCount = query.MinPrice.HasValue || query.MaxPrice.HasValue || query.DiscountedOnly
+            ? await joined.CountAsync()
+            : await itemsQuery.CountAsync(item => matchingPrices.Any(price => price.ItemId == item.Id));
+
+        var offset = (query.Page - 1L) * query.PageSize;
+        if (offset >= totalCount)
+            return new PageResult<Item>([], totalCount);
+
         var sorted = query.Sort switch
         {
             CatalogSort.PriceLow => joined.OrderBy(x => x.BestPrice)
@@ -92,16 +86,31 @@ public class CatalogRepository : ICatalogRepository, ISimilarityFallbackReposito
                 .ThenBy(x => x.BestPrice).ThenBy(x => x.Item.Name).ThenBy(x => x.Item.Id)
         };
 
-        var totalCount = await sorted.CountAsync();
-
         var pageItems = await sorted
-            .Skip((query.Page - 1) * query.PageSize)
+            .Skip((int)offset)
             .Take(query.PageSize)
             .Select(x => x.Item)
             .ToListAsync();
 
-        await CatalogOffers.PopulateLatestOffersAsync(pageItems, latestPrices);
+        await CatalogOffers.PopulateLatestOffersAsync(pageItems, matchingPrices);
         return new PageResult<Item>(pageItems, totalCount);
+    }
+
+    private static IQueryable<Price> FilterOffers(IQueryable<Price> offers, CatalogQuery query)
+    {
+        if (!string.IsNullOrWhiteSpace(query.Store))
+        {
+            var storeName = query.Store.Trim().ToLower();
+            offers = offers.Where(price => price.Store!.Name.ToLower() == storeName);
+        }
+
+        if (query.StoreIds is { Count: > 0 })
+            offers = offers.Where(price => query.StoreIds.Contains(price.StoreId));
+
+        if (query.ItemIds is not null)
+            offers = offers.Where(price => query.ItemIds.Contains(price.ItemId));
+
+        return offers;
     }
 
     public async Task<List<Item>> FindSimilarityFallbackItemsAsync(
@@ -116,8 +125,7 @@ public class CatalogRepository : ICatalogRepository, ISimilarityFallbackReposito
             .Take(limit)
             .Select(match => match.Item)
             .ToListAsync(cancellationToken);
-        var latestOffers = CatalogOffers.QueryLatestPerItemAndStore(_context);
-        await CatalogOffers.PopulateLatestOffersAsync(items, latestOffers, cancellationToken);
+        await CatalogOffers.PopulateLatestOffersAsync(items, _context.Prices.AsNoTracking(), cancellationToken);
         return items;
     }
 
