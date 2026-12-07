@@ -39,7 +39,7 @@ public class UsersController : ControllerBase
     public async Task<IActionResult> SaveSettings([FromBody] UserSettingsDto dto)
     {
         var problems = _userSettingsService.FindProblems(dto);
-        if(problems.Count > 0)
+        if (problems.Count > 0)
             return BadRequest(problems);
         
         var saved = await _userSettingsService.SaveAsync(User, dto);
