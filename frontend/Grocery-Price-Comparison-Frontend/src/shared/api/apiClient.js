@@ -1,4 +1,4 @@
-const apiBaseUrl = import.meta.env.VITE_TESTING_MODE
+const apiBaseUrl = import.meta.env.VITE_TESTING_MODE === "true"
   ? import.meta.env.VITE_LOCAL_API_URL
   : import.meta.env.VITE_PRODUCTION_API_URL;
 
