@@ -277,6 +277,52 @@ namespace backend.Migrations
                     b.ToTable("StoreLocations");
                 });
 
+            modelBuilder.Entity("backend.Entities.UserSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AppUserId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal?>("CostPerKm")
+                        .HasPrecision(10, 3)
+                        .HasColumnType("numeric(10,3)");
+
+                    b.Property<double?>("FuelLitersPer100Km")
+                        .HasColumnType("double precision");
+
+                    b.Property<decimal?>("FuelPricePerLitre")
+                        .HasPrecision(10, 3)
+                        .HasColumnType("numeric(10,3)");
+
+                    b.Property<double?>("MaxKm")
+                        .HasColumnType("double precision");
+
+                    b.Property<int?>("MaxStores")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("StartAddress")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<double?>("StartLatitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("StartLongitude")
+                        .HasColumnType("double precision");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AppUserId")
+                        .IsUnique();
+
+                    b.ToTable("UserSettings");
+                });
+
             modelBuilder.Entity("backend.Entities.BannedItem", b =>
                 {
                     b.HasOne("backend.Entities.Basket", "Basket")
@@ -338,6 +384,17 @@ namespace backend.Migrations
                         .IsRequired();
 
                     b.Navigation("Store");
+                });
+
+            modelBuilder.Entity("backend.Entities.UserSettings", b =>
+                {
+                    b.HasOne("backend.Entities.AppUser", "AppUser")
+                        .WithOne()
+                        .HasForeignKey("backend.Entities.UserSettings", "AppUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("AppUser");
                 });
 
             modelBuilder.Entity("backend.Entities.Basket", b =>
