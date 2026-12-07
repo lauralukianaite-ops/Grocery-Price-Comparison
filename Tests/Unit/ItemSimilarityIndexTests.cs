@@ -64,11 +64,24 @@ public class ItemSimilarityIndexTests
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
-    public void Find_ReturnsEmpty_WhenQueryIsBlank(string query)
+    [InlineData("an")]
+    public void Find_ReturnsEmpty_WhenQueryCannotProduceTrigrams(string query)
     {
         var index = CreateIndex((1, "Ananasas"));
 
         Assert.Empty(index.Find(query, 0.4));
+    }
+
+    [Fact]
+    public void Find_WordMatchesBelowThresholdPreserveIndexOrderForEqualScores()
+    {
+        var index = CreateIndex((7, "def"), (6, "abc"), (2, "xyz"), (3, "abc def"));
+
+        var results = index.Find("abc def", 1.0);
+
+        Assert.Equal([3, 7, 6], results.Select(result => result.Item.Id));
+        Assert.Equal(results[1].Score, results[2].Score);
+        Assert.InRange(results[1].Score, 0.01, 0.99);
     }
 
     [Fact]
