@@ -18,6 +18,7 @@ public class AppDbContext : DbContext
     public DbSet<BasketRequestItem> BasketRequestItems { get; set; }
     public DbSet<BannedItem> BannedItems { get; set; }
     public DbSet<AppUser> AppUsers { get; set; }
+    public DbSet<UserSettings> UserSettings { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -90,6 +91,18 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<AppUser>(entity =>
         {
             entity.HasIndex(u => u.Auth0Id).IsUnique();
+        });
+
+        modelBuilder.Entity<UserSettings>(entity =>
+        {
+            entity.HasOne(s => s.AppUser)
+                .WithOne()
+                .HasForeignKey<UserSettings>(s => s.AppUserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(s => s.AppUserId).IsUnique();
+            entity.Property(s => s.StartAddress).HasMaxLength(300);
+            entity.Property(s => s.CostPerKm).HasPrecision(10, 3);
+            entity.Property(s => s.FuelPricePerLitre).HasPrecision(10, 3);
         });
     }
 }

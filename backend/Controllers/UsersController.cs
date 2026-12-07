@@ -10,9 +10,11 @@ namespace backend.Controllers;
 public class UsersController : ControllerBase
 {
     private readonly IUserService _userService;
+    private readonly IUserSettingsService _userSettingsService;
 
-    public UsersController(IUserService userService)
+    public UsersController(IUserService userService, IUserSettingsService userSettingsService)
     {
+        _userSettingsService = userSettingsService;
         _userService = userService;
     }
 
@@ -22,5 +24,25 @@ public class UsersController : ControllerBase
     {
         var user = await _userService.GetOrCreateCurrentUserAsync(User);
         return Ok(new UserDto(user.Id, user.Email));
+    }
+
+    [HttpGet("me/settings")]
+    [Authorize]
+    public async Task<IActionResult> GetSettings()
+    {
+        var settings = await _userSettingsService.GetAsync(User);
+        return Ok(settings);
+    }
+
+    [HttpPut("me/settings")]
+    [Authorize]
+    public async Task<IActionResult> SaveSettings([FromBody] UserSettingsDto dto)
+    {
+        var problems = _userSettingsService.FindProblems(dto);
+        if (problems.Count > 0)
+            return BadRequest(problems);
+        
+        var saved = await _userSettingsService.SaveAsync(User, dto);
+        return Ok(saved);
     }
 }
