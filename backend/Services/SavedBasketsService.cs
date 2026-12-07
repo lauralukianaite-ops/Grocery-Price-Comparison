@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using backend.DTOs;
 using backend.Entities;
+using backend.Enums;
 using backend.Repositories;
 using backend.Services.Interfaces;
 
@@ -53,5 +54,74 @@ public class SavedBasketsService : ISavedBasketsService
             basket.StoreName,
             basket.GrandTotal,
             basket.CreatedAt);
+    }
+
+    public async Task<List<SavedBasketListItemDto>> GetByUserAsync(
+        ClaimsPrincipal principal)
+    {
+        var user = await _userService.GetOrCreateCurrentUserAsync(principal);
+        var savedBaskets = await _savedBasketsRepository.GetByUserIdAsync(user.Id);
+
+        return savedBaskets.Select(s => new SavedBasketListItemDto(
+            s.Id,
+            s.Name,
+            s.BasketId,
+            s.Basket!.StoreName,
+            s.Basket.GroceriesTotal + s.Basket.TravelCost,
+            s.Basket.CreatedAt
+        )).ToList();
+    }
+
+    public async Task<BasketResponseDto?> GetByIdAsync(
+        ClaimsPrincipal principal,
+        int id)
+    {
+        var user = await _userService.GetOrCreateCurrentUserAsync(principal);
+
+        var savedBasket = await _savedBasketsRepository
+            .GetByIdAndUserIdAsync(id, user.Id);
+
+        if (savedBasket is null)
+            return null;
+
+        return await _basketService.GetAsync(savedBasket.BasketId);
+    }
+
+    public async Task<bool> DeleteAsync(ClaimsPrincipal principal, int id)
+    {
+        var user = await _userService.GetOrCreateCurrentUserAsync(principal);
+        return await _savedBasketsRepository.DeleteAsync(id, user.Id);
+    }
+
+    public async Task<BasketResult?> RecalculateAsync(ClaimsPrincipal principal, int id)
+    {
+        var user = await _userService.GetOrCreateCurrentUserAsync(principal);
+        var savedBasket = await _savedBasketsRepository.GetByIdAndUserIdAsync(id, user.Id);
+        if (savedBasket is null)
+            return null;
+
+        var basket = savedBasket.Basket
+            ?? throw new InvalidOperationException("The saved basket snapshot could not be loaded.");
+
+        var request = new BasketRequestDto(
+            basket.RequestItems
+                .OrderBy(item => item.Position)
+                .Select(item => new BasketRequestItemDto(item.ItemId, item.Quantity))
+                .ToList(),
+            basket.Strictness.ToString(),
+            basket.BannedItems.Select(item => item.ItemId).ToList());
+
+        var result = await _basketService.CreateAsync(request);
+        if (result.Outcome != BasketOutcome.Created)
+            return result;
+
+        var newBasket = result.Basket
+            ?? throw new InvalidOperationException("Basket recalculation succeeded without returning a snapshot.");
+
+        var updated = await _savedBasketsRepository.UpdateBasketAsync(id, user.Id, newBasket.Id);
+        if (!updated)
+            return null;
+
+        return result;
     }
 }

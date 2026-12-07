@@ -1,0 +1,340 @@
+using System;
+using System.Security.Claims;
+using System.Threading.Tasks;
+using backend.Controllers;
+using backend.Data;
+using backend.DTOs;
+using backend.Entities;
+using backend.Enums;
+using backend.Repositories;
+using backend.Services;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Xunit;
+
+namespace backend.Tests.Integration;
+
+public class SavedBasketsIntegrationTests
+{
+    private const string Auth0Id = "auth0|saved-basket-test";
+    private const string Email = "saved-basket-test@example.com";
+    private static readonly DateTime GeneratedAt = new(2026, 12, 7, 9, 0, 0, DateTimeKind.Utc);
+
+    private readonly AppDbContext _context;
+    private readonly SavedBasketsController _controller;
+    private readonly Guid _basketId = Guid.NewGuid();
+
+    public SavedBasketsIntegrationTests()
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options;
+        _context = new AppDbContext(options);
+        _context.Baskets.Add(new Basket
+        {
+            Id = _basketId,
+            StoreId = 1,
+            StoreName = "Maxima",
+            GroceriesTotal = 24.50m,
+            TravelCost = 2.00m,
+            CreatedAt = GeneratedAt,
+            Strictness = BasketStrictness.Normal
+        });
+        _context.SaveChanges();
+
+        var itemsRepository = new ItemsRepository(_context);
+        var basketsRepository = new BasketsRepository(_context);
+        var basketService = new BasketService(
+            itemsRepository,
+            basketsRepository,
+            new FakeDiscountService(itemsRepository),
+            new ItemSimilarityService(new ItemSimilarityIndex(), itemsRepository),
+            new FixedDistanceProvider());
+        var savedBasketsRepository = new SavedBasketsRepository(_context);
+        var userService = new UserService(new UsersRepository(_context));
+        var savedBasketsService = new SavedBasketsService(
+            savedBasketsRepository,
+            basketService,
+            userService);
+
+        _controller = new SavedBasketsController(savedBasketsService)
+        {
+            ControllerContext = new ControllerContext
+            {
+                HttpContext = new DefaultHttpContext { User = CreatePrincipal() }
+            }
+        };
+    }
+
+    [Fact]
+    public async Task Save_ExistingBasket_CreatesOwnedSavedEntryAndReturnsSummary()
+    {
+        var result = await _controller.Save(new SaveBasketRequestDto(_basketId, "  Weekly shop  "));
+
+        var created = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(StatusCodes.Status201Created, created.StatusCode);
+        var response = Assert.IsType<SavedBasketListItemDto>(created.Value);
+        var savedEntry = await _context.SavedBaskets.SingleAsync();
+        var user = await _context.AppUsers.SingleAsync();
+
+        Assert.Equal(savedEntry.Id, response.Id);
+        Assert.Equal("Weekly shop", response.Name);
+        Assert.Equal(_basketId, response.BasketId);
+        Assert.Equal("Maxima", response.StoreName);
+        Assert.Equal(26.50m, response.GrandTotal);
+        Assert.Equal(GeneratedAt, response.GeneratedAt);
+        Assert.Equal(user.Id, savedEntry.AppUserId);
+        Assert.Equal(Auth0Id, user.Auth0Id);
+        Assert.Equal(_basketId, savedEntry.BasketId);
+    }
+
+    [Fact]
+    public async Task Save_UnknownBasket_ReturnsNotFoundAndDoesNotCreateUserOrEntry()
+    {
+        var result = await _controller.Save(new SaveBasketRequestDto(Guid.NewGuid(), "Weekly shop"));
+
+        Assert.IsType<NotFoundObjectResult>(result);
+        Assert.Empty(_context.SavedBaskets);
+        Assert.Empty(_context.AppUsers);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task Save_EmptyName_ReturnsBadRequestWithoutSaving(string name)
+    {
+        var result = await _controller.Save(new SaveBasketRequestDto(_basketId, name));
+
+        Assert.IsType<BadRequestObjectResult>(result);
+        Assert.Empty(_context.SavedBaskets);
+        Assert.Empty(_context.AppUsers);
+    }
+
+    [Fact]
+    public async Task Save_NameLongerThan100Characters_ReturnsBadRequestWithoutSaving()
+    {
+        var result = await _controller.Save(new SaveBasketRequestDto(_basketId, new string('a', 101)));
+
+        Assert.IsType<BadRequestObjectResult>(result);
+        Assert.Empty(_context.SavedBaskets);
+        Assert.Empty(_context.AppUsers);
+    }
+
+    [Fact]
+    public async Task GetMine_ReturnsOnlyCurrentUsersSavedBaskets()
+    {
+        await _controller.Save(new SaveBasketRequestDto(_basketId, "My basket"));
+
+        var otherUser = new AppUser
+        {
+            Auth0Id = "auth0|another-user",
+            Email = "another-user@example.com"
+        };
+        _context.AppUsers.Add(otherUser);
+        _context.SavedBaskets.Add(new SavedBasket
+        {
+            AppUser = otherUser,
+            BasketId = _basketId,
+            Name = "Another user's basket",
+            SavedAt = GeneratedAt
+        });
+        await _context.SaveChangesAsync();
+
+        var result = await _controller.GetMine();
+
+        var ok = Assert.IsType<OkObjectResult>(result);
+        var savedBaskets = Assert.IsType<System.Collections.Generic.List<SavedBasketListItemDto>>(ok.Value);
+        var savedBasket = Assert.Single(savedBaskets);
+        Assert.Equal("My basket", savedBasket.Name);
+        Assert.Equal(_basketId, savedBasket.BasketId);
+        Assert.Equal("Maxima", savedBasket.StoreName);
+        Assert.Equal(26.50m, savedBasket.GrandTotal);
+        Assert.Equal(GeneratedAt, savedBasket.GeneratedAt);
+    }
+
+    [Fact]
+    public async Task GetMine_WhenUserHasNoSavedBaskets_ReturnsEmptyList()
+    {
+        var result = await _controller.GetMine();
+
+        var ok = Assert.IsType<OkObjectResult>(result);
+        var savedBaskets = Assert.IsType<System.Collections.Generic.List<SavedBasketListItemDto>>(ok.Value);
+        Assert.Empty(savedBaskets);
+    }
+
+    [Fact]
+    public async Task GetById_OwnedEntry_ReturnsItsBasketSnapshot()
+    {
+        await _controller.Save(new SaveBasketRequestDto(_basketId, "My basket"));
+        var savedEntry = await _context.SavedBaskets.SingleAsync();
+
+        var result = await _controller.GetById(savedEntry.Id);
+
+        var ok = Assert.IsType<OkObjectResult>(result);
+        var basket = Assert.IsType<BasketResponseDto>(ok.Value);
+        Assert.Equal(_basketId, basket.Id);
+        Assert.Equal("Maxima", basket.StoreName);
+        Assert.Equal(24.50m, basket.GroceriesTotal);
+        Assert.Equal(2.00m, basket.TravelCost);
+        Assert.Equal(26.50m, basket.GrandTotal);
+        Assert.Equal(GeneratedAt, basket.CreatedAt);
+    }
+
+    [Fact]
+    public async Task GetById_EntryOwnedByAnotherUser_ReturnsNotFound()
+    {
+        var otherUser = new AppUser
+        {
+            Auth0Id = "auth0|another-user",
+            Email = "another-user@example.com"
+        };
+        var otherSavedEntry = new SavedBasket
+        {
+            AppUser = otherUser,
+            BasketId = _basketId,
+            Name = "Another user's basket",
+            SavedAt = GeneratedAt
+        };
+        _context.SavedBaskets.Add(otherSavedEntry);
+        await _context.SaveChangesAsync();
+
+        var result = await _controller.GetById(otherSavedEntry.Id);
+
+        Assert.IsType<NotFoundResult>(result);
+    }
+
+    [Fact]
+    public async Task Delete_OwnedEntry_RemovesSavedEntryAndKeepsBasketSnapshot()
+    {
+        await _controller.Save(new SaveBasketRequestDto(_basketId, "My basket"));
+        var savedEntry = await _context.SavedBaskets.SingleAsync();
+
+        var result = await _controller.Delete(savedEntry.Id);
+
+        Assert.IsType<NoContentResult>(result);
+        Assert.Empty(_context.SavedBaskets);
+        Assert.True(await _context.Baskets.AnyAsync(b => b.Id == _basketId));
+    }
+
+    [Fact]
+    public async Task Delete_EntryOwnedByAnotherUser_ReturnsNotFoundAndKeepsEntry()
+    {
+        var otherUser = new AppUser
+        {
+            Auth0Id = "auth0|another-user",
+            Email = "another-user@example.com"
+        };
+        var otherSavedEntry = new SavedBasket
+        {
+            AppUser = otherUser,
+            BasketId = _basketId,
+            Name = "Another user's basket",
+            SavedAt = GeneratedAt
+        };
+        _context.SavedBaskets.Add(otherSavedEntry);
+        await _context.SaveChangesAsync();
+
+        var result = await _controller.Delete(otherSavedEntry.Id);
+
+        Assert.IsType<NotFoundResult>(result);
+        Assert.True(await _context.SavedBaskets.AnyAsync(s => s.Id == otherSavedEntry.Id));
+    }
+
+    [Fact]
+    public async Task Recalculate_OwnedEntry_CreatesNewSnapshotWithoutLocationAndUpdatesSavedEntry()
+    {
+        _context.Items.Add(new Item { Id = 10, Name = "pienas" });
+        _context.Stores.Add(new Store { Id = 1, Name = "Maxima" });
+        _context.Prices.Add(new Price
+        {
+            ItemId = 10,
+            StoreId = 1,
+            Cost = 2.25m,
+            RecordedAt = DateTime.UtcNow
+        });
+        _context.BasketRequestItems.Add(new BasketRequestItem
+        {
+            BasketId = _basketId,
+            Position = 1,
+            ItemId = 10,
+            Quantity = 2
+        });
+        await _context.SaveChangesAsync();
+
+        await _controller.Save(new SaveBasketRequestDto(_basketId, "My basket"));
+        var savedEntry = await _context.SavedBaskets.SingleAsync();
+
+        var result = await _controller.Recalculate(savedEntry.Id);
+
+        var ok = Assert.IsType<OkObjectResult>(result);
+        var recalculated = Assert.IsType<BasketResponseDto>(ok.Value);
+        var updatedEntry = await _context.SavedBaskets.SingleAsync();
+        Assert.NotEqual(_basketId, recalculated.Id);
+        Assert.Equal(recalculated.Id, updatedEntry.BasketId);
+        Assert.Equal(0m, recalculated.TravelCost);
+        Assert.Null(recalculated.DistanceKm);
+        Assert.Null(recalculated.LocationAddress);
+        Assert.Equal(4.50m, recalculated.GrandTotal);
+        Assert.True(await _context.Baskets.AnyAsync(b => b.Id == _basketId));
+        Assert.True(await _context.Baskets.AnyAsync(b => b.Id == recalculated.Id));
+    }
+
+    [Fact]
+    public async Task Recalculate_EntryOwnedByAnotherUser_ReturnsNotFoundWithoutCreatingSnapshot()
+    {
+        var otherUser = new AppUser
+        {
+            Auth0Id = "auth0|another-user",
+            Email = "another-user@example.com"
+        };
+        var otherSavedEntry = new SavedBasket
+        {
+            AppUser = otherUser,
+            BasketId = _basketId,
+            Name = "Another user's basket",
+            SavedAt = GeneratedAt
+        };
+        _context.SavedBaskets.Add(otherSavedEntry);
+        await _context.SaveChangesAsync();
+
+        var result = await _controller.Recalculate(otherSavedEntry.Id);
+
+        Assert.IsType<NotFoundResult>(result);
+        Assert.Single(_context.Baskets);
+        Assert.Equal(_basketId, otherSavedEntry.BasketId);
+    }
+
+    [Fact]
+    public async Task Recalculate_WhenNoStoreHasItems_KeepsOriginalSnapshotReference()
+    {
+        _context.Items.Add(new Item { Id = 10, Name = "pienas" });
+        _context.BasketRequestItems.Add(new BasketRequestItem
+        {
+            BasketId = _basketId,
+            Position = 1,
+            ItemId = 10,
+            Quantity = 2
+        });
+        await _context.SaveChangesAsync();
+
+        await _controller.Save(new SaveBasketRequestDto(_basketId, "My basket"));
+        var savedEntry = await _context.SavedBaskets.SingleAsync();
+
+        var result = await _controller.Recalculate(savedEntry.Id);
+
+        Assert.IsType<UnprocessableEntityObjectResult>(result);
+        Assert.Equal(_basketId, savedEntry.BasketId);
+        Assert.Single(_context.Baskets);
+    }
+
+    private static ClaimsPrincipal CreatePrincipal()
+    {
+        var claims = new[]
+        {
+            new Claim("sub", Auth0Id),
+            new Claim("https://grocery-price-comparison-api/email", Email)
+        };
+        return new ClaimsPrincipal(new ClaimsIdentity(claims, "Test"));
+    }
+}
