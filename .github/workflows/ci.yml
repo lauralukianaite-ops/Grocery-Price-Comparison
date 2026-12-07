@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [ integration, main ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore Tests/backend.Tests.csproj
+
+      - name: Build
+        run: dotnet build Tests/backend.Tests.csproj --no-restore
+
+      - name: Test
+        run: dotnet test Tests/backend.Tests.csproj --no-build

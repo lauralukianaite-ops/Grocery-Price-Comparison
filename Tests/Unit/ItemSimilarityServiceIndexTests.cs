@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
+using backend.Data;
 using backend.Entities;
 using backend.Repositories;
 using backend.Services;
+using Microsoft.EntityFrameworkCore;
 using Moq;
 using Xunit;
 
@@ -12,7 +15,7 @@ namespace backend.Tests;
 
 public class ItemSimilarityServiceIndexIntegrationTests
 {
-    private readonly Mock<IItemsRepository> _repositoryMock = new();
+    private readonly Mock<ISimilarityFallbackRepository> _fallbackMock = new(MockBehavior.Strict);
 
     private static Item MakeItem(int id, string name, params (string store, decimal cost, int daysAgo)[] prices) =>
         new Item
@@ -27,21 +30,17 @@ public class ItemSimilarityServiceIndexIntegrationTests
             }).ToList()
         };
 
-    private async Task<ItemSimilarityService> CreateLoadedServiceAsync(params Item[] items)
+    private ItemSimilarityService CreateLoadedService(params Item[] items)
     {
-        _repositoryMock
-            .Setup(r => r.GetItemsWithPriceAndStoreAsync())
-            .ReturnsAsync(items.ToList());
-
-        var service = new ItemSimilarityService(new ItemSimilarityIndex(), _repositoryMock.Object);
-        await service.RefreshIndexAsync();
-        return service;
+        var index = new ItemSimilarityIndex();
+        index.BuildOrUpdateIndex(items);
+        return new ItemSimilarityService(index, _fallbackMock.Object);
     }
 
     [Fact]
     public async Task GetSimilarItemsAsync_LowThresholdWithMilkQuery_ReturnsMilkVariantsAndExcludesBread()
     {
-        var service = await CreateLoadedServiceAsync(
+        var service = CreateLoadedService(
             MakeItem(2, "Pienas 2.5% (500ml)", ("Maxima", 1.29m, 0)),
             MakeItem(3, "Skystas Pienas 2.5% 1L", ("Iki", 1.49m, 0)),
             MakeItem(4, "Duona šviesi", ("Rimi", 1.00m, 0)),
@@ -58,7 +57,7 @@ public class ItemSimilarityServiceIndexIntegrationTests
     [Fact]
     public async Task GetSimilarItemsAsync_HighThresholdWithTransposedWords_ReturnsNearDuplicatesAndExcludesUnrelated()
     {
-        var service = await CreateLoadedServiceAsync(
+        var service = CreateLoadedService(
             MakeItem(1, "Prancūziškas česnakinis batonas", ("Maxima", 2.00m, 0)),
             MakeItem(2, "Batonas prancūziškas česnakinis", ("Iki", 2.10m, 0)),
             MakeItem(3, "Samsung ultra hd max pro phone", ("Lidl", 999.00m, 0)));
@@ -73,7 +72,7 @@ public class ItemSimilarityServiceIndexIntegrationTests
     [Fact]
     public async Task GetSimilarItemsAsync_MultipleHistoricalPricesPerStore_ReturnsLatestPricePerStore()
     {
-        var service = await CreateLoadedServiceAsync(
+        var service = CreateLoadedService(
             MakeItem(1, "Apelsinų sultys 100%",
                 ("Barbora", 0.99m, 10), ("Barbora", 2.49m, 0),
                 ("Iki", 2.99m, 5), ("Iki", 2.59m, 10)));
@@ -89,7 +88,7 @@ public class ItemSimilarityServiceIndexIntegrationTests
     [Fact]
     public async Task GetSimilarItemsAsync_ExactAndPartialMatches_ReturnsBestMatchFirstWithScoreOfOne()
     {
-        var service = await CreateLoadedServiceAsync(
+        var service = CreateLoadedService(
             MakeItem(1, "Pienas 2.5% 1l dvaro", ("Maxima", 1.0m, 0)),
             MakeItem(2, "Pienas", ("Iki", 1.0m, 0)));
 
@@ -102,7 +101,7 @@ public class ItemSimilarityServiceIndexIntegrationTests
     [Fact]
     public async Task GetSimilarItemsAsync_QueryWithoutDiacritics_MatchesLithuanianCharacters()
     {
-        var service = await CreateLoadedServiceAsync(
+        var service = CreateLoadedService(
             MakeItem(1, "Šviežia varškė 9%", ("Maxima", 1.5m, 0)));
 
         var response = await service.GetSimilarItemsAsync("sviezia varske", 0.3);
@@ -111,37 +110,56 @@ public class ItemSimilarityServiceIndexIntegrationTests
     }
 
     [Fact]
-    public async Task GetSimilarItemsAsync_IndexNeverRefreshed_ReturnsEmptyList()
+    public async Task GetSimilarItemsAsync_IndexStillLoading_ReturnsCatalogMatchesWithLatestOffers()
     {
-        var service = new ItemSimilarityService(new ItemSimilarityIndex(), _repositoryMock.Object);
+        await using var context = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var store = new Store { Id = 1, Name = "Iki" };
+        var today = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        context.Items.AddRange(
+            new Item
+            {
+                Id = 1, Name = "Šviežia varškė",
+                Prices =
+                [
+                    new Price { Store = store, Cost = 1.1m, RecordedAt = today.AddDays(-1) },
+                    new Price { Store = store, Cost = 2m, RecordedAt = today }
+                ]
+            },
+            new Item { Id = 2, Name = "Šviežia varškė be kainos" },
+            new Item { Id = 3, Name = "Duona", Prices = [new Price { Store = store, Cost = 3m }] },
+            new Item { Id = 4, Name = "A Šviežia varškė iš ūkio", Prices = [new Price { Store = store, Cost = 4m }] });
+        await context.SaveChangesAsync();
 
-        var response = await service.GetSimilarItemsAsync("Pienas", 0.1);
+        var repository = new CatalogRepository(context);
+        var service = new ItemSimilarityService(new ItemSimilarityIndex(), repository);
+        var response = await service.GetSimilarItemsAsync("SVIEZIA varske", 0.3);
 
-        Assert.Empty(response.SimilarItems);
+        Assert.Equal([1, 4], response.SimilarItems.Select(item => item.Id));
+        var match = response.SimilarItems[0];
+        Assert.Equal(1, match.Id);
+        Assert.Equal("Iki", match.Store);
+        Assert.Equal(2, match.Cost);
+
+        var exactOnly = await service.GetSimilarItemsAsync("SVIEZIA varske", threshold: 1.0);
+        Assert.Equal(1, Assert.Single(exactOnly.SimilarItems).Id);
+
+        var firstCandidate = await repository.FindSimilarityFallbackItemsAsync("sviezia varske", 1, CancellationToken.None);
+        Assert.Equal(1, Assert.Single(firstCandidate).Id);
     }
 
     [Fact]
-    public async Task RefreshIndexAsync_RepositoryDataUpdated_ReplacesOldIndexData()
+    public async Task GetSimilarItemsAsync_ReadyEmptyIndex_DoesNotUseFallback()
     {
-        var service = await CreateLoadedServiceAsync(
-            MakeItem(1, "Pienas", ("Maxima", 1.0m, 0)));
-
-        _repositoryMock
-            .Setup(r => r.GetItemsWithPriceAndStoreAsync())
-            .ReturnsAsync(new List<Item> { MakeItem(2, "Duona", ("Rimi", 1.0m, 0)) });
-        await service.RefreshIndexAsync();
-
-        var milk = await service.GetSimilarItemsAsync("Pienas", 0.1);
-        var bread = await service.GetSimilarItemsAsync("Duona", 0.1);
-
-        Assert.Empty(milk.SimilarItems);
-        Assert.Single(bread.SimilarItems);
+        var service = CreateLoadedService();
+        var response = await service.GetSimilarItemsAsync("Pienas", 0.1);
+        Assert.Empty(response.SimilarItems);
     }
 
     [Fact]
     public async Task GetSimilarItemsAsync_EmptyQueryName_ThrowsArgumentException()
     {
-        var service = await CreateLoadedServiceAsync(
+        var service = CreateLoadedService(
             MakeItem(1, "Ananasas", ("Maxima", 1.0m, 0)));
 
         await Assert.ThrowsAsync<ArgumentException>(() => service.GetSimilarItemsAsync("", 0.4));

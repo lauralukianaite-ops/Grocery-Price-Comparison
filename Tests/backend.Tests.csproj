@@ -22,7 +22,7 @@
   </ItemGroup>
 
   <ItemGroup>
-  <None Include="..\backend\.env" Link=".env" CopyToOutputDirectory="PreserveNewest" />
+  <None Include="..\backend\.env" Link=".env" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\backend\.env')"/>
   </ItemGroup>
 
 </Project>

@@ -24,73 +24,73 @@ public class AppDbContext : DbContext
     {
         base.OnModelCreating(modelBuilder);
 
-        modelBuilder.Entity<Store>(e =>
+        modelBuilder.Entity<Store>(entity =>
         {
-            e.HasIndex(s => s.Name).IsUnique();
-            e.Property(s => s.Name).HasMaxLength(100);
+            entity.HasIndex(s => s.Name).IsUnique();
+            entity.Property(s => s.Name).HasMaxLength(100);
         });
 
-        modelBuilder.Entity<Price>(e =>
+        modelBuilder.Entity<Price>(entity =>
         {
-            e.Property(p => p.Cost).HasPrecision(10, 2);
-            e.Property(p => p.RetailCost).HasPrecision(10, 2);
-            e.HasIndex(p => new { p.ItemId, p.StoreId, p.RecordedAt });
-            e.HasOne(p => p.Store)
+            entity.Property(p => p.Cost).HasPrecision(10, 2);
+            entity.Property(p => p.RetailCost).HasPrecision(10, 2);
+            entity.HasIndex(p => new { p.ItemId, p.StoreId, p.RecordedAt });
+            entity.HasOne(p => p.Store)
                 .WithMany(s => s.Prices)
                 .HasForeignKey(p => p.StoreId)
                 .OnDelete(DeleteBehavior.Cascade);
-            e.HasOne(p => p.Item)
+            entity.HasOne(p => p.Item)
                 .WithMany(i => i.Prices)
                 .HasForeignKey(p => p.ItemId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
-        modelBuilder.Entity<StoreLocation>(e =>
+        modelBuilder.Entity<StoreLocation>(entity =>
         {
-            e.Property(l => l.Address).HasMaxLength(300);
-            e.HasOne(l => l.Store)
+            entity.Property(l => l.Address).HasMaxLength(300);
+            entity.HasOne(l => l.Store)
                 .WithMany(s => s.Locations)
                 .HasForeignKey(l => l.StoreId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
-        modelBuilder.Entity<Basket>(e =>
+        modelBuilder.Entity<Basket>(entity =>
         {
-            e.Property(b => b.StoreName).HasMaxLength(100);
-            e.Property(b => b.LocationAddress).HasMaxLength(300);
-            e.Property(b => b.GroceriesTotal).HasPrecision(10, 2);
-            e.Property(b => b.TravelCost).HasPrecision(10, 2);
+            entity.Property(b => b.StoreName).HasMaxLength(100);
+            entity.Property(b => b.LocationAddress).HasMaxLength(300);
+            entity.Property(b => b.GroceriesTotal).HasPrecision(10, 2);
+            entity.Property(b => b.TravelCost).HasPrecision(10, 2);
         });
 
-        modelBuilder.Entity<BasketItem>(e =>
+        modelBuilder.Entity<BasketItem>(entity =>
         {
-            e.Property(i => i.UnitCost).HasPrecision(10, 2);
-            e.Property(i => i.RowTotal).HasPrecision(10, 2);
-            e.HasOne(i => i.Basket)
+            entity.Property(i => i.UnitCost).HasPrecision(10, 2);
+            entity.Property(i => i.RowTotal).HasPrecision(10, 2);
+            entity.HasOne(i => i.Basket)
                 .WithMany(b => b.Items)
                 .HasForeignKey(i => i.BasketId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
-        modelBuilder.Entity<BasketRequestItem>(e =>
+        modelBuilder.Entity<BasketRequestItem>(entity =>
         {
-            e.HasOne(i => i.Basket)
+            entity.HasOne(i => i.Basket)
                 .WithMany(b => b.RequestItems)
                 .HasForeignKey(i => i.BasketId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
-        modelBuilder.Entity<BannedItem>(e =>
+        modelBuilder.Entity<BannedItem>(entity =>
         {
-            e.HasOne(i => i.Basket)
+            entity.HasOne(i => i.Basket)
                 .WithMany(b => b.BannedItems)
                 .HasForeignKey(i => i.BasketId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
-
-        modelBuilder.Entity<AppUser>(e =>
+        
+        modelBuilder.Entity<AppUser>(entity =>
         {
-            e.HasIndex(u => u.Auth0Id).IsUnique();
+            entity.HasIndex(u => u.Auth0Id).IsUnique();
         });
 
         modelBuilder.Entity<SavedBasket>(e =>
