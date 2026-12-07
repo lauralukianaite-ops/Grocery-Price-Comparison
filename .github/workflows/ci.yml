@@ -31,4 +31,5 @@ jobs:
         run: |
           rate=$(grep -o 'line-rate="[0-9.]*"' coverage/*/coverage.cobertura.xml | head -1 | grep -o '[0-9.]*')
           echo "Line coverage: $rate"
+          echo "### Line coverage: $rate" >> $GITHUB_STEP_SUMMARY
           python3 -c "import sys; sys.exit(0 if $rate >= 0.8 else 1)"
