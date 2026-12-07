@@ -3,6 +3,7 @@ using backend.Enums;
 using backend.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace backend.Controllers;
 
@@ -21,19 +22,16 @@ public class SavedBasketsController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Save([FromBody] SaveBasketRequestDto request)
     {
-        try
-        {
-            var savedBasket = await _savedBasketsService.SaveAsync(User, request);
+        var problems = _savedBasketsService.FindProblems(request);
+        if (problems.Count > 0)
+            return BadRequest(problems);
 
-            if (savedBasket is null)
-                return NotFound("Basket snapshot was not found.");
+        var savedBasket = await _savedBasketsService.SaveAsync(User, request);
 
-            return StatusCode(StatusCodes.Status201Created, savedBasket);
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(new { message = ex.Message });
-        }
+        if (savedBasket is null)
+            return NotFound("Basket snapshot was not found.");
+
+        return StatusCode(201, savedBasket);
     }
     
     [HttpGet]
@@ -66,12 +64,16 @@ public class SavedBasketsController : ControllerBase
     }
 
     [HttpPost("{id:int}/recalculate")]
-    public async Task<IActionResult> Recalculate(int id)
+    public async Task<IActionResult> Recalculate(
+        int id,
+        [FromBody] RecalculateBasketRequestDto options)
     {
-        var result = await _savedBasketsService.RecalculateAsync(User, id);
+        var result = await _savedBasketsService.RecalculateAsync(User, id, options);
         if (result is null)
             return NotFound();
 
+        if (result.Outcome == BasketOutcome.InvalidRequest)
+            return BadRequest(result.Problems);
         if (result.Outcome == BasketOutcome.Created)
             return Ok(result.Basket);
         if (result.Outcome == BasketOutcome.NoCompleteBasket)
@@ -80,7 +82,7 @@ public class SavedBasketsController : ControllerBase
         if (result.Outcome == BasketOutcome.NoStoreInRange)
             return UnprocessableEntity("No store with all these items is available.");
         if (result.Outcome == BasketOutcome.DistanceUnavailable)
-            return StatusCode(StatusCodes.Status503ServiceUnavailable, "Travel distance unavailable.");
+            return StatusCode(503, "Travel distance unavailable.");
 
         throw new InvalidOperationException($"Unexpected basket outcome: {result.Outcome}.");
     }

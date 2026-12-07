@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Security.Claims;
 using System.Threading.Tasks;
 using backend.Controllers;
@@ -23,6 +24,7 @@ public class SavedBasketsIntegrationTests
 
     private readonly AppDbContext _context;
     private readonly SavedBasketsController _controller;
+    private readonly FixedDistanceProvider _distanceProvider = new();
     private readonly Guid _basketId = Guid.NewGuid();
 
     public SavedBasketsIntegrationTests()
@@ -50,7 +52,7 @@ public class SavedBasketsIntegrationTests
             basketsRepository,
             new FakeDiscountService(itemsRepository),
             new ItemSimilarityService(new ItemSimilarityIndex(), new CatalogRepository(_context)),
-            new FixedDistanceProvider());
+            _distanceProvider);
         var savedBasketsRepository = new SavedBasketsRepository(_context);
         var userService = new UserService(new UsersRepository(_context));
         var savedBasketsService = new SavedBasketsService(
@@ -106,7 +108,9 @@ public class SavedBasketsIntegrationTests
     {
         var result = await _controller.Save(new SaveBasketRequestDto(_basketId, name));
 
-        Assert.IsType<BadRequestObjectResult>(result);
+        var badRequest = Assert.IsType<BadRequestObjectResult>(result);
+        var problems = Assert.IsType<System.Collections.Generic.List<string>>(badRequest.Value);
+        Assert.Equal(new[] { "A saved basket name is required." }, problems);
         Assert.Empty(_context.SavedBaskets);
         Assert.Empty(_context.AppUsers);
     }
@@ -116,7 +120,9 @@ public class SavedBasketsIntegrationTests
     {
         var result = await _controller.Save(new SaveBasketRequestDto(_basketId, new string('a', 101)));
 
-        Assert.IsType<BadRequestObjectResult>(result);
+        var badRequest = Assert.IsType<BadRequestObjectResult>(result);
+        var problems = Assert.IsType<System.Collections.Generic.List<string>>(badRequest.Value);
+        Assert.Equal(new[] { "A saved basket name must be 100 characters or fewer." }, problems);
         Assert.Empty(_context.SavedBaskets);
         Assert.Empty(_context.AppUsers);
     }
@@ -161,6 +167,41 @@ public class SavedBasketsIntegrationTests
         var ok = Assert.IsType<OkObjectResult>(result);
         var savedBaskets = Assert.IsType<System.Collections.Generic.List<SavedBasketListItemDto>>(ok.Value);
         Assert.Empty(savedBaskets);
+    }
+
+    [Fact]
+    public async Task GetMine_OrdersByWhenBasketWasSaved()
+    {
+        var olderSavedAt = GeneratedAt.AddMinutes(-1);
+        var newerBasketId = Guid.NewGuid();
+        var newerCreatedBasket = new Basket
+        {
+            Id = newerBasketId,
+            StoreId = 1,
+            StoreName = "Maxima",
+            CreatedAt = GeneratedAt.AddDays(1),
+            Strictness = BasketStrictness.Normal
+        };
+        _context.Baskets.Add(newerCreatedBasket);
+        await _context.SaveChangesAsync();
+
+        await _controller.Save(new SaveBasketRequestDto(newerBasketId, "Saved first"));
+        await _controller.Save(new SaveBasketRequestDto(_basketId, "Saved second"));
+
+        var savedEntries = await _context.SavedBaskets
+            .OrderBy(s => s.Name)
+            .ToListAsync();
+        savedEntries.Single(s => s.Name == "Saved first").SavedAt = olderSavedAt;
+        savedEntries.Single(s => s.Name == "Saved second").SavedAt = olderSavedAt.AddMinutes(1);
+        await _context.SaveChangesAsync();
+
+        var result = await _controller.GetMine();
+
+        var ok = Assert.IsType<OkObjectResult>(result);
+        var savedBaskets = Assert.IsType<System.Collections.Generic.List<SavedBasketListItemDto>>(ok.Value);
+        Assert.Equal(
+            new[] { "Saved second", "Saved first" },
+            savedBaskets.Select(s => s.Name));
     }
 
     [Fact]
@@ -281,6 +322,51 @@ public class SavedBasketsIntegrationTests
     }
 
     [Fact]
+    public async Task Recalculate_WithLocationAndTravelSettings_IncludesTravelCost()
+    {
+        _context.Items.Add(new Item { Id = 10, Name = "pienas" });
+        _context.Stores.Add(new Store { Id = 1, Name = "Maxima" });
+        _context.Prices.Add(new Price
+        {
+            ItemId = 10,
+            StoreId = 1,
+            Cost = 2.25m,
+            RecordedAt = DateTime.UtcNow
+        });
+        _context.StoreLocations.Add(new StoreLocation
+        {
+            StoreId = 1,
+            Address = "Maxima street",
+            Latitude = 54.6972,
+            Longitude = 25.2797
+        });
+        _context.BasketRequestItems.Add(new BasketRequestItem
+        {
+            BasketId = _basketId,
+            Position = 1,
+            ItemId = 10,
+            Quantity = 2
+        });
+        await _context.SaveChangesAsync();
+        _distanceProvider.RoadKm.Add(("Maxima street", 3));
+
+        await _controller.Save(new SaveBasketRequestDto(_basketId, "My basket"));
+        var savedEntry = await _context.SavedBaskets.SingleAsync();
+
+        var result = await _controller.Recalculate(
+            savedEntry.Id,
+            new RecalculateBasketRequestDto(54.6872, 25.2797, 0.5m, 100));
+
+        var ok = Assert.IsType<OkObjectResult>(result);
+        var recalculated = Assert.IsType<BasketResponseDto>(ok.Value);
+        Assert.Equal(1, _distanceProvider.Calls);
+        Assert.Equal(3.0, recalculated.DistanceKm);
+        Assert.Equal("Maxima street", recalculated.LocationAddress);
+        Assert.Equal(3.00m, recalculated.TravelCost);
+        Assert.Equal(7.50m, recalculated.GrandTotal);
+    }
+
+    [Fact]
     public async Task Recalculate_EntryOwnedByAnotherUser_ReturnsNotFoundWithoutCreatingSnapshot()
     {
         var otherUser = new AppUser
@@ -324,6 +410,33 @@ public class SavedBasketsIntegrationTests
         var result = await _controller.Recalculate(savedEntry.Id);
 
         Assert.IsType<UnprocessableEntityObjectResult>(result);
+        Assert.Equal(_basketId, savedEntry.BasketId);
+        Assert.Single(_context.Baskets);
+    }
+
+    [Fact]
+    public async Task Recalculate_WhenRequestedItemWasRemoved_ReturnsValidationProblems()
+    {
+        _context.Items.Add(new Item { Id = 10, Name = "pienas" });
+        _context.BasketRequestItems.Add(new BasketRequestItem
+        {
+            BasketId = _basketId,
+            Position = 1,
+            ItemId = 10,
+            Quantity = 2
+        });
+        await _context.SaveChangesAsync();
+
+        await _controller.Save(new SaveBasketRequestDto(_basketId, "My basket"));
+        var savedEntry = await _context.SavedBaskets.SingleAsync();
+        _context.Items.Remove(await _context.Items.SingleAsync(item => item.Id == 10));
+        await _context.SaveChangesAsync();
+
+        var result = await _controller.Recalculate(savedEntry.Id);
+
+        var badRequest = Assert.IsType<BadRequestObjectResult>(result);
+        var problems = Assert.IsType<System.Collections.Generic.List<string>>(badRequest.Value);
+        Assert.Equal(new[] { "Item 10 does not exist." }, problems);
         Assert.Equal(_basketId, savedEntry.BasketId);
         Assert.Single(_context.Baskets);
     }

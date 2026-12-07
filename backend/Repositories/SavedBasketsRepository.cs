@@ -24,7 +24,7 @@ public class SavedBasketsRepository : ISavedBasketsRepository
         return await _context.SavedBaskets
             .Where(s => s.AppUserId == appUserId)
             .Include(s => s.Basket)
-            .OrderByDescending(s => s.Basket!.CreatedAt)
+            .OrderByDescending(s => s.SavedAt)
             .ToListAsync();
     }
 

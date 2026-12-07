@@ -23,15 +23,24 @@ public class SavedBasketsService : ISavedBasketsService
         _userService = userService;
     }
 
+    public List<string> FindProblems(SaveBasketRequestDto request)
+    {
+        var problems = new List<string>();
+        var name = request.Name?.Trim();
+
+        if (string.IsNullOrWhiteSpace(name))
+            problems.Add("A saved basket name is required.");
+        else if (name.Length > 100)
+            problems.Add("A saved basket name must be 100 characters or fewer.");
+
+        return problems;
+    }
+
     public async Task<SavedBasketListItemDto?> SaveAsync(
         ClaimsPrincipal principal,
         SaveBasketRequestDto request)
     {
-        var name = request.Name?.Trim();
-        if (string.IsNullOrWhiteSpace(name))
-            throw new ArgumentException("A saved basket name is required.", nameof(request));
-        if (name.Length > 100)
-            throw new ArgumentException("A saved basket name must be 100 characters or fewer.", nameof(request));
+        var name = request.Name.Trim();
 
         var basket = await _basketService.GetAsync(request.BasketId);
         if (basket is null) return null;
@@ -62,14 +71,17 @@ public class SavedBasketsService : ISavedBasketsService
         var user = await _userService.GetOrCreateCurrentUserAsync(principal);
         var savedBaskets = await _savedBasketsRepository.GetByUserIdAsync(user.Id);
 
-        return savedBaskets.Select(s => new SavedBasketListItemDto(
-            s.Id,
-            s.Name,
-            s.BasketId,
-            s.Basket!.StoreName,
-            s.Basket.GroceriesTotal + s.Basket.TravelCost,
-            s.Basket.CreatedAt
-        )).ToList();
+        return savedBaskets.Select(s =>
+        {
+            var basket = _basketService.ToResponse(s.Basket!);
+            return new SavedBasketListItemDto(
+                s.Id,
+                s.Name,
+                s.BasketId,
+                basket.StoreName,
+                basket.GrandTotal,
+                basket.CreatedAt);
+        }).ToList();
     }
 
     public async Task<BasketResponseDto?> GetByIdAsync(
@@ -93,7 +105,10 @@ public class SavedBasketsService : ISavedBasketsService
         return await _savedBasketsRepository.DeleteAsync(id, user.Id);
     }
 
-    public async Task<BasketResult?> RecalculateAsync(ClaimsPrincipal principal, int id)
+    public async Task<BasketResult?> RecalculateAsync(
+        ClaimsPrincipal principal,
+        int id,
+        RecalculateBasketRequestDto? options)
     {
         var user = await _userService.GetOrCreateCurrentUserAsync(principal);
         var savedBasket = await _savedBasketsRepository.GetByIdAndUserIdAsync(id, user.Id);
@@ -109,7 +124,15 @@ public class SavedBasketsService : ISavedBasketsService
                 .Select(item => new BasketRequestItemDto(item.ItemId, item.Quantity))
                 .ToList(),
             basket.Strictness.ToString(),
-            basket.BannedItems.Select(item => item.ItemId).ToList());
+            basket.BannedItems.Select(item => item.ItemId).ToList(),
+            options?.Latitude,
+            options?.Longitude,
+            options?.CostPerKm,
+            options?.MaxKm);
+
+        var problems = await _basketService.FindProblemsAsync(request);
+        if (problems.Count > 0)
+            return new BasketResult(BasketOutcome.InvalidRequest, null, problems);
 
         var result = await _basketService.CreateAsync(request);
         if (result.Outcome != BasketOutcome.Created)
