@@ -22,3 +22,9 @@ jobs:
 
       - name: Test
         run: dotnet test Tests/backend.Tests.csproj --no-build
+
+      - name: Check coverage
+        run: |
+          rate=$(grep -o 'line-rate="[0-9.]*"' coverage/*/coverage.cobertura.xml | head -1 | grep -o '[0-9.]*')
+          echo "Line coverage: $rate"
+          python3 -c "import sys; sys.exit(0 if $rate >= 0.8 else 1)"
