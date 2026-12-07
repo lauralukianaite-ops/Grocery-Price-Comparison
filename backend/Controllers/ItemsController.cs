@@ -1,7 +1,9 @@
 ﻿using backend.Repositories;
 using backend.Services;
+using backend.Authorization;
 using backend.Services.Interfaces;
 using backend.ValueObjects;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace backend.Controllers;
@@ -76,9 +78,16 @@ public class ItemsController : ControllerBase
     [HttpGet("search/{itemName}")]
     public async Task<IActionResult> GetSimilarItems(
         string itemName,
-        [FromQuery] double threshold = ItemSimilarityService.DefaultThreshold)
+        [FromQuery] double threshold = ItemSimilarityService.DefaultThreshold,
+        CancellationToken cancellationToken = default)
     {
-        var similarItems = await _similarityService.GetSimilarItemsAsync(itemName, threshold);
+        if (!double.IsFinite(threshold) || threshold is < 0 or > 1)
+        {
+            ModelState.AddModelError(nameof(threshold), "Threshold must be a finite number between 0 and 1.");
+            return ValidationProblem(ModelState);
+        }
+
+        var similarItems = await _similarityService.GetSimilarItemsAsync(itemName, threshold, cancellationToken);
         return Ok(similarItems);
     }
 
@@ -95,9 +104,11 @@ public class ItemsController : ControllerBase
         Ok(await _catalogService.GetStoresAsync());
 
     [HttpPost("refresh-index")]
-    public async Task<IActionResult> RefreshIndex()
+    [Authorize(Policy = SimilarityIndexAuthorization.Policy)]
+    public async Task<IActionResult> RefreshIndex(
+        [FromServices] IItemSimilarityIndexRefresher refresher, CancellationToken cancellationToken)
     {
-        await _similarityService.RefreshIndexAsync();
+        await refresher.RebuildIndexAsync(cancellationToken);
         return NoContent();
     }
 }
