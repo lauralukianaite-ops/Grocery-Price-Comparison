@@ -44,6 +44,7 @@ builder.Services.AddScoped<ICatalogService, CatalogService>();
 builder.Services.AddScoped<IFakeDiscountService, FakeDiscountService>();
 builder.Services.AddScoped<IBasketService, BasketService>();
 builder.Services.AddScoped<IUserService, UserService>();
+builder.Services.AddScoped<ISavedBasketsService, SavedBasketsService>();
 
 const string FrontendCors = "Frontend";
 builder.Services.AddCors(options =>
