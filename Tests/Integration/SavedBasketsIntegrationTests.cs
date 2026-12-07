@@ -49,7 +49,7 @@ public class SavedBasketsIntegrationTests
             itemsRepository,
             basketsRepository,
             new FakeDiscountService(itemsRepository),
-            new ItemSimilarityService(new ItemSimilarityIndex(), itemsRepository),
+            new ItemSimilarityService(new ItemSimilarityIndex(), new CatalogRepository(_context)),
             new FixedDistanceProvider());
         var savedBasketsRepository = new SavedBasketsRepository(_context);
         var userService = new UserService(new UsersRepository(_context));

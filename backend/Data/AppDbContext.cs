@@ -93,20 +93,20 @@ public class AppDbContext : DbContext
             entity.HasIndex(u => u.Auth0Id).IsUnique();
         });
 
-        modelBuilder.Entity<SavedBasket>(e =>
+        modelBuilder.Entity<SavedBasket>(entity =>
         {
-            e.Property(s => s.Name)
+            entity.Property(s => s.Name)
                 .HasMaxLength(100)
                 .IsRequired();
-            e.HasOne(s => s.AppUser)
+            entity.HasOne(s => s.AppUser)
                 .WithMany(u => u.SavedBaskets)
                 .HasForeignKey(s => s.AppUserId)
                 .OnDelete(DeleteBehavior.Cascade);
-            e.HasOne(s => s.Basket)
+            entity.HasOne(s => s.Basket)
                 .WithMany(b => b.SavedEntries)
                 .HasForeignKey(s => s.BasketId)
                 .OnDelete(DeleteBehavior.Restrict);
-            e.HasIndex(s => new { s.AppUserId, s.SavedAt });
+            entity.HasIndex(s => new { s.AppUserId, s.SavedAt });
         });
     }
 }
