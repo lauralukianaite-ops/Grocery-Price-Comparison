@@ -306,7 +306,9 @@ public class SavedBasketsIntegrationTests
         await _controller.Save(new SaveBasketRequestDto(_basketId, "My basket"));
         var savedEntry = await _context.SavedBaskets.SingleAsync();
 
-        var result = await _controller.Recalculate(savedEntry.Id);
+        var result = await _controller.Recalculate(
+            savedEntry.Id,
+            new RecalculateBasketRequestDto());
 
         var ok = Assert.IsType<OkObjectResult>(result);
         var recalculated = Assert.IsType<BasketResponseDto>(ok.Value);
@@ -384,7 +386,9 @@ public class SavedBasketsIntegrationTests
         _context.SavedBaskets.Add(otherSavedEntry);
         await _context.SaveChangesAsync();
 
-        var result = await _controller.Recalculate(otherSavedEntry.Id);
+        var result = await _controller.Recalculate(
+            otherSavedEntry.Id,
+            new RecalculateBasketRequestDto());
 
         Assert.IsType<NotFoundResult>(result);
         Assert.Single(_context.Baskets);
@@ -407,7 +411,9 @@ public class SavedBasketsIntegrationTests
         await _controller.Save(new SaveBasketRequestDto(_basketId, "My basket"));
         var savedEntry = await _context.SavedBaskets.SingleAsync();
 
-        var result = await _controller.Recalculate(savedEntry.Id);
+        var result = await _controller.Recalculate(
+            savedEntry.Id,
+            new RecalculateBasketRequestDto());
 
         Assert.IsType<UnprocessableEntityObjectResult>(result);
         Assert.Equal(_basketId, savedEntry.BasketId);
@@ -432,7 +438,9 @@ public class SavedBasketsIntegrationTests
         _context.Items.Remove(await _context.Items.SingleAsync(item => item.Id == 10));
         await _context.SaveChangesAsync();
 
-        var result = await _controller.Recalculate(savedEntry.Id);
+        var result = await _controller.Recalculate(
+            savedEntry.Id,
+            new RecalculateBasketRequestDto());
 
         var badRequest = Assert.IsType<BadRequestObjectResult>(result);
         var problems = Assert.IsType<System.Collections.Generic.List<string>>(badRequest.Value);

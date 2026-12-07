@@ -108,6 +108,8 @@ public class AppDbContext : DbContext
                 .HasForeignKey(s => s.BasketId)
                 .OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(s => new { s.AppUserId, s.SavedAt });
+        });
+
         modelBuilder.Entity<UserSettings>(entity =>
         {
             entity.HasOne(s => s.AppUser)
