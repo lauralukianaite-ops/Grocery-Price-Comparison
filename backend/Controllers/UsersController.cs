@@ -1,5 +1,6 @@
 ﻿using backend.DTOs;
 using backend.Services.Interfaces;
+using backend.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -19,7 +20,7 @@ public class UsersController : ControllerBase
     }
 
     [HttpGet("me")]
-    [Authorize]
+    [Authorize(Policy = Auth0AccountToken.Policy)]
     public async Task<IActionResult> GetMe()
     {
         var user = await _userService.GetOrCreateCurrentUserAsync(User);
@@ -27,7 +28,7 @@ public class UsersController : ControllerBase
     }
 
     [HttpGet("me/settings")]
-    [Authorize]
+    [Authorize(Policy = Auth0AccountToken.Policy)]
     public async Task<IActionResult> GetSettings()
     {
         var settings = await _userSettingsService.GetAsync(User);
@@ -35,7 +36,7 @@ public class UsersController : ControllerBase
     }
 
     [HttpPut("me/settings")]
-    [Authorize]
+    [Authorize(Policy = Auth0AccountToken.Policy)]
     public async Task<IActionResult> SaveSettings([FromBody] UserSettingsDto dto)
     {
         var problems = _userSettingsService.FindProblems(dto);

@@ -71,14 +71,18 @@ builder.Services.AddControllers()
 builder.Services.AddHttpClient<IDistanceProvider, GoogleDistanceProvider>();
 var auth0Domain = builder.Configuration["Auth0:Domain"] ?? throw new InvalidOperationException("Auth0 Domain is missing.");
 var auth0Audience = builder.Configuration["Auth0:Audience"] ?? throw new InvalidOperationException("Auth0 Audience is missing.");
+builder.Services.AddHttpClient(Auth0AccountToken.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(6))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
         options.Authority = $"https://{auth0Domain}/";
         options.Audience = auth0Audience;
         options.MapInboundClaims = false;
+        options.Events.OnTokenValidated = Auth0AccountToken.EnrichAsync;
     });
 builder.Services.AddAuthorization(SimilarityIndexAuthorization.Configure);
+builder.Services.AddAuthorization(Auth0AccountToken.Configure);
 
 var app = builder.Build();
 app.Lifetime.ApplicationStarted.Register(() =>
