@@ -5,6 +5,7 @@ import { Button } from "../../../components/ui/button";
 import { Card, CardContent, CardHeader } from "../../../components/ui/card";
 import { getProductRoute } from "../../../router/routes";
 import { formatPrice } from "../../catalog/productFormatting";
+import CopyBasketLink from "./CopyBasketLink";
 
 function BasketResultRow({ row, isLoading, onExclude }) {
   return (
@@ -79,6 +80,7 @@ export default function BasketResultPanel({
               <p className="text-xs text-muted-foreground">
                 Alternatives are matched by product name. Check sizes and brands before shopping.
               </p>
+              {result.id && <CopyBasketLink key={result.id} basketId={result.id} />}
             </>
           )}
           {bannedCount > 0 && (
