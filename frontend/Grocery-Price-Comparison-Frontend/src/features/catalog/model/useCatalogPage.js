@@ -1,6 +1,5 @@
 import { useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
-import { useLocationStore } from "../../location";
 import {
   buildCatalogSearchParams,
   DEFAULT_CATALOG_FILTERS,
@@ -17,12 +16,9 @@ export function useCatalogPage() {
   const catalogState = parseCatalogSearchParams(searchParams);
   const { page, sort, store, storeIds, minPrice, maxPrice, discountedOnly } = catalogState;
   const storeRequest = useStores();
-  const currentLocation = useLocationStore((state) => state.currentLocation);
   const { items, totalCount, isLoading, error, retry } = useProducts({
     ...catalogState,
     pageSize: CATALOG_PAGE_SIZE,
-    latitude: currentLocation?.latitude,
-    longitude: currentLocation?.longitude,
   });
 
   // Sample products remain a development-only fallback for failed requests.
