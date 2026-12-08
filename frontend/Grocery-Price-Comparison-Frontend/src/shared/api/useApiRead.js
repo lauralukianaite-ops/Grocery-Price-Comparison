@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 
-export function useApiRead(load) {
+export function useApiRead(load, enabled = true) {
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState(null);
 
   useEffect(() => {
+    if (!enabled) return;
     const controller = new AbortController();
     load(controller.signal).then(
       (data) => {
@@ -15,13 +16,13 @@ export function useApiRead(load) {
       },
     );
     return () => controller.abort();
-  }, [load, attempt]);
+  }, [load, enabled, attempt]);
 
-  const current = result?.load === load && result.attempt === attempt ? result : null;
+  const current = enabled && result?.load === load && result.attempt === attempt ? result : null;
   return {
     data: current?.data,
     error: current?.error,
-    isLoading: !current,
+    isLoading: enabled && !current,
     retry: () => setAttempt((previous) => previous + 1),
   };
 }

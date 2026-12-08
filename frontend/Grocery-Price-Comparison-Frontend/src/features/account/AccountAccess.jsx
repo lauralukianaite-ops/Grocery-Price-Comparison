@@ -38,7 +38,7 @@ export function AccountRequired({ children }) {
       <p className="text-sm text-muted-foreground">
         {!isAccountConfigured
           ? "Sign-in hasn’t been configured for this environment."
-          : error ? "Sign-in failed. Please try again." : "Sign in to manage your account."}
+          : error ? "Sign-in failed. Please try again." : "Sign in to manage your account and travel settings."}
       </p>
       {isAccountConfigured && <SignInButton />}
     </main>

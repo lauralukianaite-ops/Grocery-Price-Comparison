@@ -2,8 +2,10 @@ import { useCallback, useState } from "react";
 import { useAuth0 } from "@auth0/auth0-react";
 import { Button } from "../components/ui/button";
 import { AccountRequired } from "../features/account/AccountAccess";
+import TravelDefaultsForm from "../features/account/TravelDefaultsForm";
 import { getAccount } from "../features/account/accountApi";
 import { useAccountApi } from "../features/account/useAccountApi";
+import { useSavedTravelSettings } from "../features/account/useSavedTravelSettings";
 import { useApiRead } from "../shared/api/useApiRead";
 
 export default function AccountPage() {
@@ -16,6 +18,7 @@ function AccountSettings() {
   const request = useAccountApi();
   const load = useCallback((signal) => request(getAccount, signal), [request]);
   const account = useApiRead(load);
+  const settings = useSavedTravelSettings();
   const [logoutError, setLogoutError] = useState(false);
 
   async function signOut() {
@@ -39,13 +42,14 @@ function AccountSettings() {
         </div>
       </header>
       {logoutError && <p role="alert" className="text-sm text-destructive">Could not sign out. Please try again.</p>}
-      {account.isLoading && <p role="status">Loading your account…</p>}
-      {account.error && (
+      {(account.isLoading || settings.isLoading) && <p role="status">Loading your settings…</p>}
+      {(account.error || settings.error) && (
         <div className="space-y-2">
-          <p role="alert" className="text-sm text-destructive">Could not load your account.</p>
-          <Button type="button" variant="outline" onClick={account.retry}>Retry</Button>
+          <p role="alert" className="text-sm text-destructive">Could not load your account settings.</p>
+          <Button type="button" variant="outline" onClick={() => { account.retry(); settings.retry(); }}>Retry</Button>
         </div>
       )}
+      {account.data && settings.data && <TravelDefaultsForm settings={settings.data} />}
     </main>
   );
 }
