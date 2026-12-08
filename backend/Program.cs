@@ -86,7 +86,10 @@ builder.Services.AddOpenTelemetry()
         .AddAspNetCoreInstrumentation()
         .AddHttpClientInstrumentation()
         .AddRuntimeInstrumentation()
-        .AddPrometheusExporter());     
+        .AddPrometheusExporter());
+
+builder.Services.AddHealthChecks()
+    .AddDbContextCheck<AppDbContext>();
 
 var app = builder.Build();
 app.Lifetime.ApplicationStarted.Register(() =>
@@ -113,4 +116,5 @@ app.UseAuthorization();
 
 app.MapControllers();
 app.MapPrometheusScrapingEndpoint();
+app.MapHealthChecks("/health");
 app.Run();
