@@ -68,8 +68,8 @@ public class UserSettingsService : IUserSettingsService
 
         if (settings.MaxKm <= 0)
             problems.Add("Maximum distance must be more than 0 km.");
-        if (settings.MaxStores < 1)
-            problems.Add("Maximum number of stores must be at least 1.");
+        if (settings.MaxStores is < 1 or > 3)
+            problems.Add("Maximum number of stores must be between 1 and 3.");
 
         return problems;
     }

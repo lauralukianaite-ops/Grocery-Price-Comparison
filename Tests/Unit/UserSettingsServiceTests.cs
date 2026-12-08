@@ -66,11 +66,13 @@ public class UserSettingsServiceTests
         Assert.Contains("Maximum distance must be more than 0 km.", problems);
     }
 
-    [Fact]
-    public void FindProblems_MaxStoresEqualsZero_ReturnsProblem()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4)]
+    public void FindProblems_MaxStoresOutsideBasketLimit_ReturnsProblem(int limit)
     {
-        var problems = _service.FindProblems(ValidSettings() with { MaxStores = 0 });
-        Assert.Contains("Maximum number of stores must be at least 1.", problems);
+        var problems = _service.FindProblems(ValidSettings() with { MaxStores = limit });
+        Assert.Contains("Maximum number of stores must be between 1 and 3.", problems);
     }
 
     [Fact]
