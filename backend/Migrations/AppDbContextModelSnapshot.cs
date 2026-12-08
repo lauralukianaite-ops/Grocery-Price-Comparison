@@ -176,6 +176,35 @@ namespace backend.Migrations
                     b.ToTable("BasketRequestItems");
                 });
 
+            modelBuilder.Entity("backend.Entities.CatalogCurrentPrice", b =>
+                {
+                    b.Property<int>("ItemId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("StoreId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("Cost")
+                        .HasColumnType("numeric");
+
+                    b.Property<int>("PriceId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("RecordedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal?>("RetailCost")
+                        .HasColumnType("numeric");
+
+                    b.HasKey("ItemId", "StoreId");
+
+                    b.HasIndex("StoreId");
+
+                    b.ToTable((string)null);
+
+                    b.ToView("CatalogCurrentPrices", (string)null);
+                });
+
             modelBuilder.Entity("backend.Entities.Item", b =>
                 {
                     b.Property<int>("Id")
@@ -385,6 +414,17 @@ namespace backend.Migrations
                         .IsRequired();
 
                     b.Navigation("Basket");
+                });
+
+            modelBuilder.Entity("backend.Entities.CatalogCurrentPrice", b =>
+                {
+                    b.HasOne("backend.Entities.Store", "Store")
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Store");
                 });
 
             modelBuilder.Entity("backend.Entities.Price", b =>

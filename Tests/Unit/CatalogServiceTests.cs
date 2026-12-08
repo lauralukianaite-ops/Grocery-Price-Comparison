@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using backend.Entities;
 using backend.Enums;
@@ -26,15 +27,17 @@ public class CatalogServiceTests
     [Fact]
     public async Task GetCatalogAsync_OutOfRangePageAndPageSize_ClampsValuesBeforeCallingRepository()
     {
-        _catalog.Setup(r => r.GetCatalogPageAsync(It.IsAny<CatalogQuery>()))
+        using var request = new CancellationTokenSource();
+        _catalog.Setup(r => r.GetCatalogPageAsync(It.IsAny<CatalogQuery>(), request.Token))
               .ReturnsAsync(new PageResult<Item>(new List<Item>(),0));
 
         var response = await _service.GetCatalogAsync(
-            new CatalogQuery(0, 1000, null, null, CatalogSort.Name, null));
+            new CatalogQuery(0, 1000, null, null, CatalogSort.Name, null), request.Token);
 
         Assert.Equal(1, response.Page);
         Assert.Equal(100, response.PageSize);
-        _catalog.Verify(r => r.GetCatalogPageAsync(It.Is<CatalogQuery>(q => q.Page == 1 && q.PageSize == 100)), Times.Once);
+        _catalog.Verify(r => r.GetCatalogPageAsync(
+            It.Is<CatalogQuery>(q => q.Page == 1 && q.PageSize == 100), request.Token), Times.Once);
     }
 
     [Fact]
@@ -51,7 +54,7 @@ public class CatalogServiceTests
 
         item.Prices = prices;
 
-        _catalog.Setup(r => r.GetCatalogPageAsync(It.IsAny<CatalogQuery>()))
+        _catalog.Setup(r => r.GetCatalogPageAsync(It.IsAny<CatalogQuery>(), It.IsAny<CancellationToken>()))
               .ReturnsAsync(new PageResult<Item>([item], 1));
 
         var response = await _service.GetCatalogAsync(

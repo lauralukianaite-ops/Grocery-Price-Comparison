@@ -65,8 +65,30 @@ public class CatalogServiceIntegrationTests
                     new Price { Id = 5, StoreId = 1, Store = iki, Cost = 3m, RetailCost = null, RecordedAt = new DateTime(2026, 1, 2) }
                 ]
             });
-        await context.SaveChangesAsync();
+        await SaveWithCurrentPricesAsync(context);
         return (context, new CatalogService(new CatalogRepository(context), new StoresRepository(context)));
+    }
+
+    private static async Task SaveWithCurrentPricesAsync(AppDbContext context)
+    {
+        // PostgreSQL triggers maintain this read model in the running application.
+        context.CatalogCurrentPrices.RemoveRange(await context.CatalogCurrentPrices.ToListAsync());
+        await context.SaveChangesAsync();
+
+        var history = await context.Prices.ToListAsync();
+        var latest = history.GroupBy(price => (price.ItemId, price.StoreId))
+            .Select(offers => offers.OrderByDescending(price => price.RecordedAt)
+                .ThenByDescending(price => price.Id).First());
+        context.CatalogCurrentPrices.AddRange(latest.Select(price => new CatalogCurrentPrice
+        {
+            PriceId = price.Id,
+            ItemId = price.ItemId,
+            StoreId = price.StoreId,
+            Cost = price.Cost,
+            RetailCost = price.RetailCost,
+            RecordedAt = price.RecordedAt
+        }));
+        await context.SaveChangesAsync();
     }
 
     [Fact]
@@ -108,7 +130,7 @@ public class CatalogServiceIntegrationTests
             RetailCost = 2m,
             RecordedAt = new DateTime(2026, 1, 2)
         });
-        await context.SaveChangesAsync();
+        await SaveWithCurrentPricesAsync(context);
 
         var query = Query(ids: [2]) with { StoreIds = [1] };
         var unfiltered = await service.GetCatalogAsync(query);
@@ -304,7 +326,7 @@ public class CatalogServiceIntegrationTests
             RetailCost = 1m,
             RecordedAt = new DateTime(2026, 1, 3)
         });
-        await context.SaveChangesAsync();
+        await SaveWithCurrentPricesAsync(context);
 
         var result = await service.GetCatalogAsync(
             Query(page: 2, pageSize: 1) with { DiscountedOnly = true });

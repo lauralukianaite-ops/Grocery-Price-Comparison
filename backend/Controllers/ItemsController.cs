@@ -40,7 +40,8 @@ public class ItemsController : ControllerBase
         [FromQuery] string? storeIds = null,
         [FromQuery] decimal? minPrice = null,
         [FromQuery] decimal? maxPrice = null,
-        [FromQuery] bool discountedOnly = false)
+        [FromQuery] bool discountedOnly = false,
+        CancellationToken cancellationToken = default)
     {
         if (!CatalogRequestParser.TryParseStoreIds(storeIds, out var selectedStoreIds))
         {
@@ -64,7 +65,7 @@ public class ItemsController : ControllerBase
             MaxPrice: maxPrice,
             DiscountedOnly: discountedOnly);
 
-        return Ok(await _catalogService.GetCatalogAsync(catalogQuery));
+        return Ok(await _catalogService.GetCatalogAsync(catalogQuery, cancellationToken));
     }
 
     [HttpGet("{itemId:int}/price-history")]

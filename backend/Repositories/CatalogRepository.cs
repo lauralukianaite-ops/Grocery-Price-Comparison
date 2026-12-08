@@ -16,102 +16,106 @@ public class CatalogRepository : ICatalogRepository, ISimilarityFallbackReposito
         _context = context;
     }
 
-    public async Task<PageResult<Item>> GetCatalogPageAsync(CatalogQuery query)
+    public async Task<PageResult<Item>> GetCatalogPageAsync(
+        CatalogQuery query, CancellationToken cancellationToken = default)
     {
-        var itemsQuery = _context.Items.AsNoTracking();
+        var items = _context.Items.AsNoTracking();
         if (query.ItemIds is not null)
-            itemsQuery = itemsQuery.Where(i => query.ItemIds.Contains(i.Id));
-
+            items = items.Where(item => query.ItemIds.Contains(item.Id));
         if (!string.IsNullOrWhiteSpace(query.Search))
-            itemsQuery = FindMatchingNames(itemsQuery, TextSimilarity.Normalize(query.Search))
-                .Select(match => match.Item);
+            items = FindMatchingNames(items, TextSimilarity.Normalize(query.Search)).Select(match => match.Item);
 
-        var matchingPrices = FilterOffers(_context.Prices.AsNoTracking(), query);
-        var latestPrices = CatalogOffers.QueryLatestPerItemAndStore(matchingPrices);
-        var perItem = latestPrices
-            .GroupBy(p => p.ItemId)
-            .Select(g => new
-            {
-                ItemId = g.Key,
-                BestPrice = g.Min(p => p.Cost),
-                BestDiscount = g.Max(p =>
-                    p.RetailCost != null && p.RetailCost > 0 && p.RetailCost > p.Cost
-                        ? (p.RetailCost.Value - p.Cost) / p.RetailCost.Value
-                        : 0m)
-            });
-
-        var joined = itemsQuery.Join(
-            perItem,
-            item => item.Id,
-            stats => stats.ItemId,
-            (item, stats) => new { Item = item, stats.BestPrice, stats.BestDiscount });
-
-        if (query.MinPrice != null)
+        var matchingPrices = _context.CatalogCurrentPrices.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(query.Store))
         {
-            joined = joined.Where(entry => entry.BestPrice >= query.MinPrice.Value);
+            var storeName = query.Store.Trim().ToLower();
+            matchingPrices = matchingPrices.Where(price => price.Store!.Name.ToLower() == storeName);
+        }
+        if (query.StoreIds is { Count: > 0 })
+            matchingPrices = matchingPrices.Where(price => query.StoreIds.Contains(price.StoreId));
+        if (query.ItemIds is not null)
+            matchingPrices = matchingPrices.Where(price => query.ItemIds.Contains(price.ItemId));
+
+        var pricedItems = items.Where(item => matchingPrices.Any(price => price.ItemId == item.Id));
+        var hasPriceFilters = query.MinPrice.HasValue || query.MaxPrice.HasValue || query.DiscountedOnly;
+        IQueryable<Item> itemsToCount = pricedItems;
+        IQueryable<Item> sortedItems;
+
+        if (!hasPriceFilters && query.Sort is CatalogSort.Name or CatalogSort.NameDescending)
+        {
+            // Name sorting needs only an offer existence check until the page is known.
+            sortedItems = query.Sort == CatalogSort.Name
+                ? pricedItems.OrderBy(item => item.Name).ThenBy(item => item.Id)
+                : pricedItems.OrderByDescending(item => item.Name).ThenBy(item => item.Id);
+        }
+        else
+        {
+            var matches = QueryOfferStats(items, matchingPrices);
+            if (query.MinPrice is decimal minPrice)
+                matches = matches.Where(entry => entry.BestPrice >= minPrice);
+            if (query.MaxPrice is decimal maxPrice)
+                matches = matches.Where(entry => entry.BestPrice <= maxPrice);
+            if (query.DiscountedOnly)
+                matches = matches.Where(entry => entry.BestDiscount > 0);
+
+            if (hasPriceFilters)
+                itemsToCount = matches.Select(entry => entry.Item);
+
+            sortedItems = SortByCatalogOrder(matches, query.Sort).Select(entry => entry.Item);
         }
 
-        if (query.MaxPrice != null)
-        {
-            joined = joined.Where(entry => entry.BestPrice <= query.MaxPrice.Value);
-        }
-
-        if (query.DiscountedOnly)
-        {
-            joined = joined.Where(entry => entry.BestDiscount > 0);
-        }
-
-        // Price limits and discount filters need current offers. Other counts only need a matching store offer.
-        var totalCount = query.MinPrice.HasValue || query.MaxPrice.HasValue || query.DiscountedOnly
-            ? await joined.CountAsync()
-            : await itemsQuery.CountAsync(item => matchingPrices.Any(price => price.ItemId == item.Id));
-
+        var totalCount = await itemsToCount.CountAsync(cancellationToken);
         var offset = (query.Page - 1L) * query.PageSize;
         if (offset >= totalCount)
             return new PageResult<Item>([], totalCount);
 
-        var sorted = query.Sort switch
-        {
-            CatalogSort.PriceLow => joined.OrderBy(x => x.BestPrice)
-                .ThenBy(x => x.Item.Name).ThenBy(x => x.Item.Id),
-            CatalogSort.PriceHigh => joined.OrderByDescending(x => x.BestPrice)
-                .ThenBy(x => x.Item.Name).ThenBy(x => x.Item.Id),
-            CatalogSort.Name => joined.OrderBy(x => x.Item.Name).ThenBy(x => x.Item.Id),
-            CatalogSort.NameDescending => joined.OrderByDescending(x => x.Item.Name)
-                .ThenBy(x => x.Item.Id),
-            CatalogSort.DiscountLow => joined.OrderBy(x => x.BestDiscount)
-                .ThenBy(x => x.BestPrice).ThenBy(x => x.Item.Name)
-                .ThenBy(x => x.Item.Id),
-            _ => joined.OrderByDescending(x => x.BestDiscount)
-                .ThenBy(x => x.BestPrice).ThenBy(x => x.Item.Name).ThenBy(x => x.Item.Id)
-        };
-
-        var pageItems = await sorted
-            .Skip((int)offset)
-            .Take(query.PageSize)
-            .Select(x => x.Item)
-            .ToListAsync();
-
-        await CatalogOffers.PopulateLatestOffersAsync(pageItems, matchingPrices);
+        var pageItems = await sortedItems.Skip((int)offset).Take(query.PageSize).ToListAsync(cancellationToken);
+        await CatalogOffers.PopulateCurrentOffersAsync(pageItems, matchingPrices, cancellationToken);
         return new PageResult<Item>(pageItems, totalCount);
     }
 
-    private static IQueryable<Price> FilterOffers(IQueryable<Price> offers, CatalogQuery query)
+    private static IQueryable<CatalogItemStats> QueryOfferStats(
+        IQueryable<Item> items, IQueryable<CatalogCurrentPrice> currentPrices)
     {
-        if (!string.IsNullOrWhiteSpace(query.Store))
-        {
-            var storeName = query.Store.Trim().ToLower();
-            offers = offers.Where(price => price.Store!.Name.ToLower() == storeName);
-        }
+        var perItem = currentPrices
+            .GroupBy(offer => offer.ItemId)
+            .Select(offers => new
+            {
+                ItemId = offers.Key,
+                BestPrice = offers.Min(offer => offer.Cost),
+                BestDiscount = offers.Max(offer =>
+                    offer.RetailCost != null && offer.RetailCost > 0 && offer.RetailCost > offer.Cost
+                        ? (offer.RetailCost.Value - offer.Cost) / offer.RetailCost.Value
+                        : 0m)
+            });
 
-        if (query.StoreIds is { Count: > 0 })
-            offers = offers.Where(price => query.StoreIds.Contains(price.StoreId));
-
-        if (query.ItemIds is not null)
-            offers = offers.Where(price => query.ItemIds.Contains(price.ItemId));
-
-        return offers;
+        return from item in items
+               join stats in perItem on item.Id equals stats.ItemId
+               select new CatalogItemStats
+               {
+                   Item = item,
+                   BestPrice = stats.BestPrice,
+                   BestDiscount = stats.BestDiscount
+               };
     }
+
+    private static IOrderedQueryable<CatalogItemStats> SortByCatalogOrder(
+        IQueryable<CatalogItemStats> items, CatalogSort sort) =>
+        sort switch
+        {
+            CatalogSort.PriceLow => items.OrderBy(entry => entry.BestPrice)
+                .ThenBy(entry => entry.Item.Name).ThenBy(entry => entry.Item.Id),
+            CatalogSort.PriceHigh => items.OrderByDescending(entry => entry.BestPrice)
+                .ThenBy(entry => entry.Item.Name).ThenBy(entry => entry.Item.Id),
+            CatalogSort.Name => items.OrderBy(entry => entry.Item.Name).ThenBy(entry => entry.Item.Id),
+            CatalogSort.NameDescending => items.OrderByDescending(entry => entry.Item.Name)
+                .ThenBy(entry => entry.Item.Id),
+            CatalogSort.DiscountLow => items.OrderBy(entry => entry.BestDiscount)
+                .ThenBy(entry => entry.BestPrice).ThenBy(entry => entry.Item.Name)
+                .ThenBy(entry => entry.Item.Id),
+            _ => items.OrderByDescending(entry => entry.BestDiscount)
+                .ThenBy(entry => entry.BestPrice).ThenBy(entry => entry.Item.Name).ThenBy(entry => entry.Item.Id)
+        };
 
     public async Task<List<Item>> FindSimilarityFallbackItemsAsync(
         string normalizedName, int limit, CancellationToken cancellationToken)
@@ -156,5 +160,12 @@ public class CatalogRepository : ICatalogRepository, ISimilarityFallbackReposito
     {
         public required Item Item { get; init; }
         public required string NormalizedName { get; init; }
+    }
+
+    private sealed class CatalogItemStats
+    {
+        public required Item Item { get; init; }
+        public decimal BestPrice { get; init; }
+        public decimal BestDiscount { get; init; }
     }
 }
