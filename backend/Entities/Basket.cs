@@ -14,6 +14,8 @@ public class Basket
     public double? RoundTripKm { get; set; }
     public string? LocationAddress { get; set; }
     public IReadOnlyList<BasketStop>? RouteStops { get; set; }
+    public int? MaximumStores { get; set; }
+    public bool? RouteSearchLimited { get; set; }
     public DateTime CreatedAt { get; set; }
     public BasketStrictness Strictness { get; set; }
     public List<BasketItem> Items { get; set; } = new();

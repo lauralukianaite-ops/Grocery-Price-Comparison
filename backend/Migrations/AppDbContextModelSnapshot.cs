@@ -87,11 +87,18 @@ namespace backend.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
 
-                    b.Property<string>("RouteStopsJson")
-                        .HasColumnType("text");
+                    b.Property<int?>("MaximumStores")
+                        .HasColumnType("integer");
 
                     b.Property<double?>("RoundTripKm")
                         .HasColumnType("double precision");
+
+                    b.Property<bool?>("RouteSearchLimited")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("RouteStops")
+                        .HasColumnType("text")
+                        .HasColumnName("RouteStopsJson");
 
                     b.Property<int>("StoreId")
                         .HasColumnType("integer");
@@ -485,11 +492,6 @@ namespace backend.Migrations
                     b.Navigation("Store");
                 });
 
-            modelBuilder.Entity("backend.Entities.AppUser", b =>
-                {
-                    b.Navigation("SavedBaskets");
-                });
-
             modelBuilder.Entity("backend.Entities.UserSettings", b =>
                 {
                     b.HasOne("backend.Entities.AppUser", "AppUser")
@@ -499,6 +501,11 @@ namespace backend.Migrations
                         .IsRequired();
 
                     b.Navigation("AppUser");
+                });
+
+            modelBuilder.Entity("backend.Entities.AppUser", b =>
+                {
+                    b.Navigation("SavedBaskets");
                 });
 
             modelBuilder.Entity("backend.Entities.Basket", b =>
