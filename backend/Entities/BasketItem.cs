@@ -8,6 +8,7 @@ public class BasketItem
     public Guid BasketId { get; set; }
     public int Position { get; set; }
     public int ItemId { get; set; }
+    public int? StoreId { get; set; }
     public string ItemName { get; set; } = string.Empty;
     public int Quantity { get; set; }
     public decimal UnitCost { get; set; }

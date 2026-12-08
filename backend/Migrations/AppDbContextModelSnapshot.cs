@@ -87,6 +87,12 @@ namespace backend.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
 
+                    b.Property<string>("RouteStopsJson")
+                        .HasColumnType("text");
+
+                    b.Property<double?>("RoundTripKm")
+                        .HasColumnType("double precision");
+
                     b.Property<int>("StoreId")
                         .HasColumnType("integer");
 
@@ -134,6 +140,9 @@ namespace backend.Migrations
                     b.Property<decimal>("RowTotal")
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
+
+                    b.Property<int?>("StoreId")
+                        .HasColumnType("integer");
 
                     b.Property<decimal>("UnitCost")
                         .HasPrecision(10, 2)

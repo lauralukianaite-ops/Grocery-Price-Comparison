@@ -1,5 +1,7 @@
 using backend.Entities;
+using backend.ValueObjects;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 
 namespace backend.Data;
 
@@ -70,6 +72,16 @@ public class AppDbContext : DbContext
             entity.Property(b => b.LocationAddress).HasMaxLength(300);
             entity.Property(b => b.GroceriesTotal).HasPrecision(10, 2);
             entity.Property(b => b.TravelCost).HasPrecision(10, 2);
+            entity.Property(b => b.RouteStops)
+                .HasColumnName("RouteStopsJson")
+                .HasColumnType("text")
+                .HasConversion(
+                    stops => BasketStopsJson.Write(stops!),
+                    json => BasketStopsJson.Read(json),
+                    new ValueComparer<IReadOnlyList<BasketStop>?>(
+                        (left, right) => left == right || left != null && right != null && left.SequenceEqual(right),
+                        stops => BasketStopsJson.Hash(stops),
+                        stops => stops == null ? null : stops.ToArray()));
         });
 
         modelBuilder.Entity<BasketItem>(entity =>
