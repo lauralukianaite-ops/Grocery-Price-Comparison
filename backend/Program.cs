@@ -86,8 +86,10 @@ app.Lifetime.ApplicationStarted.Register(() =>
 
 await using (var scope = app.Services.CreateAsyncScope())
 {
-    app.Logger.LogInformation("Checking store locations.");
     var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    app.Logger.LogInformation("Applying database migrations.");
+    await context.Database.MigrateAsync();
+    app.Logger.LogInformation("Checking store locations.");
     await StoreLocationSeeder.SeedAsync(context);
     app.Logger.LogInformation("Store location check finished after {ElapsedSeconds:F1} seconds.", startup.Elapsed.TotalSeconds);
 }
