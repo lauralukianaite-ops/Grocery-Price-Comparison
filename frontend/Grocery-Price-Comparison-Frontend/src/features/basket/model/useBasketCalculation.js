@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { calculateBasket } from "../api/basketApi";
+import { getTravelRequest } from "./basketTravel";
 
 const CALCULATION_TIMEOUT_MS = 30_000;
 
-function toBasketRequest(items, excludedProductIds) {
+function toBasketRequest(items, excludedProductIds, maximumStores, travel, location) {
   const requestItems = items.map(({ productId, quantity }) => ({
     itemId: /^\d+$/.test(productId) ? Number(productId) : null,
     quantity,
@@ -11,11 +12,16 @@ function toBasketRequest(items, excludedProductIds) {
   if (requestItems.some(({ itemId }) => !Number.isInteger(itemId) || itemId < 1 || itemId > 2147483647)) {
     throw new Error("Remove sample or invalid products before calculating the basket.");
   }
-  return { items: requestItems, bannedIds: excludedProductIds };
+  return {
+    items: requestItems,
+    bannedIds: excludedProductIds,
+    maximumStores,
+    ...getTravelRequest(travel, location),
+  };
 }
 
-export function useBasketCalculation({ items, onExclusionsChange }) {
-  const key = JSON.stringify(items);
+export function useBasketCalculation({ items, travel, location, maximumStores, onExclusionsChange }) {
+  const key = JSON.stringify([items, travel, location, maximumStores]);
   const [state, setState] = useState({ key, status: "idle" });
   const pendingRequest = useRef(null);
 
@@ -34,7 +40,7 @@ export function useBasketCalculation({ items, onExclusionsChange }) {
 
     let request;
     try {
-      request = toBasketRequest(items, excludedProductIds);
+      request = toBasketRequest(items, excludedProductIds, maximumStores, travel, location);
     } catch (error) {
       setState({ key, status: "error", error: error.message });
       return;
