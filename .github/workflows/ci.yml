@@ -21,4 +21,15 @@ jobs:
         run: dotnet build Tests/backend.Tests.csproj --no-restore
 
       - name: Test
-        run: dotnet test Tests/backend.Tests.csproj --no-build
+        run: >-
+          dotnet test Tests/backend.Tests.csproj --no-build
+          --collect "XPlat Code Coverage"
+          --settings Tests/coverage.runsettings
+          --results-directory coverage
+
+      - name: Check coverage
+        run: |
+          rate=$(grep -o 'line-rate="[0-9.]*"' coverage/*/coverage.cobertura.xml | head -1 | grep -o '[0-9.]*')
+          echo "Line coverage: $rate"
+          echo "### Line coverage: $rate" >> $GITHUB_STEP_SUMMARY
+          python3 -c "import sys; sys.exit(0 if $rate >= 0.8 else 1)"
