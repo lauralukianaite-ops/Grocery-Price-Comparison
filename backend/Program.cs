@@ -68,7 +68,8 @@ builder.Services.AddCors(options =>
 builder.Services.AddOpenApi();
 builder.Services.AddControllers()
     .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
-builder.Services.AddHttpClient<IDistanceProvider, GoogleDistanceProvider>();
+builder.Services.AddHttpClient<IDistanceProvider, GoogleDistanceProvider>(
+    client => client.Timeout = TimeSpan.FromSeconds(10));
 var auth0Domain = builder.Configuration["Auth0:Domain"] ?? throw new InvalidOperationException("Auth0 Domain is missing.");
 var auth0Audience = builder.Configuration["Auth0:Audience"] ?? throw new InvalidOperationException("Auth0 Audience is missing.");
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
