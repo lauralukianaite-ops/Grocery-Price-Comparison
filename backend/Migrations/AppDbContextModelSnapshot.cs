@@ -227,6 +227,37 @@ namespace backend.Migrations
                     b.ToTable("Prices");
                 });
 
+            modelBuilder.Entity("backend.Entities.SavedBasket", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AppUserId")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("BasketId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("SavedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BasketId");
+
+                    b.HasIndex("AppUserId", "SavedAt");
+
+                    b.ToTable("SavedBaskets");
+                });
+
             modelBuilder.Entity("backend.Entities.Store", b =>
                 {
                     b.Property<int>("Id")
@@ -375,6 +406,25 @@ namespace backend.Migrations
                     b.Navigation("Store");
                 });
 
+            modelBuilder.Entity("backend.Entities.SavedBasket", b =>
+                {
+                    b.HasOne("backend.Entities.AppUser", "AppUser")
+                        .WithMany("SavedBaskets")
+                        .HasForeignKey("AppUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("backend.Entities.Basket", "Basket")
+                        .WithMany("SavedEntries")
+                        .HasForeignKey("BasketId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("AppUser");
+
+                    b.Navigation("Basket");
+                });
+
             modelBuilder.Entity("backend.Entities.StoreLocation", b =>
                 {
                     b.HasOne("backend.Entities.Store", "Store")
@@ -384,6 +434,11 @@ namespace backend.Migrations
                         .IsRequired();
 
                     b.Navigation("Store");
+                });
+
+            modelBuilder.Entity("backend.Entities.AppUser", b =>
+                {
+                    b.Navigation("SavedBaskets");
                 });
 
             modelBuilder.Entity("backend.Entities.UserSettings", b =>
@@ -404,6 +459,8 @@ namespace backend.Migrations
                     b.Navigation("Items");
 
                     b.Navigation("RequestItems");
+
+                    b.Navigation("SavedEntries");
                 });
 
             modelBuilder.Entity("backend.Entities.Item", b =>

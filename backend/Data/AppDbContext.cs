@@ -18,6 +18,7 @@ public class AppDbContext : DbContext
     public DbSet<BasketRequestItem> BasketRequestItems { get; set; }
     public DbSet<BannedItem> BannedItems { get; set; }
     public DbSet<AppUser> AppUsers { get; set; }
+    public DbSet<SavedBasket> SavedBaskets { get; set; }
     public DbSet<UserSettings> UserSettings { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -87,10 +88,26 @@ public class AppDbContext : DbContext
                 .HasForeignKey(i => i.BasketId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
-
+        
         modelBuilder.Entity<AppUser>(entity =>
         {
             entity.HasIndex(u => u.Auth0Id).IsUnique();
+        });
+
+        modelBuilder.Entity<SavedBasket>(entity =>
+        {
+            entity.Property(s => s.Name)
+                .HasMaxLength(100)
+                .IsRequired();
+            entity.HasOne(s => s.AppUser)
+                .WithMany(u => u.SavedBaskets)
+                .HasForeignKey(s => s.AppUserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(s => s.Basket)
+                .WithMany(b => b.SavedEntries)
+                .HasForeignKey(s => s.BasketId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(s => new { s.AppUserId, s.SavedAt });
         });
 
         modelBuilder.Entity<UserSettings>(entity =>

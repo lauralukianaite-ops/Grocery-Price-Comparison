@@ -43,6 +43,7 @@ builder.Services.AddScoped<ICatalogRepository>(services => services.GetRequiredS
 builder.Services.AddScoped<ISimilarityFallbackRepository>(services => services.GetRequiredService<CatalogRepository>());
 builder.Services.AddScoped<ISimilarityIndexRepository, SimilarityIndexRepository>();
 builder.Services.AddScoped<IBasketsRepository, BasketsRepository>();
+builder.Services.AddScoped<ISavedBasketsRepository, SavedBasketsRepository>();
 builder.Services.AddScoped<IStoresRepository, StoresRepository>();
 builder.Services.AddScoped<IUsersRepository, UsersRepository>();
 builder.Services.AddScoped<IUserSettingsRepository, UserSettingsRepository>();
@@ -52,6 +53,7 @@ builder.Services.AddScoped<ICatalogService, CatalogService>();
 builder.Services.AddScoped<IFakeDiscountService, FakeDiscountService>();
 builder.Services.AddScoped<IBasketService, BasketService>();
 builder.Services.AddScoped<IUserService, UserService>();
+builder.Services.AddScoped<ISavedBasketsService, SavedBasketsService>();
 builder.Services.AddScoped<IUserSettingsService, UserSettingsService>();
 
 const string FrontendCors = "Frontend";
