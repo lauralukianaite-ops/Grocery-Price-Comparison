@@ -9,6 +9,7 @@ import ProductsPage from "./pages/ProductsPage";
 import { APP_ROUTE_PATHS } from "./router/routes";
 
 const ProductDetailPage = lazy(() => import("./pages/ProductDetailPage"));
+const AccountPage = lazy(() => import("./pages/AccountPage"));
 
 export default function App() {
   return (
@@ -25,6 +26,14 @@ export default function App() {
           }
         />
         <Route path={APP_ROUTE_PATHS.basket} element={<BasketPage />} />
+        <Route
+          path={APP_ROUTE_PATHS.account}
+          element={
+            <Suspense fallback={<PageLoadingFallback />}>
+              <AccountPage />
+            </Suspense>
+          }
+        />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

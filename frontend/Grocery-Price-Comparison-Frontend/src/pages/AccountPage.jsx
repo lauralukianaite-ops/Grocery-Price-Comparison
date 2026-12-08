@@ -1,0 +1,51 @@
+import { useCallback, useState } from "react";
+import { useAuth0 } from "@auth0/auth0-react";
+import { Button } from "../components/ui/button";
+import { AccountRequired } from "../features/account/AccountAccess";
+import { getAccount } from "../features/account/accountApi";
+import { useAccountApi } from "../features/account/useAccountApi";
+import { useApiRead } from "../shared/api/useApiRead";
+
+export default function AccountPage() {
+  const { user } = useAuth0();
+  return <AccountRequired><AccountSettings key={user?.sub} /></AccountRequired>;
+}
+
+function AccountSettings() {
+  const { logout } = useAuth0();
+  const request = useAccountApi();
+  const load = useCallback((signal) => request(getAccount, signal), [request]);
+  const account = useApiRead(load);
+  const [logoutError, setLogoutError] = useState(false);
+
+  async function signOut() {
+    setLogoutError(false);
+    try {
+      await logout({ logoutParams: { returnTo: window.location.origin } });
+    } catch {
+      setLogoutError(true);
+    }
+  }
+
+  return (
+    <main id="main-content" tabIndex={-1} className="mx-auto min-h-screen max-w-[var(--page-content-width)] space-y-6 p-6">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-semibold">Your account</h1>
+          {account.data && <p className="text-sm text-muted-foreground">{account.data.email}</p>}
+        </div>
+        <div className="flex items-center gap-2">
+          <Button type="button" variant="outline" onClick={signOut}>Sign out</Button>
+        </div>
+      </header>
+      {logoutError && <p role="alert" className="text-sm text-destructive">Could not sign out. Please try again.</p>}
+      {account.isLoading && <p role="status">Loading your account…</p>}
+      {account.error && (
+        <div className="space-y-2">
+          <p role="alert" className="text-sm text-destructive">Could not load your account.</p>
+          <Button type="button" variant="outline" onClick={account.retry}>Retry</Button>
+        </div>
+      )}
+    </main>
+  );
+}

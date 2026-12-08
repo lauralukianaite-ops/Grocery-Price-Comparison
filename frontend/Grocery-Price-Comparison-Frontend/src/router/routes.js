@@ -2,12 +2,14 @@ export const APP_ROUTE_PATHS = Object.freeze({
   products: "products",
   productDetail: "products/:productId",
   basket: "basket",
+  account: "account",
 });
 
 export const APP_ROUTES = Object.freeze({
   home: "/",
   products: `/${APP_ROUTE_PATHS.products}`,
   basket: `/${APP_ROUTE_PATHS.basket}`,
+  account: `/${APP_ROUTE_PATHS.account}`,
 });
 
 export function getProductRoute(productId) {
