@@ -7,6 +7,8 @@ import {
 } from "../../../components/ui/alert";
 import { Button } from "../../../components/ui/button";
 import { Card, CardContent } from "../../../components/ui/card";
+import { useDiscountChecks } from "../model/useDiscountChecks";
+import DiscountCheckNotice from "./DiscountCheckNotice";
 import ProductCard from "./ProductCard";
 import ProductGridSkeleton from "./ProductGridSkeleton";
 
@@ -19,6 +21,8 @@ export default function CatalogResults({
   onClearSearchAndFilters,
   renderProductActions,
 }) {
+  const checks = useDiscountChecks(error || isLoading ? [] : items);
+
   if (isLoading) {
     return <ProductGridSkeleton />;
   }
@@ -38,12 +42,14 @@ export default function CatalogResults({
 
   return (
     <>
+      <DiscountCheckNotice checks={checks} />
       {items.length > 0 ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {items.map((product) => (
             <ProductCard
               key={product.id}
               product={product}
+              discountCheck={checks.getCheck(product.id)}
               actions={renderProductActions?.(product)}
             />
           ))}

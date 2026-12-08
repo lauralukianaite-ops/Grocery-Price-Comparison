@@ -17,6 +17,8 @@ import { cn } from "../lib/utils";
 import SimilarProducts from "../features/catalog/ui/SimilarProducts";
 import ProductPriceHistory from "../features/catalog/ui/ProductPriceHistory";
 import { getProductsByIds } from "../features/catalog/api/catalogApi";
+import { getDiscountFlagLabel, useDiscountChecks } from "../features/catalog/model/useDiscountChecks";
+import DiscountCheckNotice from "../features/catalog/ui/DiscountCheckNotice";
 
 function resolveProduct(productId, routeProduct) {
   const requestedId = String(productId);
@@ -26,6 +28,27 @@ function resolveProduct(productId, routeProduct) {
   }
 
   return getSeededProduct(requestedId);
+}
+
+function StoreOfferCard({ offer, discountFlag }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">{offer.storeName}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <div className="flex items-baseline gap-2">
+          <span className="text-2xl font-semibold">{formatPrice(offer.cost)}</span>
+          {offer.retailCost > offer.cost && (
+            <span className="text-sm text-muted-foreground line-through">{formatPrice(offer.retailCost)}</span>
+          )}
+        </div>
+        {discountFlag && (
+          <p className="mt-1 text-xs font-medium text-destructive">{getDiscountFlagLabel(discountFlag)}</p>
+        )}
+      </CardContent>
+    </Card>
+  );
 }
 
 export default function ProductDetailPage() {
@@ -52,6 +75,8 @@ export default function ProductDetailPage() {
 
   const currentRequest = request?.key === requestKey ? request : null;
   const product = initialProduct ?? currentRequest?.product;
+  const offers = product?.offers ?? [];
+  const checks = useDiscountChecks([product]);
 
   if (!product) {
     const isLoading = canLoad && !currentRequest;
@@ -78,8 +103,7 @@ export default function ProductDetailPage() {
     );
   }
 
-  const offers = product.offers ?? [];
-
+  const flagsByStore = new Map(checks.getCheck(product.id).flags.map((flag) => [flag.storeId, flag]));
   return (
     <main
       id="main-content"
@@ -150,26 +174,11 @@ export default function ProductDetailPage() {
           </Badge>
         </div>
 
+        <DiscountCheckNotice checks={checks} />
         {offers.length > 0 ? (
           <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {offers.map((offer) => (
-              <Card key={`${offer.storeId}-${offer.cost}`}>
-                <CardHeader>
-                  <CardTitle className="text-base">{offer.storeName}</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-2xl font-semibold">
-                      {formatPrice(offer.cost)}
-                    </span>
-                    {offer.retailCost > offer.cost && (
-                      <span className="text-sm text-muted-foreground line-through">
-                        {formatPrice(offer.retailCost)}
-                      </span>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
+              <StoreOfferCard key={offer.storeId} offer={offer} discountFlag={flagsByStore.get(offer.storeId)} />
             ))}
           </div>
         ) : (

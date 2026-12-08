@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
 import { getProductsByIds, searchItems } from "../api/catalogApi";
+import { useDiscountChecks } from "../model/useDiscountChecks";
+import DiscountCheckNotice from "./DiscountCheckNotice";
 import ProductCard from "./ProductCard";
 
 export default function SimilarProducts({ product }) {
   const [state, setState] = useState({ loading: true, items: [], error: false });
+  const checks = useDiscountChecks(state.items);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -33,6 +36,7 @@ export default function SimilarProducts({ product }) {
   return (
     <section aria-labelledby="similar-products" className="mt-10">
       <h2 id="similar-products" className="text-xl font-semibold">Similar products</h2>
+      <DiscountCheckNotice checks={checks} />
       {state.loading ? (
         <p className="mt-5 text-sm text-muted-foreground" role="status">Loading similar products...</p>
       ) : state.error ? (
@@ -43,7 +47,7 @@ export default function SimilarProducts({ product }) {
         <div className="mt-5 flex gap-4 overflow-x-auto pb-4">
           {state.items.map((item) => (
             <div key={item.id} className="w-64 shrink-0 sm:w-72">
-              <ProductCard product={item} />
+              <ProductCard product={item} discountCheck={checks.getCheck(item.id)} />
             </div>
           ))}
         </div>

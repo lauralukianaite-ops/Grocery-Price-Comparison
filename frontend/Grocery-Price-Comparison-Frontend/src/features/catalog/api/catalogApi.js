@@ -155,6 +155,8 @@ export async function getItemPriceHistory(itemId, signal) {
     .filter((point) => Number.isFinite(point.cost) && Boolean(point.recordedAt));
 }
 
-export function getItemDiscountCheck(itemId) {
-  return get(`/items/${encodeURIComponent(String(itemId))}/discount-check`);
+export function getItemDiscountChecks(itemIds, signal) {
+  const params = new URLSearchParams();
+  itemIds.forEach((id) => params.append("ids", id));
+  return get(`/items/discount-check?${params}`, { signal });
 }
