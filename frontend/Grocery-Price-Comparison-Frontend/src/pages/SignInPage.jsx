@@ -7,7 +7,7 @@ import { Button, buttonVariants } from "../components/ui/button";
 import { Card, CardContent, CardHeader } from "../components/ui/card";
 import { Input } from "../components/ui/input";
 import { isAccountConfigured } from "../features/account/authConfig";
-import { createEmbeddedAuthClient, signInWithPassword } from "../features/account/embeddedAuth";
+import { createEmbeddedAuthClient, requestPasswordReset, signInWithPassword } from "../features/account/embeddedAuth";
 import { APP_ROUTES } from "../router/routes";
 
 function passwordErrorMessage(error) {
@@ -52,6 +52,23 @@ export default function SignInPage() {
       });
     } catch (failure) {
       setFeedback({ error: passwordErrorMessage(failure) });
+    } finally {
+      setPendingAction(null);
+    }
+  }
+
+  async function resetPassword(event) {
+    const email = event.currentTarget.form.elements.email;
+    if (!email.reportValidity()) return;
+
+    setPendingAction("Requesting a reset link…");
+    setFeedback({});
+    try {
+      const client = await createEmbeddedAuthClient();
+      await requestPasswordReset(client, email.value.trim());
+      setFeedback({ message: "If an account exists for that email, you’ll receive a reset link." });
+    } catch {
+      setFeedback({ error: "Could not request a reset link. Please try again or continue on Auth0." });
     } finally {
       setPendingAction(null);
     }
@@ -120,6 +137,9 @@ export default function SignInPage() {
                         className="h-10"
                       />
                     </div>
+                    <Button type="button" variant="link" className="h-auto p-0 text-xs" onClick={resetPassword}>
+                      Reset password
+                    </Button>
                     <Button type="submit" className="h-11 w-full gap-2">
                       <Mail aria-hidden="true" />
                       Sign in
@@ -128,6 +148,7 @@ export default function SignInPage() {
                   </fieldset>
                 </form>
                 {pendingAction && <p role="status" className="text-sm text-muted-foreground">{pendingAction}</p>}
+                {feedback?.message && <p role="status" className="text-sm text-muted-foreground">{feedback.message}</p>}
                 {signInError && (
                   <div className="space-y-1">
                     <p role="alert" className="text-sm text-destructive">{signInError}</p>

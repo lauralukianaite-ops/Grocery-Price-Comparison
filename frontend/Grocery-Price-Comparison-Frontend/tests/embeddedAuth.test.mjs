@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { signInWithPassword } from "../src/features/account/embeddedAuth.js";
+import { requestPasswordReset, signInWithPassword } from "../src/features/account/embeddedAuth.js";
 
 const authorizationUrl = new URL("https://tenant.example.test/authorize");
 authorizationUrl.search = new URLSearchParams({
@@ -70,4 +70,16 @@ test("an Auth0 credential error is returned to the sign-in form", async () => {
     email: "account@example.test",
     password: "password-for-test",
   }), (error) => error === failure);
+});
+
+test("requesting a reset sends only the email and configured database connection", async () => {
+  await requestPasswordReset({
+    changePassword(options, complete) {
+      assert.deepEqual(options, {
+        email: "account@example.test",
+        connection: "Username-Password-Authentication",
+      });
+      complete();
+    },
+  }, "account@example.test");
 });

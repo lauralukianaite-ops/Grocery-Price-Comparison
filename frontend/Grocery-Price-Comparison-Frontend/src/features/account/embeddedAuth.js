@@ -46,3 +46,15 @@ export function signInWithPassword({ client, loginWithRedirect, returnTo, email,
     },
   });
 }
+
+export function requestPasswordReset(client, email) {
+  return new Promise((resolve, reject) => {
+    client.changePassword({ connection: authConfig.databaseConnection, email }, (error) => {
+      if (error) {
+        reject(error);
+      } else {
+        resolve();
+      }
+    });
+  });
+}
