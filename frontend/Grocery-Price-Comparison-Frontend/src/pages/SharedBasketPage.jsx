@@ -4,6 +4,7 @@ import { Button, buttonVariants } from "../components/ui/button";
 import { getBasketResult } from "../features/basket/api/basketSnapshotApi";
 import { Card, CardContent, CardHeader } from "../components/ui/card";
 import BasketResultDetails from "../features/basket/ui/BasketResultDetails";
+import CopyBasketLink from "../features/basket/ui/CopyBasketLink";
 import { APP_ROUTES } from "../router/routes";
 import NotFoundPage from "./NotFoundPage";
 
@@ -44,6 +45,7 @@ function SharedBasketResult({ basketId, onRetry }) {
       </CardHeader>
       <CardContent className="space-y-4 border-t py-4">
         <BasketResultDetails result={basket} />
+        <CopyBasketLink key={basket.id} basketId={basket.id} />
       </CardContent>
     </Card>
   );
