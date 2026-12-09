@@ -15,8 +15,6 @@ export function useProducts({
   minPrice,
   maxPrice,
   discountedOnly,
-  latitude,
-  longitude,
 }) {
   const [result, setResult] = useState({
     catalog: EMPTY_CATALOG,
@@ -36,8 +34,6 @@ export function useProducts({
       minPrice,
       maxPrice,
       discountedOnly,
-      latitude,
-      longitude,
     }),
     [
       page,
@@ -49,8 +45,6 @@ export function useProducts({
       minPrice,
       maxPrice,
       discountedOnly,
-      latitude,
-      longitude,
     ],
   );
   const retry = useCallback(() => setRequestVersion((current) => current + 1), []);

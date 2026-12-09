@@ -16,7 +16,8 @@ public class CatalogService : ICatalogService
         _storesRepository = storesRepository;
     }
 
-    public async Task<PagedResponse<CatalogItemDto>> GetCatalogAsync(CatalogQuery query)
+    public async Task<PagedResponse<CatalogItemDto>> GetCatalogAsync(
+        CatalogQuery query, CancellationToken cancellationToken = default)
     {
         var normalized = query with
         {
@@ -24,7 +25,7 @@ public class CatalogService : ICatalogService
             PageSize = Math.Clamp(query.PageSize, 1, 100),
         };
 
-        var result = await _catalogRepository.GetCatalogPageAsync(normalized);
+        var result = await _catalogRepository.GetCatalogPageAsync(normalized, cancellationToken);
 
         var catalogItems = result.Items.Select(item => new CatalogItemDto(
             item.Id,

@@ -11,6 +11,7 @@ public class AppDbContext : DbContext
 
     public DbSet<Item> Items { get; set; }
     public DbSet<Price> Prices { get; set; }
+    public DbSet<CatalogCurrentPrice> CatalogCurrentPrices { get; set; }
     public DbSet<Store> Stores { get; set; }
     public DbSet<StoreLocation> StoreLocations { get; set; }
     public DbSet<Basket> Baskets { get; set; }
@@ -44,6 +45,14 @@ public class AppDbContext : DbContext
                 .WithMany(i => i.Prices)
                 .HasForeignKey(p => p.ItemId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<CatalogCurrentPrice>(entity =>
+        {
+            // The database maintains this projection as price history changes.
+            entity.ToView("CatalogCurrentPrices");
+            entity.HasKey(price => new { price.ItemId, price.StoreId });
+            entity.HasOne(price => price.Store).WithMany().HasForeignKey(price => price.StoreId);
         });
 
         modelBuilder.Entity<StoreLocation>(entity =>

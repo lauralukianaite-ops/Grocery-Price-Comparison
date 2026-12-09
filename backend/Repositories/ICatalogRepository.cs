@@ -5,5 +5,5 @@ namespace backend.Repositories;
 
 public interface ICatalogRepository
 {
-    Task<PageResult<Item>> GetCatalogPageAsync(CatalogQuery query);
+    Task<PageResult<Item>> GetCatalogPageAsync(CatalogQuery query, CancellationToken cancellationToken = default);
 }
