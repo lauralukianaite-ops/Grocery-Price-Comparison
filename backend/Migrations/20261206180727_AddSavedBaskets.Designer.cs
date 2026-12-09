@@ -12,8 +12,8 @@ using backend.Data;
 namespace backend.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261206113215_AddWatchlistAndAlerts")]
-    partial class AddWatchlistAndAlerts
+    [Migration("20261206180727_AddSavedBaskets")]
+    partial class AddSavedBaskets
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -24,34 +24,6 @@ namespace backend.Migrations
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
-
-            modelBuilder.Entity("backend.Entities.Alert", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<bool>("IsRead")
-                        .HasColumnType("boolean");
-
-                    b.Property<decimal>("Price")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("numeric(10,2)");
-
-                    b.Property<int>("WatchlistItemId")
-                        .HasColumnType("integer");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("WatchlistItemId");
-
-                    b.ToTable("Alerts");
-                });
 
             modelBuilder.Entity("backend.Entities.AppUser", b =>
                 {
@@ -68,12 +40,6 @@ namespace backend.Migrations
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasColumnType("text");
-
-                    b.Property<bool>("EmailAlertsEnabled")
-                        .HasColumnType("boolean");
-
-                    b.Property<bool>("InAppAlertsEnabled")
-                        .HasColumnType("boolean");
 
                     b.HasKey("Id");
 
@@ -264,6 +230,37 @@ namespace backend.Migrations
                     b.ToTable("Prices");
                 });
 
+            modelBuilder.Entity("backend.Entities.SavedBasket", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AppUserId")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("BasketId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("SavedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BasketId");
+
+                    b.HasIndex("AppUserId", "SavedAt");
+
+                    b.ToTable("SavedBaskets");
+                });
+
             modelBuilder.Entity("backend.Entities.Store", b =>
                 {
                     b.Property<int>("Id")
@@ -312,53 +309,6 @@ namespace backend.Migrations
                     b.HasIndex("StoreId");
 
                     b.ToTable("StoreLocations");
-                });
-
-            modelBuilder.Entity("backend.Entities.WatchlistItem", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
-
-                    b.Property<bool>("AlertFired")
-                        .HasColumnType("boolean");
-
-                    b.Property<int>("AppUserId")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("ItemId")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("StoreId")
-                        .HasColumnType("integer");
-
-                    b.Property<decimal?>("TargetPrice")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("numeric(10,2)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ItemId");
-
-                    b.HasIndex("StoreId");
-
-                    b.HasIndex("AppUserId", "ItemId", "StoreId")
-                        .IsUnique();
-
-                    b.ToTable("WatchlistItems");
-                });
-
-            modelBuilder.Entity("backend.Entities.Alert", b =>
-                {
-                    b.HasOne("backend.Entities.WatchlistItem", "WatchlistItem")
-                        .WithMany()
-                        .HasForeignKey("WatchlistItemId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("WatchlistItem");
                 });
 
             modelBuilder.Entity("backend.Entities.BannedItem", b =>
@@ -413,6 +363,25 @@ namespace backend.Migrations
                     b.Navigation("Store");
                 });
 
+            modelBuilder.Entity("backend.Entities.SavedBasket", b =>
+                {
+                    b.HasOne("backend.Entities.AppUser", "AppUser")
+                        .WithMany("SavedBaskets")
+                        .HasForeignKey("AppUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("backend.Entities.Basket", "Basket")
+                        .WithMany("SavedEntries")
+                        .HasForeignKey("BasketId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("AppUser");
+
+                    b.Navigation("Basket");
+                });
+
             modelBuilder.Entity("backend.Entities.StoreLocation", b =>
                 {
                     b.HasOne("backend.Entities.Store", "Store")
@@ -424,31 +393,9 @@ namespace backend.Migrations
                     b.Navigation("Store");
                 });
 
-            modelBuilder.Entity("backend.Entities.WatchlistItem", b =>
+            modelBuilder.Entity("backend.Entities.AppUser", b =>
                 {
-                    b.HasOne("backend.Entities.AppUser", "AppUser")
-                        .WithMany()
-                        .HasForeignKey("AppUserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("backend.Entities.Item", "Item")
-                        .WithMany()
-                        .HasForeignKey("ItemId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("backend.Entities.Store", "Store")
-                        .WithMany()
-                        .HasForeignKey("StoreId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("AppUser");
-
-                    b.Navigation("Item");
-
-                    b.Navigation("Store");
+                    b.Navigation("SavedBaskets");
                 });
 
             modelBuilder.Entity("backend.Entities.Basket", b =>
@@ -458,6 +405,8 @@ namespace backend.Migrations
                     b.Navigation("Items");
 
                     b.Navigation("RequestItems");
+
+                    b.Navigation("SavedEntries");
                 });
 
             modelBuilder.Entity("backend.Entities.Item", b =>

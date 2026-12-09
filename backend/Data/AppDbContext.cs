@@ -11,6 +11,7 @@ public class AppDbContext : DbContext
 
     public DbSet<Item> Items { get; set; }
     public DbSet<Price> Prices { get; set; }
+    public DbSet<CatalogCurrentPrice> CatalogCurrentPrices { get; set; }
     public DbSet<Store> Stores { get; set; }
     public DbSet<StoreLocation> StoreLocations { get; set; }
     public DbSet<Basket> Baskets { get; set; }
@@ -20,6 +21,8 @@ public class AppDbContext : DbContext
     public DbSet<AppUser> AppUsers { get; set; }
     public DbSet<WatchlistItem> WatchlistItems { get; set; }
     public DbSet<Alert>  Alerts { get; set; }
+    public DbSet<SavedBasket> SavedBaskets { get; set; }
+    public DbSet<UserSettings> UserSettings { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -44,6 +47,14 @@ public class AppDbContext : DbContext
                 .WithMany(i => i.Prices)
                 .HasForeignKey(p => p.ItemId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<CatalogCurrentPrice>(entity =>
+        {
+            // The database maintains this projection as price history changes.
+            entity.ToView("CatalogCurrentPrices");
+            entity.HasKey(price => new { price.ItemId, price.StoreId });
+            entity.HasOne(price => price.Store).WithMany().HasForeignKey(price => price.StoreId);
         });
 
         modelBuilder.Entity<StoreLocation>(entity =>
@@ -88,12 +99,12 @@ public class AppDbContext : DbContext
                 .HasForeignKey(i => i.BasketId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
-
+        
         modelBuilder.Entity<AppUser>(entity =>
         {
             entity.HasIndex(u => u.Auth0Id).IsUnique();
         });
-        
+
         modelBuilder.Entity<WatchlistItem>(entity =>
         {
             entity.HasIndex(w => new { w.AppUserId, w.ItemId, w.StoreId }).IsUnique();
@@ -117,6 +128,34 @@ public class AppDbContext : DbContext
                 .HasForeignKey(a => a.WatchlistItemId)
                 .OnDelete(DeleteBehavior.Cascade);
             entity.Property(a => a.Price).HasPrecision(10, 2);
+        });
+
+        modelBuilder.Entity<SavedBasket>(entity =>
+        {
+            entity.Property(s => s.Name)
+                .HasMaxLength(100)
+                .IsRequired();
+            entity.HasOne(s => s.AppUser)
+                .WithMany(u => u.SavedBaskets)
+                .HasForeignKey(s => s.AppUserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(s => s.Basket)
+                .WithMany(b => b.SavedEntries)
+                .HasForeignKey(s => s.BasketId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(s => new { s.AppUserId, s.SavedAt });
+        });
+
+        modelBuilder.Entity<UserSettings>(entity =>
+        {
+            entity.HasOne(s => s.AppUser)
+                .WithOne()
+                .HasForeignKey<UserSettings>(s => s.AppUserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(s => s.AppUserId).IsUnique();
+            entity.Property(s => s.StartAddress).HasMaxLength(300);
+            entity.Property(s => s.CostPerKm).HasPrecision(10, 3);
+            entity.Property(s => s.FuelPricePerLitre).HasPrecision(10, 3);
         });
     }
 }

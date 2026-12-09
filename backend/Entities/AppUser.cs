@@ -7,4 +7,5 @@ public class AppUser
     public string Email { get; set; } = string.Empty;
     public bool EmailAlertsEnabled { get; set; } = true;
     public bool InAppAlertsEnabled { get; set; } = true;
+    public List<SavedBasket> SavedBaskets { get; set; } = new();
 }

@@ -20,9 +20,7 @@ export default function ProductsPage() {
   return (
     <main id="main-content" tabIndex="-1">
       <div className="mx-auto w-full max-w-[var(--page-content-width)] px-4 py-10 sm:px-6 sm:py-14 lg:px-8 xl:px-10">
-        <CatalogHeader
-          isUsingSeededProducts={catalog.isUsingSeededProducts}
-        />
+        <CatalogHeader />
         <LocationPreference />
 
         <section
@@ -56,13 +54,12 @@ export default function ProductsPage() {
               items={catalog.items}
               hasSearchOrFilters={Boolean(catalog.query) || catalog.hasActiveFilters}
               isLoading={catalog.isLoading}
-              isUsingSeededProducts={catalog.isUsingSeededProducts}
               error={catalog.error}
               onRetry={catalog.retry}
               onClearSearchAndFilters={catalog.clearSearchAndFilters}
               renderProductActions={(product) => <BasketProductControls product={product} />}
             />
-            {!catalog.isLoading && !catalog.isUsingSeededProducts && !catalog.error && (
+            {!catalog.isLoading && !catalog.error && (
               <CatalogPagination
                 page={catalog.page}
                 pageCount={catalog.pageCount}
