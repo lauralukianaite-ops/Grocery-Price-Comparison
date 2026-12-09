@@ -1,4 +1,4 @@
-import { LoaderCircle, Sparkles } from "lucide-react";
+import { Ban, LoaderCircle, Sparkles } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Badge } from "../../../components/ui/badge";
 import { Button } from "../../../components/ui/button";
@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader } from "../../../components/ui/card";
 import { getProductRoute } from "../../../router/routes";
 import { formatPrice } from "../../catalog/productFormatting";
 
-function BasketResultRow({ row }) {
+function BasketResultRow({ row, isLoading, onExclude }) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-background p-3">
       <div className="min-w-0 flex-1">
@@ -18,12 +18,25 @@ function BasketResultRow({ row }) {
         {row.verdict === "False" && <Badge variant="destructive" className="mt-1">False discount</Badge>}
       </div>
       <span className="text-sm font-semibold">{formatPrice(row.rowTotal)}</span>
+      {onExclude && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={isLoading}
+          onClick={() => onExclude(row.itemId)}
+          aria-label={`Exclude ${row.itemName} and recalculate`}
+        >
+          <Ban aria-hidden="true" />
+          Exclude
+        </Button>
+      )}
     </li>
   );
 }
 
 export default function BasketResultPanel({
-  result, isLoading, error, onCalculate,
+  result, isLoading, error, onCalculate, onExclude, bannedCount, onResetExclusions,
 }) {
   const calculateLabel = isLoading
     ? "Calculating…"
@@ -46,7 +59,7 @@ export default function BasketResultPanel({
           {calculateLabel}
         </Button>
       </CardHeader>
-      {(isLoading || error || result) && (
+      {(isLoading || error || result || bannedCount > 0) && (
         <CardContent className="space-y-4 border-t py-4">
           {isLoading && <p role="status" className="text-sm text-muted-foreground">Checking current prices…</p>}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
@@ -60,13 +73,18 @@ export default function BasketResultPanel({
               </dl>
               <ul className="space-y-2">
                 {result.rows.map((row) => (
-                  <BasketResultRow key={row.position} row={row} />
+                  <BasketResultRow key={row.position} row={row} isLoading={isLoading} onExclude={onExclude} />
                 ))}
               </ul>
               <p className="text-xs text-muted-foreground">
                 Alternatives are matched by product name. Check sizes and brands before shopping.
               </p>
             </>
+          )}
+          {bannedCount > 0 && (
+            <Button type="button" variant="outline" disabled={isLoading} onClick={onResetExclusions}>
+              Reset exclusions ({bannedCount})
+            </Button>
           )}
         </CardContent>
       )}

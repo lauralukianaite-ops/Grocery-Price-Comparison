@@ -1,3 +1,4 @@
+import { useState } from "react";
 import BasketResultPanel from "../features/basket/ui/BasketResultPanel";
 import { useBasketCalculation } from "../features/basket/model/useBasketCalculation";
 import {
@@ -17,6 +18,7 @@ export default function BasketPage() {
 }
 
 function BasketDraft({ items }) {
+  const [excludedProductIds, setExcludedProductIds] = useState([]);
   const itemCount = useBasketStore(selectBasketItemCount);
   const clearBasket = useBasketStore((state) => state.clearBasket);
   const updateProductQuantity = useBasketStore((state) => state.updateProductQuantity);
@@ -25,7 +27,7 @@ function BasketDraft({ items }) {
   const visibleIds = new Set(basketProducts.lines.map(({ productId }) => productId));
   const estimatedTotal = getBasketEstimatedTotal(basketProducts.lines);
 
-  const { calculate, result, error, isLoading } = useBasketCalculation({ items });
+  const { calculate, result, error, isLoading } = useBasketCalculation({ items, onExclusionsChange: setExcludedProductIds });
 
   return (
     <main
@@ -44,7 +46,10 @@ function BasketDraft({ items }) {
           result={result}
           isLoading={isLoading}
           error={error}
-          onCalculate={calculate}
+          onCalculate={() => calculate(excludedProductIds)}
+          onExclude={(itemId) => calculate([...new Set([...excludedProductIds, itemId])])}
+          bannedCount={excludedProductIds.length}
+          onResetExclusions={() => calculate([])}
         />
         <div className="space-y-3">
           <h2 className="text-lg font-semibold">Basket items</h2>

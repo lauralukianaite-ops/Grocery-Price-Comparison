@@ -3,7 +3,7 @@ import { calculateBasket } from "../api/basketApi";
 
 const CALCULATION_TIMEOUT_MS = 30_000;
 
-function toBasketRequest(items) {
+function toBasketRequest(items, excludedProductIds) {
   const requestItems = items.map(({ productId, quantity }) => ({
     itemId: /^\d+$/.test(productId) ? Number(productId) : null,
     quantity,
@@ -11,10 +11,10 @@ function toBasketRequest(items) {
   if (requestItems.some(({ itemId }) => !Number.isInteger(itemId) || itemId < 1 || itemId > 2147483647)) {
     throw new Error("Remove sample or invalid products before calculating the basket.");
   }
-  return { items: requestItems };
+  return { items: requestItems, bannedIds: excludedProductIds };
 }
 
-export function useBasketCalculation({ items }) {
+export function useBasketCalculation({ items, onExclusionsChange }) {
   const key = JSON.stringify(items);
   const [state, setState] = useState({ key, status: "idle" });
   const pendingRequest = useRef(null);
@@ -27,14 +27,14 @@ export function useBasketCalculation({ items }) {
     if (request?.key === key) request.controller.abort();
   }, [key]);
 
-  async function calculate() {
+  async function calculate(excludedProductIds) {
     const pending = pendingRequest.current;
     if (pending?.key === key && !pending.controller.signal.aborted) return;
     pending?.controller.abort();
 
     let request;
     try {
-      request = toBasketRequest(items);
+      request = toBasketRequest(items, excludedProductIds);
     } catch (error) {
       setState({ key, status: "error", error: error.message });
       return;
@@ -45,6 +45,7 @@ export function useBasketCalculation({ items }) {
     const signal = AbortSignal.any([controller.signal, timeout]);
     pendingRequest.current = { controller, key };
     setState({ key, status: "loading" });
+    onExclusionsChange(excludedProductIds);
     try {
       const result = await calculateBasket(request, signal);
       signal.throwIfAborted();
