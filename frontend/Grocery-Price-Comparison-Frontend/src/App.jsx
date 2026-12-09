@@ -10,6 +10,7 @@ import { APP_ROUTE_PATHS } from "./router/routes";
 
 const ProductDetailPage = lazy(() => import("./pages/ProductDetailPage"));
 const AccountPage = lazy(() => import("./pages/AccountPage"));
+const SignInPage = lazy(() => import("./pages/SignInPage"));
 
 export default function App() {
   return (
@@ -31,6 +32,14 @@ export default function App() {
           element={
             <Suspense fallback={<PageLoadingFallback />}>
               <AccountPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path={APP_ROUTE_PATHS.signIn}
+          element={
+            <Suspense fallback={<PageLoadingFallback />}>
+              <SignInPage />
             </Suspense>
           }
         />

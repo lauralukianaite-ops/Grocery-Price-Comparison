@@ -1,6 +1,17 @@
-import { Auth0Provider } from "@auth0/auth0-react";
-import { useNavigate } from "react-router-dom";
+import { Auth0Provider, useAuth0 } from "@auth0/auth0-react";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { APP_ROUTES } from "../../router/routes";
 import { authConfig, isAccountConfigured } from "./authConfig";
+
+function FailedSignInRedirect() {
+  const { error, isLoading } = useAuth0();
+  const { pathname, search } = useLocation();
+  if (isLoading || !error || pathname !== APP_ROUTES.home) return null;
+
+  const params = new URLSearchParams(search);
+  if (!params.has("state") || !(params.has("error") || params.has("code"))) return null;
+  return <Navigate to={APP_ROUTES.signIn} replace />;
+}
 
 export default function AccountProvider({ children }) {
   const navigate = useNavigate();
@@ -30,6 +41,7 @@ export default function AccountProvider({ children }) {
       }}
       onRedirectCallback={finishSignIn}
     >
+      <FailedSignInRedirect />
       {children}
     </Auth0Provider>
   );
