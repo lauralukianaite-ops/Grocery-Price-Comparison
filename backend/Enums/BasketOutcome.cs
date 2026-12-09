@@ -6,5 +6,6 @@ public enum BasketOutcome
     NoCompleteBasket,
     NoStoreInRange,
     DistanceUnavailable,
+    CatalogUnavailable,
     InvalidRequest
 }

@@ -5,6 +5,7 @@ using backend.DTOs;
 using backend.Entities;
 using backend.Enums;
 using backend.Services;
+using backend.Services.Interfaces;
 using backend.Repositories;
 using Moq;
 using Xunit;
@@ -21,7 +22,7 @@ public class BasketServiceTests
 
     private static readonly BasketService Service = 
         new BasketService(null, null, new FakeDiscountService(null),
-            new ItemSimilarityService(new ItemSimilarityIndex(), Mock.Of<ISimilarityFallbackRepository>()), null);
+            new ItemSimilarityIndex(), Mock.Of<IItemSimilarityIndexRefresher>(), null);
 
     private static Item I(int id, string name)
     {

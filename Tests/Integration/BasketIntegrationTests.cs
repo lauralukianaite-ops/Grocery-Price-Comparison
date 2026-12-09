@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using backend.Controllers;
 using backend.Data;
@@ -8,6 +9,8 @@ using backend.DTOs;
 using backend.Entities;
 using backend.Repositories;
 using backend.Services;
+using backend.Services.Interfaces;
+using Moq;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -38,11 +41,16 @@ public class BasketIntegrationTests
 
         var itemsRepository = new ItemsRepository(_context);
         var basketsRepository = new BasketsRepository(_context);
+        var index = new ItemSimilarityIndex();
+        var refresher = new Mock<IItemSimilarityIndexRefresher>();
+        refresher.Setup(value => value.EnsureIndexReadyAsync(It.IsAny<CancellationToken>()))
+            .Callback(() => index.BuildOrUpdateIndex(_context.Items.AsNoTracking().ToList()))
+            .Returns(Task.CompletedTask);
         var service = new BasketService(
             itemsRepository,
             basketsRepository,
             new FakeDiscountService(itemsRepository),
-            new ItemSimilarityService(new ItemSimilarityIndex(), new CatalogRepository(_context)),
+            index, refresher.Object,
             _distances);
         _controller = new BasketsController(service);
     }
@@ -216,4 +224,24 @@ public class BasketIntegrationTests
         var problems = Assert.IsType<List<string>>(badRequest.Value);
         Assert.Equal(new List<string> { "Item 1: quantity must be at least 1.", "Item 999 does not exist." }, problems);
     }
+
+    [Fact]
+    public async Task BasketUsesNewestFreshOfferAndIgnoresUnrelatedPrices()
+    {
+        var now = DateTime.UtcNow;
+        var unrelated = new Item { Name = "toothpaste" };
+        _context.Items.Add(unrelated);
+        _context.Prices.AddRange(
+            new Price { StoreId = 1, ItemId = Milk, Cost = 1m, RecordedAt = now.Date.AddDays(-15) },
+            new Price { StoreId = 1, ItemId = Bread, Cost = 2m, RecordedAt = now },
+            new Price { StoreId = 1, ItemId = Bread, Cost = 3m, RecordedAt = now },
+            new Price { StoreId = 1, Item = unrelated, Cost = 0.01m, RecordedAt = now });
+        await _context.SaveChangesAsync();
+
+        var basket = await CreateOk(MilkAndBread());
+
+        Assert.Equal(12m, basket.GroceriesTotal);
+        Assert.Equal(3m, basket.Rows.Single(row => row.ItemId == Bread).UnitCost);
+    }
+
 }

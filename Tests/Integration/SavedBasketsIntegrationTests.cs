@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Security.Claims;
+using System.Threading;
 using System.Threading.Tasks;
 using backend.Controllers;
 using backend.Data;
@@ -9,6 +10,8 @@ using backend.Entities;
 using backend.Enums;
 using backend.Repositories;
 using backend.Services;
+using backend.Services.Interfaces;
+using Moq;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -47,11 +50,16 @@ public class SavedBasketsIntegrationTests
 
         var itemsRepository = new ItemsRepository(_context);
         var basketsRepository = new BasketsRepository(_context);
+        var index = new ItemSimilarityIndex();
+        var refresher = new Mock<IItemSimilarityIndexRefresher>();
+        refresher.Setup(value => value.EnsureIndexReadyAsync(It.IsAny<CancellationToken>()))
+            .Callback(() => index.BuildOrUpdateIndex(_context.Items.AsNoTracking().ToList()))
+            .Returns(Task.CompletedTask);
         var basketService = new BasketService(
             itemsRepository,
             basketsRepository,
             new FakeDiscountService(itemsRepository),
-            new ItemSimilarityService(new ItemSimilarityIndex(), new CatalogRepository(_context)),
+            index, refresher.Object,
             _distanceProvider);
         var savedBasketsRepository = new SavedBasketsRepository(_context);
         var userService = new UserService(new UsersRepository(_context));

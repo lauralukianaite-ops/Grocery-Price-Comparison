@@ -28,6 +28,8 @@ public class BasketsController : ControllerBase
             return UnprocessableEntity("No store has all these items. Try a broader search or a smaller basket.");
         if (result.Outcome == BasketOutcome.NoStoreInRange)
             return UnprocessableEntity($"No store with all these items is within {request.MaxKm ?? BasketService.DefaultMaxKm} km.");
+        if (result.Outcome == BasketOutcome.CatalogUnavailable)
+            return StatusCode(503, "Basket calculation is temporarily unavailable while the catalog loads. Please try again.");
         if (result.Outcome == BasketOutcome.DistanceUnavailable)
             return StatusCode(503, "Travel distance unavailable.");
 
