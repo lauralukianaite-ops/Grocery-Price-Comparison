@@ -11,10 +11,15 @@ import { APP_ROUTE_PATHS } from "./router/routes";
 const ProductDetailPage = lazy(() => import("./pages/ProductDetailPage"));
 const AccountPage = lazy(() => import("./pages/AccountPage"));
 const SignInPage = lazy(() => import("./pages/SignInPage"));
+const CrossOriginVerification = lazy(() => import("./features/account/CrossOriginVerification"));
 
 export default function App() {
   return (
     <Routes>
+      <Route
+        path={APP_ROUTE_PATHS.crossOriginVerification}
+        element={<Suspense fallback={null}><CrossOriginVerification /></Suspense>}
+      />
       <Route element={<AppShell />}>
         <Route index element={<HomePage />} />
         <Route path={APP_ROUTE_PATHS.products} element={<ProductsPage />} />

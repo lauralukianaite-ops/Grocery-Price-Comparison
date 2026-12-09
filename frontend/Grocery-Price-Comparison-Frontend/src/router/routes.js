@@ -4,6 +4,7 @@ export const APP_ROUTE_PATHS = Object.freeze({
   basket: "basket",
   account: "account",
   signIn: "sign-in",
+  crossOriginVerification: "auth/cross-origin-verification",
 });
 
 export const APP_ROUTES = Object.freeze({
