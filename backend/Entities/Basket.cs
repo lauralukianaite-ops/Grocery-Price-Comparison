@@ -16,4 +16,5 @@ public class Basket
     public List<BasketItem> Items { get; set; } = new();
     public List<BasketRequestItem> RequestItems { get; set; } = new();
     public List<BannedItem> BannedItems { get; set; } = new();
+    public List<SavedBasket> SavedEntries { get; set; } = new();
 }

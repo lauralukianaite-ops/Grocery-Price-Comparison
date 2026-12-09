@@ -13,8 +13,16 @@ import {
 } from "../src/features/catalog/catalogProducts.js";
 import { getSeededProducts, getSeededStores } from "../src/features/catalog/seededProducts.js";
 
-test("catalog defaults to highest discount", () => {
-  assert.equal(parseCatalogSearchParams(new URLSearchParams()).sort, "discount-high");
+test("catalog opens with the highest discount unless a sort is selected", () => {
+  const emptyUrl = new URLSearchParams();
+  const defaultState = parseCatalogSearchParams(emptyUrl);
+  assert.equal(defaultState.sort, "discount-high");
+  assert.equal(buildCatalogSearchParams(emptyUrl, defaultState).has("sort"), false);
+
+  const alphabeticalUrl = new URLSearchParams("sort=name");
+  const alphabeticalState = parseCatalogSearchParams(alphabeticalUrl);
+  assert.equal(alphabeticalState.sort, "name");
+  assert.equal(buildCatalogSearchParams(emptyUrl, alphabeticalState).get("sort"), "name");
 });
 
 test("filters and descending name sorting round-trip through shareable URLs", () => {

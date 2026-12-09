@@ -16,7 +16,7 @@ public sealed class SimilarityIndexRepository(AppDbContext context) : ISimilarit
         await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
         await context.Database.ExecuteSqlRawAsync("SET TRANSACTION READ ONLY", cancellationToken);
         var catalog = context.Items.AsNoTracking();
-        var latestOffers = CatalogOffers.QueryLatestPerItemAndStore(context);
+        var prices = context.Prices.AsNoTracking();
         var total = await catalog.CountAsync(cancellationToken);
         var items = new List<Item>(total);
         reportProgress(new SimilarityIndexLoadProgress(0, total));
@@ -29,7 +29,7 @@ public sealed class SimilarityIndexRepository(AppDbContext context) : ISimilarit
             if (batch.Count == 0)
                 throw new InvalidOperationException("The similarity index catalog ended before the snapshot count was reached.");
 
-            await CatalogOffers.PopulateLatestOffersAsync(batch, latestOffers, cancellationToken);
+            await CatalogOffers.PopulateLatestOffersAsync(batch, prices, cancellationToken);
             items.AddRange(batch);
             lastId = batch[^1].Id;
             reportProgress(new SimilarityIndexLoadProgress(items.Count, total));

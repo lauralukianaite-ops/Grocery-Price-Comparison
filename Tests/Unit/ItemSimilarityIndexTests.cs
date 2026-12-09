@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using backend.Entities;
 using backend.Services;
 using Xunit;
@@ -64,11 +65,39 @@ public class ItemSimilarityIndexTests
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
-    public void Find_ReturnsEmpty_WhenQueryIsBlank(string query)
+    [InlineData("an")]
+    public void Find_ReturnsEmpty_WhenQueryCannotProduceTrigrams(string query)
     {
         var index = CreateIndex((1, "Ananasas"));
 
         Assert.Empty(index.Find(query, 0.4));
+    }
+
+    [Fact]
+    public void Find_WordMatchesBelowThresholdPreserveIndexOrderForEqualScores()
+    {
+        var index = CreateIndex((7, "def"), (6, "abc"), (2, "xyz"), (3, "abc def"));
+
+        var results = index.Find("abc def", 1.0);
+
+        Assert.Equal([3, 7, 6], results.Select(result => result.Item.Id));
+        Assert.Equal(results[1].Score, results[2].Score);
+        Assert.InRange(results[1].Score, 0.01, 0.99);
+    }
+
+    [Fact]
+    public void Find_ConcurrentQueriesKeepIndependentMatchCounts()
+    {
+        var index = CreateIndex((1, "Pienas"), (2, "Duona"));
+
+        Parallel.For(0, 100, iteration =>
+        {
+            var searchForMilk = iteration % 2 == 0;
+            var match = Assert.Single(index.Find(searchForMilk ? "Pienas" : "Duona", 1.0));
+
+            Assert.Equal(searchForMilk ? 1 : 2, match.Item.Id);
+            Assert.Equal(1d, match.Score);
+        });
     }
 
     [Fact]

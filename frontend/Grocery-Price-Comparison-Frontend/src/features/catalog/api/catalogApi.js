@@ -75,8 +75,6 @@ export async function getCatalog(
     minPrice = "",
     maxPrice = "",
     discountedOnly = false,
-    latitude,
-    longitude,
   },
   signal,
 ) {
@@ -105,11 +103,6 @@ export async function getCatalog(
   }
   if (discountedOnly) {
     searchParams.set("discountedOnly", "true");
-  }
-
-  if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
-    searchParams.set("latitude", String(latitude));
-    searchParams.set("longitude", String(longitude));
   }
 
   const response = await get(`/items?${searchParams.toString()}`, { signal });

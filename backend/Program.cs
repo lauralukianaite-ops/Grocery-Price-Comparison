@@ -45,6 +45,7 @@ builder.Services.AddScoped<ICatalogRepository>(services => services.GetRequiredS
 builder.Services.AddScoped<ISimilarityFallbackRepository>(services => services.GetRequiredService<CatalogRepository>());
 builder.Services.AddScoped<ISimilarityIndexRepository, SimilarityIndexRepository>();
 builder.Services.AddScoped<IBasketsRepository, BasketsRepository>();
+builder.Services.AddScoped<ISavedBasketsRepository, SavedBasketsRepository>();
 builder.Services.AddScoped<IStoresRepository, StoresRepository>();
 builder.Services.AddScoped<IUsersRepository, UsersRepository>();
 builder.Services.AddScoped<IUserSettingsRepository, UserSettingsRepository>();
@@ -54,6 +55,7 @@ builder.Services.AddScoped<ICatalogService, CatalogService>();
 builder.Services.AddScoped<IFakeDiscountService, FakeDiscountService>();
 builder.Services.AddScoped<IBasketService, BasketService>();
 builder.Services.AddScoped<IUserService, UserService>();
+builder.Services.AddScoped<ISavedBasketsService, SavedBasketsService>();
 builder.Services.AddScoped<IUserSettingsService, UserSettingsService>();
 
 const string FrontendCors = "Frontend";
@@ -97,8 +99,10 @@ app.Lifetime.ApplicationStarted.Register(() =>
 
 await using (var scope = app.Services.CreateAsyncScope())
 {
-    app.Logger.LogInformation("Checking store locations.");
     var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    app.Logger.LogInformation("Applying database migrations.");
+    await context.Database.MigrateAsync();
+    app.Logger.LogInformation("Checking store locations.");
     await StoreLocationSeeder.SeedAsync(context);
     app.Logger.LogInformation("Store location check finished after {ElapsedSeconds:F1} seconds.", startup.Elapsed.TotalSeconds);
 }

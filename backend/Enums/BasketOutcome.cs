@@ -5,5 +5,6 @@ public enum BasketOutcome
     Created,
     NoCompleteBasket,
     NoStoreInRange,
-    DistanceUnavailable
+    DistanceUnavailable,
+    InvalidRequest
 }

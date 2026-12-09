@@ -28,12 +28,12 @@ export default function LocationPreference() {
           <h2 className="text-sm font-semibold">
             {currentLocation
               ? "Using your saved location"
-              : "Find better prices near you"}
+              : "Set a starting point for basket routes"}
           </h2>
           <p className="mt-1 text-sm leading-5 text-muted-foreground">
             {currentLocation
               ? `${formatCoordinate(currentLocation.latitude, "N", "S")}, ${formatCoordinate(currentLocation.longitude, "E", "W")} · Saved in this browser for future visits.`
-              : "Share your current location to request nearby prices. It is saved in this browser and sent only with product-price requests."}
+              : "Save your current location in this browser to use as the starting point for basket routes."}
           </p>
           {error && (
             <p className="mt-2 text-sm text-destructive" role="alert">

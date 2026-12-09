@@ -47,7 +47,9 @@ public static class TextSimilarity
                 matches++;
         }
 
-        int union = set1.Count + set2.Count - matches;
-        return (double)matches/union;
+        return CalculateJaccard(set1.Count, set2.Count, matches);
     }
+
+    internal static double CalculateJaccard(int firstCount, int secondCount, int intersectionCount) =>
+        intersectionCount == 0 ? 0d : (double)intersectionCount / (firstCount + secondCount - intersectionCount);
 }

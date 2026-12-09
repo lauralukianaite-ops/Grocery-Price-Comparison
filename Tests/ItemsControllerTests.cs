@@ -88,6 +88,23 @@ public class ItemsControllerTests
                     }
                 ]
             });
+        context.CatalogCurrentPrices.AddRange(
+            new CatalogCurrentPrice
+            {
+                ItemId = 2,
+                StoreId = store.Id,
+                PriceId = 2,
+                Cost = 1.50m,
+                RecordedAt = new DateTime(2026, 1, 2)
+            },
+            new CatalogCurrentPrice
+            {
+                ItemId = 3,
+                StoreId = store.Id,
+                PriceId = 3,
+                Cost = 2.00m,
+                RecordedAt = new DateTime(2026, 1, 2)
+            });
         await context.SaveChangesAsync();
 
         var catalogService = new CatalogService(
