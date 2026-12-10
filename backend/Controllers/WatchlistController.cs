@@ -1,0 +1,54 @@
+using backend.DTOs;
+using backend.Services.Interfaces;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace backend.Controllers;
+
+[Authorize]
+[ApiController]
+[Route("api/watchlist")]
+public class WatchlistController : ControllerBase
+{
+    private readonly IUserService _userService;
+    private readonly IWatchlistService _watchlistService;
+
+    public WatchlistController(IUserService userService, IWatchlistService watchlistService)
+    {
+        _userService = userService;
+        _watchlistService = watchlistService;
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> Add([FromBody] AddWatchlistItemDto request)
+    {
+        var user = await _userService.GetOrCreateCurrentUserAsync(User);
+
+        var problems = await _watchlistService.FindProblemsAsync(user.Id, request);
+        if (problems.Count > 0)
+            return BadRequest(problems);
+
+        var watch = await _watchlistService.AddAsync(user.Id, request);
+        return StatusCode(201, watch);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> GetMine()
+    {
+        var user = await _userService.GetOrCreateCurrentUserAsync(User);
+        var watches = await _watchlistService.GetByUserAsync(user.Id);
+        return Ok(watches);
+    }
+
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> Delete(int id)
+    {
+        var user = await _userService.GetOrCreateCurrentUserAsync(User);
+
+        var deleted = await _watchlistService.DeleteAsync(user.Id, id);
+        if (!deleted)
+            return NotFound();
+
+        return NoContent();
+    }
+}
