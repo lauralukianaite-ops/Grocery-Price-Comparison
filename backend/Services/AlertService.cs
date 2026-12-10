@@ -5,7 +5,7 @@ using backend.Services.Interfaces;
 
 namespace backend.Services;
 
-public class AlertService
+public class AlertService : IAlertService
 {
     private readonly IWatchlistRepository _watchlistRepository;
     private readonly IEmailSender _emailSender;
