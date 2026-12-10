@@ -119,6 +119,7 @@ public class AppDbContext : DbContext
                 .HasForeignKey(w => w.AppUserId)
                 .OnDelete(DeleteBehavior.Cascade);
             entity.Property(w => w.TargetPrice).HasPrecision(10, 2);
+            entity.Property(w => w.LastAlertedPrice).HasPrecision(10, 2);
         });
         
         modelBuilder.Entity<Alert>(entity =>

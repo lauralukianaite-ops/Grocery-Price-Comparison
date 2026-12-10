@@ -12,7 +12,7 @@ using backend.Data;
 namespace backend.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261209194343_AddWatchlistAndAlerts")]
+    [Migration("20261210101249_AddWatchlistAndAlerts")]
     partial class AddWatchlistAndAlerts
     {
         /// <inheritdoc />
@@ -428,14 +428,15 @@ namespace backend.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
-                    b.Property<bool>("AlertFired")
-                        .HasColumnType("boolean");
-
                     b.Property<int>("AppUserId")
                         .HasColumnType("integer");
 
                     b.Property<int>("ItemId")
                         .HasColumnType("integer");
+
+                    b.Property<decimal?>("LastAlertedPrice")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
 
                     b.Property<int>("StoreId")
                         .HasColumnType("integer");

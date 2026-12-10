@@ -7,7 +7,7 @@ public class WatchlistItem
     public int ItemId { get; set; }
     public int StoreId { get; set; }
     public decimal? TargetPrice { get; set; }
-    public bool AlertFired { get; set; }
+    public decimal? LastAlertedPrice { get; set; }
     public AppUser? AppUser { get; set; }
     public Item? Item { get; set; }
     public Store? Store { get; set; }

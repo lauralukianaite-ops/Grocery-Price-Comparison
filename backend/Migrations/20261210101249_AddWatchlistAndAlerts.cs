@@ -36,7 +36,7 @@ namespace backend.Migrations
                     ItemId = table.Column<int>(type: "integer", nullable: false),
                     StoreId = table.Column<int>(type: "integer", nullable: false),
                     TargetPrice = table.Column<decimal>(type: "numeric(10,2)", precision: 10, scale: 2, nullable: true),
-                    AlertFired = table.Column<bool>(type: "boolean", nullable: false)
+                    LastAlertedPrice = table.Column<decimal>(type: "numeric(10,2)", precision: 10, scale: 2, nullable: true)
                 },
                 constraints: table =>
                 {

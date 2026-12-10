@@ -425,14 +425,15 @@ namespace backend.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
-                    b.Property<bool>("AlertFired")
-                        .HasColumnType("boolean");
-
                     b.Property<int>("AppUserId")
                         .HasColumnType("integer");
 
                     b.Property<int>("ItemId")
                         .HasColumnType("integer");
+
+                    b.Property<decimal?>("LastAlertedPrice")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
 
                     b.Property<int>("StoreId")
                         .HasColumnType("integer");
