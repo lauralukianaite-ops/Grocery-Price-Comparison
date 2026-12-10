@@ -24,9 +24,11 @@ public class GmailEmailSender : IEmailSender
             $"From: {_configuration["Gmail:User"]}\r\n" +
             $"To: {toAddress}\r\n" +
             $"Subject: {subject}\r\n" +
+            "MIME-Version: 1.0\r\n" +
             "Content-Type: text/plain; charset=utf-8\r\n" +
+            "Content-Transfer-Encoding: 8bit\r\n" +
             "\r\n" +
-            body;
+            body.ReplaceLineEndings("\r\n");
 
         var raw = Base64Url.EncodeToString(Encoding.UTF8.GetBytes(email));
 
@@ -38,7 +40,6 @@ public class GmailEmailSender : IEmailSender
         response.EnsureSuccessStatusCode();
     }
 
-    // The refresh token does not expire; Google swaps it for an access token that lasts an hour.
     private async Task<string> GetAccessTokenAsync()
     {
         var form = new FormUrlEncodedContent(new Dictionary<string, string>

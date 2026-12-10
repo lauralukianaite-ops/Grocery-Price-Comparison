@@ -79,7 +79,7 @@ public class AlertCheckIntegrationTests
         _emailSender.Verify(s => s.SendAsync(
             "alert-test@example.com",
             "Price drop on your watchlist",
-            It.Is<string>(body => body.Contains("Pienas 2.5% 1 l at Maxima"))), Times.Once);
+            It.Is<string>(body => body.Contains("Pienas 2.5% 1 l at Maxima: 1,80"))), Times.Once);
     }
 
     // Milk drops under the target at both Maxima and Iki in the same check, so the user gets one email listing both.

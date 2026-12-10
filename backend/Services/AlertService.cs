@@ -1,3 +1,4 @@
+using System.Globalization;
 using backend.Entities;
 using backend.Enums;
 using backend.Repositories;
@@ -7,6 +8,8 @@ namespace backend.Services;
 
 public class AlertService : IAlertService
 {
+    private static readonly CultureInfo LithuanianPrices = CultureInfo.GetCultureInfo("lt-LT");
+
     private readonly IWatchlistRepository _watchlistRepository;
     private readonly IEmailSender _emailSender;
 
@@ -79,7 +82,7 @@ public class AlertService : IAlertService
         foreach (var userWatches in watchesByUser)
         {
             var itemLines = userWatches.Select(w =>
-                $"- {w.Item!.Name} at {w.Store!.Name}: {w.LastAlertedPrice} EUR (your target: {w.TargetPrice} EUR)");
+                $"- {w.Item!.Name} at {w.Store!.Name}: {w.LastAlertedPrice?.ToString("C", LithuanianPrices)} (your target: {w.TargetPrice?.ToString("C", LithuanianPrices)})");
 
             var body =
                 "These items on your watchlist are now at or below your target price:\n\n" +
