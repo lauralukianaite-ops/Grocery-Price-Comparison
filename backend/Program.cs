@@ -59,7 +59,7 @@ builder.Services.AddScoped<ISavedBasketsService, SavedBasketsService>();
 builder.Services.AddScoped<IUserSettingsService, UserSettingsService>();
 builder.Services.AddScoped<IWatchlistService, WatchlistService>();
 builder.Services.AddScoped<IAlertService, AlertService>();
-builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
+builder.Services.AddHttpClient<IEmailSender, GmailEmailSender>();
 // Local backends use the live database too, so only the deployed one runs the alert check and emails users.
 if (!builder.Environment.IsDevelopment())
     builder.Services.AddHostedService<AlertCheckWorker>();
