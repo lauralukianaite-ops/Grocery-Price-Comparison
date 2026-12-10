@@ -23,15 +23,16 @@ public class WatchlistIntegrationTests
     private const int Milk = 10;
     private const int Bread = 11;
 
+    private readonly DbContextOptions<AppDbContext> _options;
     private readonly AppDbContext _context;
     private readonly WatchlistController _controller;
 
     public WatchlistIntegrationTests()
     {
-        var options = new DbContextOptionsBuilder<AppDbContext>()
+        _options = new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .Options;
-        _context = new AppDbContext(options);
+        _context = new AppDbContext(_options);
 
         _context.Stores.Add(new Store { Id = Maxima, Name = "Maxima" });
         _context.Stores.Add(new Store { Id = Iki, Name = "Iki" });
@@ -246,7 +247,7 @@ public class WatchlistIntegrationTests
         var result = await _controller.MarkAlertRead(alert.Id);
 
         Assert.IsType<NoContentResult>(result);
-        Assert.True((await _context.Alerts.SingleAsync()).IsRead);
+        Assert.True((await SavedData().Alerts.SingleAsync()).IsRead);
     }
 
     // Another user's bread alert cannot be marked by me, so it stays unread.
@@ -285,18 +286,21 @@ public class WatchlistIntegrationTests
         var result = await _controller.MarkAllAlertsRead();
 
         Assert.IsType<NoContentResult>(result);
-        Assert.All(_context.Alerts.Where(a => a.WatchlistItemId == myWatch.Id), a => Assert.True(a.IsRead));
-        Assert.False(_context.Alerts.Single(a => a.WatchlistItemId == othersWatch.Id).IsRead);
+        var saved = SavedData();
+        Assert.All(saved.Alerts.Where(a => a.WatchlistItemId == myWatch.Id), a => Assert.True(a.IsRead));
+        Assert.False(saved.Alerts.Single(a => a.WatchlistItemId == othersWatch.Id).IsRead);
     }
 
-    // A new user has both alert switches on.
+    // After turning email off and leaving in-app on, the settings show exactly that.
     [Fact]
-    public async Task GetAlertSettings_NewUser_BothSwitchesOn()
+    public async Task GetAlertSettings_AfterTurningEmailOff_ShowsEmailOffInAppOn()
     {
+        await _controller.SaveAlertSettings(new AlertSettingsDto(EmailAlertsEnabled: false, InAppAlertsEnabled: true));
+
         var result = await _controller.GetAlertSettings();
 
         var settings = Assert.IsType<AlertSettingsDto>(Assert.IsType<OkObjectResult>(result).Value);
-        Assert.True(settings.EmailAlertsEnabled);
+        Assert.False(settings.EmailAlertsEnabled);
         Assert.True(settings.InAppAlertsEnabled);
     }
 
@@ -307,7 +311,7 @@ public class WatchlistIntegrationTests
         var result = await _controller.SaveAlertSettings(new AlertSettingsDto(EmailAlertsEnabled: false, InAppAlertsEnabled: true));
 
         Assert.IsType<NoContentResult>(result);
-        var user = await _context.AppUsers.SingleAsync();
+        var user = await SavedData().AppUsers.SingleAsync();
         Assert.False(user.EmailAlertsEnabled);
         Assert.True(user.InAppAlertsEnabled);
     }
@@ -329,5 +333,11 @@ public class WatchlistIntegrationTests
         };
         var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, "Test"));
         _controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = principal } };
+    }
+
+    // A second connection to the same test database, so the asserts read what was really saved.
+    private AppDbContext SavedData()
+    {
+        return new AppDbContext(_options);
     }
 }
