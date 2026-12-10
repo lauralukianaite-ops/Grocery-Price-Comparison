@@ -19,12 +19,14 @@ public class PriceReportsRepository : IPriceReportsRepository
     public async Task<bool> HasReportAsync(
         int appUserId,
         int itemId,
+        int storeId,
         DateOnly reportDate,
         CancellationToken cancellationToken)
     {
         return await _context.PriceReports.AnyAsync(report =>
             report.AppUserId == appUserId &&
             report.ItemId == itemId &&
+            report.StoreId == storeId &&
             report.ReportDate == reportDate,
             cancellationToken);
     }
@@ -50,55 +52,78 @@ public class PriceReportsRepository : IPriceReportsRepository
     }
 
     public async Task<List<PriceReportDto>> GetRecentAsync(
-    int itemId,
-    DateTime sinceUtc,
-    CancellationToken cancellationToken)
-    {
-        return await _context.PriceReports
-            .AsNoTracking()
-            .Where(report =>
-                report.ItemId == itemId &&
-                report.ReportedAtUtc >= sinceUtc)
-            .OrderByDescending(report => report.ReportedAtUtc)
-            .Select(report => new PriceReportDto(
-                report.ReportedAtUtc,
-                report.ReportedPrice))
-            .ToListAsync(cancellationToken);
-    }
-
-    public async Task<Dictionary<int, int>> CountRecentAsync(
-        IReadOnlyCollection<int> itemIds,
+        int itemId,
+        int storeId,
         CancellationToken cancellationToken)
     {
         var sinceUtc = DateTime.UtcNow.AddDays(-RecentReportDays);
 
-        var counts = await _context.PriceReports
+        return await _context.PriceReports
+            .AsNoTracking()
+            .Where(report =>
+                report.ItemId == itemId &&
+                report.StoreId == storeId &&
+                report.ReportedAtUtc >= sinceUtc)
+            .OrderByDescending(report => report.ReportedAtUtc)
+            .Select(report => new PriceReportDto(
+                report.ReportedAtUtc,
+                report.ReportedPrice,
+                report.StoreId))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<Dictionary<(int ItemId, int StoreId), int>> CountRecentAsync(
+        IReadOnlyCollection<(int ItemId, int StoreId)> itemStorePairs,
+        CancellationToken cancellationToken)
+    {
+        var sinceUtc = DateTime.UtcNow.AddDays(-RecentReportDays);
+        var itemIds = itemStorePairs.Select(pair => pair.ItemId).Distinct().ToList();
+        var storeIds = itemStorePairs.Select(pair => pair.StoreId).Distinct().ToList();
+
+        var reports = await _context.PriceReports
             .AsNoTracking()
             .Where(report =>
                 itemIds.Contains(report.ItemId) &&
+                storeIds.Contains(report.StoreId) &&
                 report.ReportedAtUtc >= sinceUtc)
-            .GroupBy(report => report.ItemId)
             .Select(group => new
             {
-                ItemId = group.Key,
-                Count = group.Count()
+                group.ItemId,
+                group.StoreId
             })
             .ToListAsync(cancellationToken);
 
-        return counts.ToDictionary(
-            result => result.ItemId,
-            result => result.Count);
+        return reports
+            .Where(report => itemStorePairs.Contains((report.ItemId, report.StoreId)))
+            .GroupBy(report => (report.ItemId, report.StoreId))
+            .ToDictionary(
+                group => group.Key,
+                group => group.Count());
     }
 
-    public Task<Dictionary<int, int>> CountRecentForBasketAsync(
-        Basket basket,
+    public Task<Dictionary<(int ItemId, int StoreId), int>> CountRecentAsync(
+        IReadOnlyCollection<Item> items,
         CancellationToken cancellationToken)
     {
-        var itemIds = basket.Items
-            .Select(item => item.ItemId)
+        var itemStorePairs = items
+            .SelectMany(item => item.Prices
+                .Where(price => price.Store is not null)
+                .Select(price => (item.Id, price.StoreId)))
             .Distinct()
             .ToList();
 
-        return CountRecentAsync(itemIds, cancellationToken);
+        return CountRecentAsync(itemStorePairs, cancellationToken);
+    }
+
+    public async Task<Dictionary<(int ItemId, int StoreId), int>> CountRecentForBasketAsync(
+        Basket basket,
+        CancellationToken cancellationToken)
+    {
+        var pairs = basket.Items
+            .Select(item => (item.ItemId, basket.StoreId))
+            .Distinct()
+            .ToList();
+
+        return await CountRecentAsync(pairs, cancellationToken);
     }
 }

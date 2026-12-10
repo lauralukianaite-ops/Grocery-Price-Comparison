@@ -147,10 +147,16 @@ public class AppDbContext : DbContext
                 .HasForeignKey(report => report.AppUserId)
                 .OnDelete(DeleteBehavior.Cascade);
 
+            entity.HasOne(report => report.Store)
+                .WithMany()
+                .HasForeignKey(report => report.StoreId)
+                .OnDelete(DeleteBehavior.Cascade);
+
             entity.HasIndex(report => new
             {
                 report.AppUserId,
                 report.ItemId,
+                report.StoreId,
                 report.ReportDate
             }).IsUnique();
         });

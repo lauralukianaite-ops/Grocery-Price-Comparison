@@ -270,6 +270,9 @@ namespace backend.Migrations
                     b.Property<int>("ItemId")
                         .HasColumnType("integer");
 
+                    b.Property<int>("StoreId")
+                        .HasColumnType("integer");
+
                     b.Property<DateOnly>("ReportDate")
                         .HasColumnType("date");
 
@@ -284,7 +287,9 @@ namespace backend.Migrations
 
                     b.HasIndex("ItemId");
 
-                    b.HasIndex("AppUserId", "ItemId", "ReportDate")
+                    b.HasIndex("StoreId");
+
+                    b.HasIndex("AppUserId", "ItemId", "StoreId", "ReportDate")
                         .IsUnique();
 
                     b.ToTable("PriceReports");
@@ -494,9 +499,17 @@ namespace backend.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("backend.Entities.Store", "Store")
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.Navigation("AppUser");
 
                     b.Navigation("Item");
+
+                    b.Navigation("Store");
                 });
 
             modelBuilder.Entity("backend.Entities.SavedBasket", b =>

@@ -33,9 +33,8 @@ public class CatalogService : ICatalogService
         };
 
         var result = await _catalogRepository.GetCatalogPageAsync(normalized, cancellationToken);
-        var itemIds = result.Items.Select(item => item.Id).ToList();
         var reportCounts = await _priceReportsRepository.CountRecentAsync(
-            itemIds,
+            result.Items,
             cancellationToken);
 
         var catalogItems = result.Items.Select(item => new CatalogItemDto(
@@ -51,7 +50,12 @@ public class CatalogService : ICatalogService
                     price.RetailCost,
                     price.RecordedAt))
                 .ToList(),
-            reportCounts.GetValueOrDefault(item.Id)))
+            item.Prices
+                .Where(price => price.Store is not null)
+                .OrderBy(price => price.Cost)
+                .ThenBy(price => price.StoreId)
+                .Select(price => reportCounts.GetValueOrDefault((item.Id, price.StoreId)))
+                .FirstOrDefault()))
             .ToList();
 
         return new PagedResponse<CatalogItemDto>(catalogItems, result.TotalCount, normalized.Page, normalized.PageSize);

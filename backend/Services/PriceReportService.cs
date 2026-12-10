@@ -9,6 +9,8 @@ namespace backend.Services;
 
 public class PriceReportService : IPriceReportService
 {
+    public const decimal MaxReportedPrice = 1000m;
+
     private readonly IItemsRepository _itemsRepository;
     private readonly IPriceReportsRepository _priceReportsRepository;
     private readonly IUserService _userService;
@@ -25,11 +27,12 @@ public class PriceReportService : IPriceReportService
 
     public async Task<List<PriceReportDto>> GetRecentAsync(
         int itemId,
+        int storeId,
         CancellationToken cancellationToken = default)
     {
         return await _priceReportsRepository.GetRecentAsync(
             itemId,
-            DateTime.UtcNow.AddDays(-7),
+            storeId,
             cancellationToken);
     }
 
@@ -39,10 +42,10 @@ public class PriceReportService : IPriceReportService
         CreatePriceReportDto dto,
         CancellationToken cancellationToken = default)
     {
-        if (dto.ReportedPrice <= 0)
+        if (dto.ReportedPrice <= 0 || dto.ReportedPrice > MaxReportedPrice)
             return new PriceReportResult(PriceReportOutcome.InvalidPrice);
 
-        if (!await _itemsRepository.ExistsAsync(itemId))
+        if (!await _itemsRepository.ExistsAsync(itemId, dto.StoreId))
             return new PriceReportResult(PriceReportOutcome.ItemNotFound);
 
         var user = await _userService.GetOrCreateCurrentUserAsync(principal);
@@ -54,6 +57,7 @@ public class PriceReportService : IPriceReportService
         if (await _priceReportsRepository.HasReportAsync(
             user.Id,
             itemId,
+            dto.StoreId,
             reportDate,
             cancellationToken))
         {
@@ -63,6 +67,7 @@ public class PriceReportService : IPriceReportService
         var report = new PriceReport
         {
             ItemId = itemId,
+            StoreId = dto.StoreId,
             AppUserId = user.Id,
             ReportedPrice = dto.ReportedPrice,
             ReportedAtUtc = utcNow,

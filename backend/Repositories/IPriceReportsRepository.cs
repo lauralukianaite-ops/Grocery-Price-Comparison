@@ -8,6 +8,7 @@ public interface IPriceReportsRepository
     Task<bool> HasReportAsync(
         int appUserId,
         int itemId,
+        int storeId,
         DateOnly reportDate,
         CancellationToken cancellationToken);
 
@@ -17,14 +18,18 @@ public interface IPriceReportsRepository
 
     Task<List<PriceReportDto>> GetRecentAsync(
         int itemId,
-        DateTime sinceUtc,
+        int storeId,
         CancellationToken cancellationToken);
 
-    Task<Dictionary<int, int>> CountRecentAsync(
-        IReadOnlyCollection<int> itemIds,
+    Task<Dictionary<(int ItemId, int StoreId), int>> CountRecentAsync(
+        IReadOnlyCollection<(int ItemId, int StoreId)> itemStorePairs,
         CancellationToken cancellationToken);
 
-    Task<Dictionary<int, int>> CountRecentForBasketAsync(
+    Task<Dictionary<(int ItemId, int StoreId), int>> CountRecentAsync(
+        IReadOnlyCollection<Item> items,
+        CancellationToken cancellationToken);
+
+    Task<Dictionary<(int ItemId, int StoreId), int>> CountRecentForBasketAsync(
         Basket basket,
         CancellationToken cancellationToken);
 }

@@ -20,6 +20,7 @@ public class PriceReportsRepositoryIntegrationTests
         await using var context = new AppDbContext(options);
 
         context.Items.Add(new Item { Id = 1, Name = "Milk" });
+        context.Stores.Add(new Store { Id = 2, Name = "Test store" });
         context.AppUsers.Add(new AppUser
         {
             Id = 1,
@@ -31,6 +32,7 @@ public class PriceReportsRepositoryIntegrationTests
             new PriceReport
             {
                 ItemId = 1,
+                StoreId = 2,
                 AppUserId = 1,
                 ReportedPrice = 1m,
                 ReportedAtUtc = DateTime.UtcNow.AddDays(-6),
@@ -39,6 +41,7 @@ public class PriceReportsRepositoryIntegrationTests
             new PriceReport
             {
                 ItemId = 1,
+                StoreId = 2,
                 AppUserId = 1,
                 ReportedPrice = 2m,
                 ReportedAtUtc = DateTime.UtcNow.AddDays(-8),
@@ -48,9 +51,9 @@ public class PriceReportsRepositoryIntegrationTests
 
         var repository = new PriceReportsRepository(context);
         var counts = await repository.CountRecentAsync(
-            [1],
+            [(1, 2)],
             CancellationToken.None);
 
-        Assert.Equal(1, counts[1]);
+        Assert.Equal(1, counts[(1, 2)]);
     }
 }

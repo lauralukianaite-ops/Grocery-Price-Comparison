@@ -24,9 +24,9 @@ public class CatalogServiceTests
     {
         _priceReports
             .Setup(repository => repository.CountRecentAsync(
-                It.IsAny<IReadOnlyCollection<int>>(),
+                It.IsAny<IReadOnlyCollection<Item>>(),
                 It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new Dictionary<int, int>());
+            .ReturnsAsync(new Dictionary<(int ItemId, int StoreId), int>());
 
         _service = new CatalogService(
             _catalog.Object,
@@ -78,7 +78,23 @@ public class CatalogServiceTests
     [Fact]
     public async Task GetCatalogAsync_AddsRecentPriceReportCount()
     {
-        var item = new Item { Id = 7, Name = "Milk", Prices = [] };
+        var store = new Store { Id = 1, Name = "Test store" };
+        var item = new Item
+        {
+            Id = 7,
+            Name = "Milk",
+            Prices =
+            [
+                new Price
+                {
+                    ItemId = 7,
+                    StoreId = store.Id,
+                    Store = store,
+                    Cost = 1m,
+                    RecordedAt = DateTime.UtcNow
+                }
+            ]
+        };
 
         _catalog.Setup(repository => repository.GetCatalogPageAsync(
                 It.IsAny<CatalogQuery>(),
@@ -86,11 +102,12 @@ public class CatalogServiceTests
             .ReturnsAsync(new PageResult<Item>([item], 1));
 
         _priceReports.Setup(repository => repository.CountRecentAsync(
-                It.Is<IReadOnlyCollection<int>>(ids => ids.Contains(item.Id)),
+                It.Is<IReadOnlyCollection<Item>>(items =>
+                    items.Any(catalogItem => catalogItem.Id == item.Id)),
                 It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new Dictionary<int, int>
+            .ReturnsAsync(new Dictionary<(int ItemId, int StoreId), int>
             {
-                [item.Id] = 3
+                [(item.Id, 1)] = 3
             });
 
         var response = await _service.GetCatalogAsync(

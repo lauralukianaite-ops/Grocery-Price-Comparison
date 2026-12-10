@@ -317,13 +317,28 @@ public class BasketService : IBasketService
     // Both create and open answer from the stored basket, so the two can never differ.
     public BasketResponseDto ToResponse(Basket basket)
     {
-        return ToResponse(basket, new Dictionary<int, int>());
+        return ToResponse(
+            basket,
+            new Dictionary<(int ItemId, int StoreId), int>());
     }
 
     private static BasketResponseDto ToResponse(
         Basket basket,
-        IReadOnlyDictionary<int, int> reportCounts)
+        IReadOnlyDictionary<(int ItemId, int StoreId), int> reportCounts)
     {
+        var rows = basket.Items
+            .Select((BasketItem item) => new BasketRowDto(
+                item.Position,
+                item.ItemId,
+                basket.StoreId,
+                item.ItemName,
+                item.Quantity,
+                item.UnitCost,
+                item.RowTotal,
+                item.Verdict,
+                reportCounts.GetValueOrDefault((item.ItemId, basket.StoreId))))
+            .ToList();
+
         return new BasketResponseDto(
             basket.Id,
             basket.StoreId,
@@ -335,15 +350,7 @@ public class BasketService : IBasketService
             basket.GroceriesTotal + basket.TravelCost,
             basket.CreatedAt,
             basket.Strictness,
-            basket.Items.Select(i => new BasketRowDto(
-                i.Position,
-                i.ItemId,
-                i.ItemName,
-                i.Quantity,
-                i.UnitCost,
-                i.RowTotal,
-                i.Verdict,
-                reportCounts.GetValueOrDefault(i.ItemId))).ToList(),
+            rows,
             basket.RequestItems.Select(r => new BasketRequestItemDto(r.ItemId, r.Quantity)).ToList(),
             basket.BannedItems.Select(i => i.ItemId).ToList()
         );

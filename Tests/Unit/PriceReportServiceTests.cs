@@ -19,12 +19,13 @@ public class PriceReportServiceTests
     public async Task ReportAsync_AlreadyReportedToday_ReturnsAlreadyReported()
     {
         var items = new Mock<IItemsRepository>();
-        items.Setup(repository => repository.ExistsAsync(5)).ReturnsAsync(true);
+        items.Setup(repository => repository.ExistsAsync(5, 2)).ReturnsAsync(true);
 
         var reports = new Mock<IPriceReportsRepository>();
         reports.Setup(repository => repository.HasReportAsync(
                 12,
                 5,
+                2,
                 It.IsAny<DateOnly>(),
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
@@ -38,7 +39,7 @@ public class PriceReportServiceTests
         var result = await service.ReportAsync(
             new ClaimsPrincipal(),
             5,
-            new CreatePriceReportDto(6.50m));
+            new CreatePriceReportDto(6.50m, 2));
 
         Assert.Equal(PriceReportOutcome.AlreadyReported, result.Outcome);
         reports.Verify(repository => repository.TryAddAsync(
@@ -50,12 +51,13 @@ public class PriceReportServiceTests
     public async Task ReportAsync_ValidPrice_CreatesReport()
     {
         var items = new Mock<IItemsRepository>();
-        items.Setup(repository => repository.ExistsAsync(5)).ReturnsAsync(true);
+        items.Setup(repository => repository.ExistsAsync(5, 2)).ReturnsAsync(true);
 
         var reports = new Mock<IPriceReportsRepository>();
         reports.Setup(repository => repository.HasReportAsync(
                 12,
                 5,
+                2,
                 It.IsAny<DateOnly>(),
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
@@ -73,7 +75,7 @@ public class PriceReportServiceTests
         var result = await service.ReportAsync(
             new ClaimsPrincipal(),
             5,
-            new CreatePriceReportDto(6.50m));
+            new CreatePriceReportDto(6.50m, 2));
 
         Assert.Equal(PriceReportOutcome.Created, result.Outcome);
         reports.Verify(repository => repository.TryAddAsync(
@@ -87,6 +89,7 @@ public class PriceReportServiceTests
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]
+    [InlineData(1000.01)]
     public async Task ReportAsync_NonPositivePrice_ReturnsInvalidPrice(decimal price)
     {
         var service = new PriceReportService(
@@ -97,7 +100,7 @@ public class PriceReportServiceTests
         var result = await service.ReportAsync(
             new ClaimsPrincipal(),
             5,
-            new CreatePriceReportDto(price));
+            new CreatePriceReportDto(price, 2));
 
         Assert.Equal(PriceReportOutcome.InvalidPrice, result.Outcome);
     }

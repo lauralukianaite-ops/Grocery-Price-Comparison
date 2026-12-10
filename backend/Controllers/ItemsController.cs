@@ -138,7 +138,7 @@ public class ItemsController : ControllerBase
                 StatusCode(201, new { result.ReportId }),
 
             PriceReportOutcome.InvalidPrice =>
-                BadRequest("Reported price must be greater than zero."),
+                BadRequest($"Reported price must be greater than zero and no more than {PriceReportService.MaxReportedPrice:0.##} EUR."),
 
             PriceReportOutcome.ItemNotFound =>
                 NotFound("Product not found."),
@@ -160,13 +160,15 @@ public class ItemsController : ControllerBase
         return NoContent();
     }
 
-    [HttpGet("{itemId:int}/price-reports")]
+    [HttpGet("{itemId:int}/stores/{storeId:int}/price-reports")]
     public async Task<IActionResult> GetPriceReports(
         int itemId,
+        int storeId,
         CancellationToken cancellationToken)
     {
         var reports = await _priceReportService!.GetRecentAsync(
             itemId,
+            storeId,
             cancellationToken);
 
         return Ok(reports);
