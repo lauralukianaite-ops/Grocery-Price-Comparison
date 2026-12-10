@@ -47,7 +47,7 @@ public class WatchlistIntegrationTests
 
         var userService = new UserService(new UsersRepository(_context));
         var watchlistService = new WatchlistService(new WatchlistRepository(_context));
-        var alertService = new AlertService(new WatchlistRepository(_context), null);
+        var alertService = new AlertService(new WatchlistRepository(_context), null, null);
         _controller = new WatchlistController(userService, watchlistService, alertService);
         SignInAs("auth0|watchlist-test");
     }

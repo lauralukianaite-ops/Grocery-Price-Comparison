@@ -13,11 +13,13 @@ public class AlertService : IAlertService
 
     private readonly IWatchlistRepository _watchlistRepository;
     private readonly IEmailSender _emailSender;
+    private readonly ILogger<AlertService> _logger;
 
-    public AlertService(IWatchlistRepository watchlistRepository, IEmailSender emailSender)
+    public AlertService(IWatchlistRepository watchlistRepository, IEmailSender emailSender, ILogger<AlertService> logger)
     {
         _watchlistRepository = watchlistRepository;
         _emailSender = emailSender;
+        _logger = logger;
     }
 
     public async Task CheckAlertsAsync()
@@ -121,7 +123,14 @@ public class AlertService : IAlertService
                 string.Join("\n", itemLines) +
                 "\n\nYou can turn these emails off in your settings.";
 
-            await _emailSender.SendAsync(userWatches.Key.Email, "Price drop on your watchlist", body);
+            try
+            {
+                await _emailSender.SendAsync(userWatches.Key.Email, "Price drop on your watchlist", body);
+            }
+            catch (Exception exception)
+            {
+                _logger.LogWarning(exception, "The alert email to user {AppUserId} failed.", userWatches.Key.Id);
+            }
         }
     }
 }

@@ -6,6 +6,7 @@ using backend.Repositories;
 using backend.Services;
 using backend.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Xunit;
 
@@ -34,7 +35,7 @@ public class AlertCheckIntegrationTests
         _context.Items.Add(new Item { Id = Milk, Name = "Pienas 2.5% 1 l" });
         _context.SaveChanges();
 
-        _alertService = new AlertService(new WatchlistRepository(_context), _emailSender.Object);
+        _alertService = new AlertService(new WatchlistRepository(_context), _emailSender.Object, NullLogger<AlertService>.Instance);
     }
 
     // Milk at Maxima is 1.80 today and the target is 2.00, so the check saves an alert and remembers 1.80.
@@ -113,7 +114,7 @@ public class AlertCheckIntegrationTests
         _emailSender.Verify(s => s.SendAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
     }
 
-    // Gmail fails: the error reaches the caller, but the alert was saved first, so it still counts and 1.80 is remembered.
+    // Gmail fails: the check carries on, and the alert was saved first, so it still counts and 1.80 is remembered.
     [Fact]
     public async Task CheckAlerts_EmailFails_AlertStillCounts()
     {
@@ -123,11 +124,30 @@ public class AlertCheckIntegrationTests
         SetMilkPrice(1.80m, DateTime.UtcNow);
         AddMilkWatch(inAppAlertsEnabled: true, lastAlertedPrice: null);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => _alertService.CheckAlertsAsync());
+        await _alertService.CheckAlertsAsync();
 
         var saved = SavedData();
         Assert.Single(saved.Alerts);
         Assert.Equal(1.80m, (await saved.WatchlistItems.SingleAsync()).LastAlertedPrice);
+    }
+
+    // Two users get an alert; the first email fails, and the check still sends the second one.
+    [Fact]
+    public async Task CheckAlerts_OneEmailFails_OtherUsersStillGetTheirs()
+    {
+        _emailSender
+            .SetupSequence(s => s.SendAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()))
+            .ThrowsAsync(new InvalidOperationException("Gmail rejected it"))
+            .Returns(Task.CompletedTask);
+        SetMilkPrice(1.80m, DateTime.UtcNow);
+        AddMilkWatch(inAppAlertsEnabled: true, lastAlertedPrice: null);
+        var secondUser = new AppUser { Auth0Id = "auth0|second-user", Email = "second-user@example.com" };
+        _context.WatchlistItems.Add(new WatchlistItem { AppUser = secondUser, ItemId = Milk, StoreId = Maxima, TargetPrice = 2.00m });
+        _context.SaveChanges();
+
+        await _alertService.CheckAlertsAsync();
+
+        _emailSender.Verify(s => s.SendAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>()), Times.Exactly(2));
     }
 
     // Milk is 1.50 at Iki but 2.20 at Maxima; the watch is for Maxima, so the cheaper Iki price sends nothing.

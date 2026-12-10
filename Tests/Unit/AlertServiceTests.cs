@@ -7,7 +7,7 @@ namespace backend.Tests;
 
 public class AlertServiceTests
 {
-    private static readonly AlertService Service = new AlertService(null, null);
+    private static readonly AlertService Service = new AlertService(null, null, null);
 
     private static WatchlistItem Watch(decimal? targetPrice, decimal? lastAlertedPrice)
     {
