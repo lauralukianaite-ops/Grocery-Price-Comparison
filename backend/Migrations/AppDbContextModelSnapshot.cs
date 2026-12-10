@@ -438,7 +438,7 @@ namespace backend.Migrations
                     b.Property<int>("StoreId")
                         .HasColumnType("integer");
 
-                    b.Property<decimal?>("TargetPrice")
+                    b.Property<decimal>("TargetPrice")
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
 
