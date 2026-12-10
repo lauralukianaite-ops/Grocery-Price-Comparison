@@ -42,7 +42,7 @@ public class WatchlistRepository : IWatchlistRepository
             .ToListAsync();
     }
 
-    public async Task<WatchlistItem?> GetWatchlistItemAsync(int watchlistItemId, int appUserId)
+    public async Task<WatchlistItem?> GetWatchlistItemAsync(int appUserId, int watchlistItemId)
     {
         return await _context.WatchlistItems
             .Where(w => w.Id == watchlistItemId && w.AppUserId == appUserId)
@@ -51,7 +51,7 @@ public class WatchlistRepository : IWatchlistRepository
             .FirstOrDefaultAsync();
     }
 
-    public async Task<bool> DeleteWatchlistItemAsync(int watchlistItemId, int appUserId)
+    public async Task<bool> DeleteWatchlistItemAsync(int appUserId, int watchlistItemId)
     {
         var watch = await _context.WatchlistItems
             .FirstOrDefaultAsync(w => w.Id == watchlistItemId && w.AppUserId == appUserId);

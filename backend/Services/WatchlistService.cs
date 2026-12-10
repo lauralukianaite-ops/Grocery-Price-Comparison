@@ -41,7 +41,7 @@ public class WatchlistService : IWatchlistService
         await _watchlistRepository.AddWatchlistItemAsync(watch);
 
         // Read it back so the item and store names come with it.
-        var saved = await _watchlistRepository.GetWatchlistItemAsync(watch.Id, appUserId)
+        var saved = await _watchlistRepository.GetWatchlistItemAsync(appUserId, watch.Id)
             ?? throw new InvalidOperationException("The new watchlist item could not be read back.");
         return ToDto(saved);
     }
@@ -54,7 +54,7 @@ public class WatchlistService : IWatchlistService
 
     public async Task<bool> DeleteWatchlistItemAsync(int appUserId, int watchlistItemId)
     {
-        return await _watchlistRepository.DeleteWatchlistItemAsync(watchlistItemId, appUserId);
+        return await _watchlistRepository.DeleteWatchlistItemAsync(appUserId, watchlistItemId);
     }
 
     private static WatchlistItemDto ToDto(WatchlistItem watch)

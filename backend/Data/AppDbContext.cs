@@ -20,7 +20,7 @@ public class AppDbContext : DbContext
     public DbSet<BannedItem> BannedItems { get; set; }
     public DbSet<AppUser> AppUsers { get; set; }
     public DbSet<WatchlistItem> WatchlistItems { get; set; }
-    public DbSet<Alert>  Alerts { get; set; }
+    public DbSet<Alert> Alerts { get; set; }
     public DbSet<SavedBasket> SavedBaskets { get; set; }
     public DbSet<UserSettings> UserSettings { get; set; }
 
@@ -114,14 +114,14 @@ public class AppDbContext : DbContext
             entity.HasOne(w => w.Store)
                 .WithMany()
                 .HasForeignKey(w => w.StoreId);
-            entity.HasOne(w => w.AppUser)   
+            entity.HasOne(w => w.AppUser)
                 .WithMany()
                 .HasForeignKey(w => w.AppUserId)
                 .OnDelete(DeleteBehavior.Cascade);
             entity.Property(w => w.TargetPrice).HasPrecision(10, 2);
             entity.Property(w => w.LastAlertedPrice).HasPrecision(10, 2);
         });
-        
+
         modelBuilder.Entity<Alert>(entity =>
         {
             entity.HasOne(a => a.WatchlistItem)
