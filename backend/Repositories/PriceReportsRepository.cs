@@ -1,4 +1,5 @@
 using backend.Data;
+using backend.DTOs;
 using backend.Entities;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -62,5 +63,28 @@ public class PriceReportsRepository : IPriceReportsRepository
                 report.ReportedAtUtc,
                 report.ReportedPrice))
             .ToListAsync(cancellationToken);
+    }
+
+    public async Task<Dictionary<int, int>> CountRecentAsync(
+        IReadOnlyCollection<int> itemIds,
+        DateTime sinceUtc,
+        CancellationToken cancellationToken)
+    {
+        var counts = await _context.PriceReports
+            .AsNoTracking()
+            .Where(report =>
+                itemIds.Contains(report.ItemId) &&
+                report.ReportedAtUtc >= sinceUtc)
+            .GroupBy(report => report.ItemId)
+            .Select(group => new
+            {
+                ItemId = group.Key,
+                Count = group.Count()
+            })
+            .ToListAsync(cancellationToken);
+
+        return counts.ToDictionary(
+            result => result.ItemId,
+            result => result.Count);
     }
 }

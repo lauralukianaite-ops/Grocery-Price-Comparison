@@ -16,7 +16,12 @@ public interface IPriceReportsRepository
         CancellationToken cancellationToken);
 
     Task<List<PriceReportDto>> GetRecentAsync(
-    int itemId,
-    DateTime sinceUtc,
-    CancellationToken cancellationToken);
+        int itemId,
+        DateTime sinceUtc,
+        CancellationToken cancellationToken);
+
+    Task<Dictionary<int, int>> CountRecentAsync(
+        IReadOnlyCollection<int> itemIds,
+        DateTime sinceUtc,
+        CancellationToken cancellationToken);
 }

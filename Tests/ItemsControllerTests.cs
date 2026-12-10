@@ -109,7 +109,8 @@ public class ItemsControllerTests
 
         var catalogService = new CatalogService(
             new CatalogRepository(context),
-            new StoresRepository(context));
+            new StoresRepository(context),
+            new PriceReportsRepository(context));
 
         var controller = new ItemsController(null!, null!, null!, catalogService, null!);
 

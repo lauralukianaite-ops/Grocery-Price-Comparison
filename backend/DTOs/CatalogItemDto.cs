@@ -11,5 +11,6 @@ public record CatalogOfferDto(
 public record CatalogItemDto(
     int Id,
     string Name,
-    List<CatalogOfferDto> Offers
+    List<CatalogOfferDto> Offers,
+    int PriceReportCount
 );

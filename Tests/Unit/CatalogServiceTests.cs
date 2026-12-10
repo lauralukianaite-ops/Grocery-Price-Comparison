@@ -17,11 +17,22 @@ public class CatalogServiceTests
 {
     private readonly Mock<ICatalogRepository> _catalog = new();
     private readonly Mock<IStoresRepository> _stores = new();
+    private readonly Mock<IPriceReportsRepository> _priceReports = new();
     private readonly CatalogService _service;
 
     public CatalogServiceTests()
     {
-        _service = new CatalogService(_catalog.Object, _stores.Object);
+        _priceReports
+            .Setup(repository => repository.CountRecentAsync(
+                It.IsAny<IReadOnlyCollection<int>>(),
+                It.IsAny<DateTime>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<int, int>());
+
+        _service = new CatalogService(
+            _catalog.Object,
+            _stores.Object,
+            _priceReports.Object);
     }
 
     [Fact]
@@ -63,6 +74,31 @@ public class CatalogServiceTests
         var dto = Assert.Single(response.Items);
         Assert.Equal(["Iki", "Rimi"], dto.Offers.Select(o => o.StoreName));
         Assert.Equal(1, response.TotalCount);
+    }
+
+    [Fact]
+    public async Task GetCatalogAsync_AddsRecentPriceReportCount()
+    {
+        var item = new Item { Id = 7, Name = "Milk", Prices = [] };
+
+        _catalog.Setup(repository => repository.GetCatalogPageAsync(
+                It.IsAny<CatalogQuery>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PageResult<Item>([item], 1));
+
+        _priceReports.Setup(repository => repository.CountRecentAsync(
+                It.Is<IReadOnlyCollection<int>>(ids => ids.Contains(item.Id)),
+                It.IsAny<DateTime>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<int, int>
+            {
+                [item.Id] = 3
+            });
+
+        var response = await _service.GetCatalogAsync(
+            new CatalogQuery(1, 12, null, null, CatalogSort.Name, null));
+
+        Assert.Equal(3, Assert.Single(response.Items).PriceReportCount);
     }
 
     [Fact]

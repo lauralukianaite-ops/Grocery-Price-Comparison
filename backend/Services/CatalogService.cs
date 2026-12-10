@@ -11,11 +11,16 @@ public class CatalogService : ICatalogService
 
     private readonly ICatalogRepository _catalogRepository;
     private readonly IStoresRepository _storesRepository;
+    private readonly IPriceReportsRepository _priceReportsRepository;
 
-    public CatalogService(ICatalogRepository catalogRepository, IStoresRepository storesRepository)
+    public CatalogService(
+        ICatalogRepository catalogRepository,
+        IStoresRepository storesRepository,
+        IPriceReportsRepository priceReportsRepository)
     {
         _catalogRepository = catalogRepository;
         _storesRepository = storesRepository;
+        _priceReportsRepository = priceReportsRepository;
     }
 
     public async Task<PagedResponse<CatalogItemDto>> GetCatalogAsync(
@@ -28,6 +33,11 @@ public class CatalogService : ICatalogService
         };
 
         var result = await _catalogRepository.GetCatalogPageAsync(normalized, cancellationToken);
+        var itemIds = result.Items.Select(item => item.Id).ToList();
+        var reportCounts = await _priceReportsRepository.CountRecentAsync(
+            itemIds,
+            DateTime.UtcNow.AddDays(-7),
+            cancellationToken);
 
         var catalogItems = result.Items.Select(item => new CatalogItemDto(
             item.Id,
@@ -41,7 +51,8 @@ public class CatalogService : ICatalogService
                     price.Cost,
                     price.RetailCost,
                     price.RecordedAt))
-                .ToList()))
+                .ToList(),
+            reportCounts.GetValueOrDefault(item.Id)))
             .ToList();
 
         return new PagedResponse<CatalogItemDto>(catalogItems, result.TotalCount, normalized.Page, normalized.PageSize);
