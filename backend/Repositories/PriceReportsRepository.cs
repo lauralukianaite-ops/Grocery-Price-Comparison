@@ -1,0 +1,49 @@
+using backend.Data;
+using backend.Entities;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace backend.Repositories;
+
+public class PriceReportsRepository : IPriceReportsRepository
+{
+    private readonly AppDbContext _context;
+
+    public PriceReportsRepository(AppDbContext context)
+    {
+        _context = context;
+    }
+
+    public async Task<bool> HasReportAsync(
+        int appUserId,
+        int itemId,
+        DateOnly reportDate,
+        CancellationToken cancellationToken)
+    {
+        return await _context.PriceReports.AnyAsync(report =>
+            report.AppUserId == appUserId &&
+            report.ItemId == itemId &&
+            report.ReportDate == reportDate,
+            cancellationToken);
+    }
+
+    public async Task<bool> TryAddAsync(
+        PriceReport report,
+        CancellationToken cancellationToken)
+    {
+        _context.PriceReports.Add(report);
+
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException exception)
+            when (exception.InnerException is PostgresException postgresException &&
+                  postgresException.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            _context.Entry(report).State = EntityState.Detached;
+            return false;
+        }
+    }
+}
