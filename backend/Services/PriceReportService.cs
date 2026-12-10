@@ -23,6 +23,16 @@ public class PriceReportService : IPriceReportService
         _userService = userService;
     }
 
+    public async Task<List<PriceReportDto>> GetRecentAsync(
+        int itemId,
+        CancellationToken cancellationToken = default)
+    {
+        return await _priceReportsRepository.GetRecentAsync(
+            itemId,
+            DateTime.UtcNow.AddDays(-7),
+            cancellationToken);
+    }
+
     public async Task<PriceReportResult> ReportAsync(
         ClaimsPrincipal principal,
         int itemId,

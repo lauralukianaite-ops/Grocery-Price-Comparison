@@ -126,7 +126,7 @@ public class ItemsController : ControllerBase
         [FromBody] CreatePriceReportDto dto,
         CancellationToken cancellationToken)
     {
-        var result = await _priceReportService.ReportAsync(
+        var result = await _priceReportService!.ReportAsync(
             User,
             itemId,
             dto,
@@ -165,7 +165,7 @@ public class ItemsController : ControllerBase
         int itemId,
         CancellationToken cancellationToken)
     {
-        var reports = await _priceReportService.GetRecentAsync(
+        var reports = await _priceReportService!.GetRecentAsync(
             itemId,
             cancellationToken);
 

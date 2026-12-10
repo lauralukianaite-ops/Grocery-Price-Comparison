@@ -5,6 +5,10 @@ namespace backend.Services.Interfaces;
 
 public interface IPriceReportService
 {
+    Task<List<PriceReportDto>> GetRecentAsync(
+        int itemId,
+        CancellationToken cancellationToken = default);
+
     Task<PriceReportResult> ReportAsync(
         ClaimsPrincipal principal,
         int itemId,
