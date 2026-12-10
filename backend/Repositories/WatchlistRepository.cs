@@ -61,4 +61,11 @@ public class WatchlistRepository : IWatchlistRepository
         await _context.SaveChangesAsync();
         return true;
     }
+
+    public async Task<List<CatalogCurrentPrice>> GetFreshCurrentPricesAsync(List<int> itemIds, DateTime since)
+    {
+        return await _context.CatalogCurrentPrices
+            .Where(p => itemIds.Contains(p.ItemId) && p.RecordedAt >= since)
+            .ToListAsync();
+    }
 }
