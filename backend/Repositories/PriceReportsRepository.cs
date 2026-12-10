@@ -63,16 +63,4 @@ public class PriceReportsRepository : IPriceReportsRepository
                 report.ReportedPrice))
             .ToListAsync(cancellationToken);
     }
-
-    public async Task<int> CountRecentAsync(
-        int itemId,
-        DateTime sinceUtc,
-        CancellationToken cancellationToken)
-    {
-        return await _context.PriceReports.CountAsync(
-            report =>
-                report.ItemId == itemId &&
-                report.ReportedAtUtc >= sinceUtc,
-            cancellationToken);
-    }
 }

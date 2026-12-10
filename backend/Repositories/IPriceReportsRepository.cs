@@ -18,9 +18,4 @@ public interface IPriceReportsRepository
     int itemId,
     DateTime sinceUtc,
     CancellationToken cancellationToken);
-
-    Task<int> CountRecentAsync(
-        int itemId,
-        DateTime sinceUtc,
-        CancellationToken cancellationToken);
 }
