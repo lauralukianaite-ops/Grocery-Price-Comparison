@@ -10,4 +10,8 @@ public interface IPriceReportService
         int itemId,
         CreatePriceReportDto dto,
         CancellationToken cancellationToken = default);
+
+    Task<List<PriceReportDto>> GetRecentAsync(
+        int itemId,
+        CancellationToken cancellationToken);
 }

@@ -159,4 +159,16 @@ public class ItemsController : ControllerBase
         await refresher.RebuildIndexAsync(cancellationToken);
         return NoContent();
     }
+
+    [HttpGet("{itemId:int}/price-reports")]
+    public async Task<IActionResult> GetPriceReports(
+        int itemId,
+        CancellationToken cancellationToken)
+    {
+        var reports = await _priceReportService.GetRecentAsync(
+            itemId,
+            cancellationToken);
+
+        return Ok(reports);
+    }
 }

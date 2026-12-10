@@ -70,4 +70,16 @@ public class PriceReportService : IPriceReportService
             PriceReportOutcome.Created,
             report.Id);
     }
+
+    public async Task<List<PriceReportDto>> GetRecentAsync(
+    int itemId,
+    CancellationToken cancellationToken)
+    {
+        var sinceUtc = DateTime.UtcNow.AddDays(-7);
+
+        return await _priceReportsRepository.GetRecentAsync(
+            itemId,
+            sinceUtc,
+            cancellationToken);
+    }
 }

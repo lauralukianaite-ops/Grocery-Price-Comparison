@@ -46,4 +46,33 @@ public class PriceReportsRepository : IPriceReportsRepository
             return false;
         }
     }
+
+    public async Task<List<PriceReportDto>> GetRecentAsync(
+    int itemId,
+    DateTime sinceUtc,
+    CancellationToken cancellationToken)
+    {
+        return await _context.PriceReports
+            .AsNoTracking()
+            .Where(report =>
+                report.ItemId == itemId &&
+                report.ReportedAtUtc >= sinceUtc)
+            .OrderByDescending(report => report.ReportedAtUtc)
+            .Select(report => new PriceReportDto(
+                report.ReportedAtUtc,
+                report.ReportedPrice))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<int> CountRecentAsync(
+        int itemId,
+        DateTime sinceUtc,
+        CancellationToken cancellationToken)
+    {
+        return await _context.PriceReports.CountAsync(
+            report =>
+                report.ItemId == itemId &&
+                report.ReportedAtUtc >= sinceUtc,
+            cancellationToken);
+    }
 }

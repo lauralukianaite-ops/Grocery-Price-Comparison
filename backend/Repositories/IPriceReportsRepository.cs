@@ -13,4 +13,14 @@ public interface IPriceReportsRepository
     Task<bool> TryAddAsync(
         PriceReport report,
         CancellationToken cancellationToken);
+
+    Task<List<PriceReportDto>> GetRecentAsync(
+    int itemId,
+    DateTime sinceUtc,
+    CancellationToken cancellationToken);
+
+    Task<int> CountRecentAsync(
+        int itemId,
+        DateTime sinceUtc,
+        CancellationToken cancellationToken);
 }
