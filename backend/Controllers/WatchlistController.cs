@@ -61,4 +61,24 @@ public class WatchlistController : ControllerBase
         var alerts = await _alertService.GetAlertsAsync(user.Id);
         return Ok(alerts);
     }
+
+    [HttpPut("alerts/{alertId:int}/read")]
+    public async Task<IActionResult> MarkAlertRead(int alertId)
+    {
+        var user = await _userService.GetOrCreateCurrentUserAsync(User);
+
+        var marked = await _alertService.MarkAlertReadAsync(user.Id, alertId);
+        if (!marked)
+            return NotFound();
+
+        return NoContent();
+    }
+
+    [HttpPut("alerts/read")]
+    public async Task<IActionResult> MarkAllAlertsRead()
+    {
+        var user = await _userService.GetOrCreateCurrentUserAsync(User);
+        await _alertService.MarkAllAlertsReadAsync(user.Id);
+        return NoContent();
+    }
 }

@@ -233,6 +233,62 @@ public class WatchlistIntegrationTests
         Assert.Empty(alerts);
     }
 
+    // Marking my unread milk alert as read saves it as read.
+    [Fact]
+    public async Task MarkAlertRead_OwnAlert_MarksItRead()
+    {
+        await _controller.AddWatchlistItem(new AddWatchlistItemDto(Milk, Maxima, 2.00m));
+        var watch = await _context.WatchlistItems.SingleAsync();
+        var alert = new Alert { WatchlistItemId = watch.Id, Price = 1.80m };
+        _context.Alerts.Add(alert);
+        await _context.SaveChangesAsync();
+
+        var result = await _controller.MarkAlertRead(alert.Id);
+
+        Assert.IsType<NoContentResult>(result);
+        Assert.True((await _context.Alerts.SingleAsync()).IsRead);
+    }
+
+    // Another user's bread alert cannot be marked by me, so it stays unread.
+    [Fact]
+    public async Task MarkAlertRead_OtherUsersAlert_ReturnsNotFoundAndKeepsItUnread()
+    {
+        var otherUser = AddOtherUser();
+        var othersWatch = new WatchlistItem { AppUserId = otherUser.Id, ItemId = Bread, StoreId = Iki, TargetPrice = 0.80m };
+        _context.WatchlistItems.Add(othersWatch);
+        await _context.SaveChangesAsync();
+        var othersAlert = new Alert { WatchlistItemId = othersWatch.Id, Price = 0.75m };
+        _context.Alerts.Add(othersAlert);
+        await _context.SaveChangesAsync();
+
+        var result = await _controller.MarkAlertRead(othersAlert.Id);
+
+        Assert.IsType<NotFoundResult>(result);
+        Assert.False((await _context.Alerts.SingleAsync()).IsRead);
+    }
+
+    // I have two unread milk alerts and another user has one bread alert; only mine become read.
+    [Fact]
+    public async Task MarkAllAlertsRead_MarksOnlyMyAlertsRead()
+    {
+        await _controller.AddWatchlistItem(new AddWatchlistItemDto(Milk, Maxima, 2.00m));
+        var myWatch = await _context.WatchlistItems.SingleAsync();
+        var otherUser = AddOtherUser();
+        var othersWatch = new WatchlistItem { AppUserId = otherUser.Id, ItemId = Bread, StoreId = Iki, TargetPrice = 0.80m };
+        _context.WatchlistItems.Add(othersWatch);
+        await _context.SaveChangesAsync();
+        _context.Alerts.Add(new Alert { WatchlistItemId = myWatch.Id, Price = 1.80m });
+        _context.Alerts.Add(new Alert { WatchlistItemId = myWatch.Id, Price = 1.50m });
+        _context.Alerts.Add(new Alert { WatchlistItemId = othersWatch.Id, Price = 0.75m });
+        await _context.SaveChangesAsync();
+
+        var result = await _controller.MarkAllAlertsRead();
+
+        Assert.IsType<NoContentResult>(result);
+        Assert.All(_context.Alerts.Where(a => a.WatchlistItemId == myWatch.Id), a => Assert.True(a.IsRead));
+        Assert.False(_context.Alerts.Single(a => a.WatchlistItemId == othersWatch.Id).IsRead);
+    }
+
     private AppUser AddOtherUser()
     {
         var otherUser = new AppUser { Auth0Id = "auth0|another-user", Email = "another-user@example.com" };

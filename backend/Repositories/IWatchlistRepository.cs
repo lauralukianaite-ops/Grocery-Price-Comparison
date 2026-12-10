@@ -14,4 +14,6 @@ public interface IWatchlistRepository
     Task<List<WatchlistItem>> GetWatchlistItemsWithTargetAsync();
     Task SaveAlertCheckAsync(List<Alert> newAlerts);
     Task<List<Alert>> GetAlertsAsync(int appUserId);
+    Task<bool> MarkAlertReadAsync(int appUserId, int alertId);
+    Task MarkAllAlertsReadAsync(int appUserId);
 }

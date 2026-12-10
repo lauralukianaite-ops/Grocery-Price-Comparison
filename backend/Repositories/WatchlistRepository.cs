@@ -94,4 +94,27 @@ public class WatchlistRepository : IWatchlistRepository
             .OrderByDescending(a => a.CreatedAt)
             .ToListAsync();
     }
+
+    public async Task<bool> MarkAlertReadAsync(int appUserId, int alertId)
+    {
+        var alert = await _context.Alerts
+            .FirstOrDefaultAsync(a => a.Id == alertId && a.WatchlistItem!.AppUserId == appUserId);
+        if (alert is null) return false;
+
+        alert.IsRead = true;
+        await _context.SaveChangesAsync();
+        return true;
+    }
+
+    public async Task MarkAllAlertsReadAsync(int appUserId)
+    {
+        var unreadAlerts = await _context.Alerts
+            .Where(a => a.WatchlistItem!.AppUserId == appUserId && !a.IsRead)
+            .ToListAsync();
+
+        foreach (var alert in unreadAlerts)
+            alert.IsRead = true;
+
+        await _context.SaveChangesAsync();
+    }
 }

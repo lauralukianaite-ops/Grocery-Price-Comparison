@@ -6,4 +6,6 @@ public interface IAlertService
 {
     Task CheckAlertsAsync();
     Task<List<AlertDto>> GetAlertsAsync(int appUserId);
+    Task<bool> MarkAlertReadAsync(int appUserId, int alertId);
+    Task MarkAllAlertsReadAsync(int appUserId);
 }

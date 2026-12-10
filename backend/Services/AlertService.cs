@@ -72,6 +72,16 @@ public class AlertService : IAlertService
             .ToList();
     }
 
+    public async Task<bool> MarkAlertReadAsync(int appUserId, int alertId)
+    {
+        return await _watchlistRepository.MarkAlertReadAsync(appUserId, alertId);
+    }
+
+    public async Task MarkAllAlertsReadAsync(int appUserId)
+    {
+        await _watchlistRepository.MarkAllAlertsReadAsync(appUserId);
+    }
+
     public AlertDecision DecideAlert(WatchlistItem watch, decimal newPrice)
     {
         // No target: the user is only watching the price.
