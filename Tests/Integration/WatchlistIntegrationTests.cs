@@ -1,0 +1,170 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Security.Claims;
+using System.Threading.Tasks;
+using backend.Controllers;
+using backend.Data;
+using backend.DTOs;
+using backend.Entities;
+using backend.Repositories;
+using backend.Services;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Xunit;
+
+namespace backend.Tests.Integration;
+
+public class WatchlistIntegrationTests
+{
+    private const int Maxima = 1;
+    private const int Iki = 2;
+    private const int Milk = 10;
+    private const int Bread = 11;
+
+    private readonly AppDbContext _context;
+    private readonly WatchlistController _controller;
+
+    public WatchlistIntegrationTests()
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options;
+        _context = new AppDbContext(options);
+
+        _context.Stores.Add(new Store { Id = Maxima, Name = "Maxima" });
+        _context.Stores.Add(new Store { Id = Iki, Name = "Iki" });
+        _context.Items.Add(new Item { Id = Milk, Name = "Pienas 2.5% 1 l" });
+        _context.Items.Add(new Item { Id = Bread, Name = "Duona" });
+        _context.Prices.Add(new Price { ItemId = Milk, StoreId = Maxima, Cost = 1.29m });
+        _context.Prices.Add(new Price { ItemId = Bread, StoreId = Iki, Cost = 0.99m });
+        _context.SaveChanges();
+
+        var userService = new UserService(new UsersRepository(_context));
+        var watchlistService = new WatchlistService(new WatchlistRepository(_context));
+        _controller = new WatchlistController(userService, watchlistService);
+        SignInAs("auth0|watchlist-test");
+    }
+
+    // Milk is sold at Maxima, so watching it there at 1.00 saves one watch for the signed-in user.
+    [Fact]
+    public async Task Add_ItemSoldAtStore_SavesWatchForCurrentUser()
+    {
+        var result = await _controller.Add(new AddWatchlistItemDto(Milk, Maxima, 1.00m));
+
+        var created = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(StatusCodes.Status201Created, created.StatusCode);
+        var response = Assert.IsType<WatchlistItemDto>(created.Value);
+        Assert.Equal("Pienas 2.5% 1 l", response.ItemName);
+        Assert.Equal("Maxima", response.StoreName);
+        Assert.Equal(1.00m, response.TargetPrice);
+
+        var watch = await _context.WatchlistItems.SingleAsync();
+        var user = await _context.AppUsers.SingleAsync();
+        Assert.Equal(user.Id, watch.AppUserId);
+        Assert.Null(watch.LastAlertedPrice);
+    }
+
+    // Milk has no price at Iki, so it cannot be watched there.
+    [Fact]
+    public async Task Add_ItemNotSoldAtThatStore_ReturnsBadRequestWithoutSaving()
+    {
+        var result = await _controller.Add(new AddWatchlistItemDto(Milk, Iki, 1.00m));
+
+        var badRequest = Assert.IsType<BadRequestObjectResult>(result);
+        var problems = Assert.IsType<List<string>>(badRequest.Value);
+        Assert.Equal(new[] { "This item is not sold at that store." }, problems);
+        Assert.Empty(_context.WatchlistItems);
+    }
+
+    // A target price of 0 can never be reached, so it is rejected.
+    [Fact]
+    public async Task Add_TargetPriceZero_ReturnsBadRequestWithoutSaving()
+    {
+        var result = await _controller.Add(new AddWatchlistItemDto(Milk, Maxima, 0m));
+
+        var badRequest = Assert.IsType<BadRequestObjectResult>(result);
+        var problems = Assert.IsType<List<string>>(badRequest.Value);
+        Assert.Equal(new[] { "The target price must be more than 0." }, problems);
+        Assert.Empty(_context.WatchlistItems);
+    }
+
+    // Watching milk at Maxima a second time is rejected and the first watch stays alone.
+    [Fact]
+    public async Task Add_SameItemAndStoreTwice_ReturnsBadRequestTheSecondTime()
+    {
+        await _controller.Add(new AddWatchlistItemDto(Milk, Maxima, 1.00m));
+
+        var result = await _controller.Add(new AddWatchlistItemDto(Milk, Maxima, 0.90m));
+
+        var badRequest = Assert.IsType<BadRequestObjectResult>(result);
+        var problems = Assert.IsType<List<string>>(badRequest.Value);
+        Assert.Equal(new[] { "This item is already on your watchlist for that store." }, problems);
+        Assert.Single(_context.WatchlistItems);
+    }
+
+    // Another user watches bread at Iki; my list shows only my milk watch.
+    [Fact]
+    public async Task GetMine_ReturnsOnlyCurrentUsersWatches()
+    {
+        await _controller.Add(new AddWatchlistItemDto(Milk, Maxima, 1.00m));
+        var otherUser = AddOtherUser();
+        _context.WatchlistItems.Add(new WatchlistItem { AppUserId = otherUser.Id, ItemId = Bread, StoreId = Iki, TargetPrice = 0.80m });
+        await _context.SaveChangesAsync();
+
+        var result = await _controller.GetMine();
+
+        var ok = Assert.IsType<OkObjectResult>(result);
+        var watches = Assert.IsType<List<WatchlistItemDto>>(ok.Value);
+        var watch = Assert.Single(watches);
+        Assert.Equal(Milk, watch.ItemId);
+    }
+
+    // Deleting my own milk watch removes it.
+    [Fact]
+    public async Task Delete_OwnWatch_ReturnsNoContentAndRemovesIt()
+    {
+        await _controller.Add(new AddWatchlistItemDto(Milk, Maxima, 1.00m));
+        var watch = await _context.WatchlistItems.SingleAsync();
+
+        var result = await _controller.Delete(watch.Id);
+
+        Assert.IsType<NoContentResult>(result);
+        Assert.Empty(_context.WatchlistItems);
+    }
+
+    // Another user's bread watch cannot be deleted by me, so it stays.
+    [Fact]
+    public async Task Delete_OtherUsersWatch_ReturnsNotFoundAndKeepsIt()
+    {
+        var otherUser = AddOtherUser();
+        var othersWatch = new WatchlistItem { AppUserId = otherUser.Id, ItemId = Bread, StoreId = Iki, TargetPrice = 0.80m };
+        _context.WatchlistItems.Add(othersWatch);
+        await _context.SaveChangesAsync();
+
+        var result = await _controller.Delete(othersWatch.Id);
+
+        Assert.IsType<NotFoundResult>(result);
+        Assert.Single(_context.WatchlistItems);
+    }
+
+    private AppUser AddOtherUser()
+    {
+        var otherUser = new AppUser { Auth0Id = "auth0|another-user", Email = "another-user@example.com" };
+        _context.AppUsers.Add(otherUser);
+        _context.SaveChanges();
+        return otherUser;
+    }
+
+    private void SignInAs(string sub)
+    {
+        var claims = new List<Claim>
+        {
+            new Claim("sub", sub),
+            new Claim("https://grocery-price-comparison-api/email", "watchlist-test@example.com")
+        };
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, "Test"));
+        _controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = principal } };
+    }
+}
