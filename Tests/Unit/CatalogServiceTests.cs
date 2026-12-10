@@ -25,7 +25,6 @@ public class CatalogServiceTests
         _priceReports
             .Setup(repository => repository.CountRecentAsync(
                 It.IsAny<IReadOnlyCollection<int>>(),
-                It.IsAny<DateTime>(),
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<int, int>());
 
@@ -88,7 +87,6 @@ public class CatalogServiceTests
 
         _priceReports.Setup(repository => repository.CountRecentAsync(
                 It.Is<IReadOnlyCollection<int>>(ids => ids.Contains(item.Id)),
-                It.IsAny<DateTime>(),
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<int, int>
             {

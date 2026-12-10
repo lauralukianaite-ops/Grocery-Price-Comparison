@@ -21,7 +21,9 @@ public class BasketServiceTests
 
     private static readonly BasketService Service = 
         new BasketService(null, null, new FakeDiscountService(null),
-            new ItemSimilarityService(new ItemSimilarityIndex(), Mock.Of<ISimilarityFallbackRepository>()), null);
+            new ItemSimilarityService(new ItemSimilarityIndex(), Mock.Of<ISimilarityFallbackRepository>()),
+            null,
+            Mock.Of<IPriceReportsRepository>());
 
     private static Item I(int id, string name)
     {

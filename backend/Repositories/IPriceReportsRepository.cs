@@ -22,6 +22,9 @@ public interface IPriceReportsRepository
 
     Task<Dictionary<int, int>> CountRecentAsync(
         IReadOnlyCollection<int> itemIds,
-        DateTime sinceUtc,
+        CancellationToken cancellationToken);
+
+    Task<Dictionary<int, int>> CountRecentForBasketAsync(
+        Basket basket,
         CancellationToken cancellationToken);
 }

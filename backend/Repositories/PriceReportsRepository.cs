@@ -8,6 +8,7 @@ namespace backend.Repositories;
 
 public class PriceReportsRepository : IPriceReportsRepository
 {
+    private const int RecentReportDays = 7;
     private readonly AppDbContext _context;
 
     public PriceReportsRepository(AppDbContext context)
@@ -67,9 +68,10 @@ public class PriceReportsRepository : IPriceReportsRepository
 
     public async Task<Dictionary<int, int>> CountRecentAsync(
         IReadOnlyCollection<int> itemIds,
-        DateTime sinceUtc,
         CancellationToken cancellationToken)
     {
+        var sinceUtc = DateTime.UtcNow.AddDays(-RecentReportDays);
+
         var counts = await _context.PriceReports
             .AsNoTracking()
             .Where(report =>
@@ -86,5 +88,17 @@ public class PriceReportsRepository : IPriceReportsRepository
         return counts.ToDictionary(
             result => result.ItemId,
             result => result.Count);
+    }
+
+    public Task<Dictionary<int, int>> CountRecentForBasketAsync(
+        Basket basket,
+        CancellationToken cancellationToken)
+    {
+        var itemIds = basket.Items
+            .Select(item => item.ItemId)
+            .Distinct()
+            .ToList();
+
+        return CountRecentAsync(itemIds, cancellationToken);
     }
 }

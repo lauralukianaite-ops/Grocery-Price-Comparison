@@ -36,7 +36,6 @@ public class CatalogService : ICatalogService
         var itemIds = result.Items.Select(item => item.Id).ToList();
         var reportCounts = await _priceReportsRepository.CountRecentAsync(
             itemIds,
-            DateTime.UtcNow.AddDays(-7),
             cancellationToken);
 
         var catalogItems = result.Items.Select(item => new CatalogItemDto(
