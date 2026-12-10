@@ -20,19 +20,19 @@ public class WatchlistRepository : IWatchlistRepository
             .AnyAsync(p => p.ItemId == itemId && p.StoreId == storeId);
     }
 
-    public async Task<bool> ExistsAsync(int appUserId, int itemId, int storeId)
+    public async Task<bool> WatchlistItemExistsAsync(int appUserId, int itemId, int storeId)
     {
         return await _context.WatchlistItems
             .AnyAsync(w => w.AppUserId == appUserId && w.ItemId == itemId && w.StoreId == storeId);
     }
 
-    public async Task AddAsync(WatchlistItem watch)
+    public async Task AddWatchlistItemAsync(WatchlistItem watch)
     {
         _context.WatchlistItems.Add(watch);
         await _context.SaveChangesAsync();
     }
 
-    public async Task<List<WatchlistItem>> GetByUserIdAsync(int appUserId)
+    public async Task<List<WatchlistItem>> GetWatchlistAsync(int appUserId)
     {
         return await _context.WatchlistItems
             .Where(w => w.AppUserId == appUserId)
@@ -42,7 +42,7 @@ public class WatchlistRepository : IWatchlistRepository
             .ToListAsync();
     }
 
-    public async Task<WatchlistItem?> GetByIdAndUserIdAsync(int watchlistItemId, int appUserId)
+    public async Task<WatchlistItem?> GetWatchlistItemAsync(int watchlistItemId, int appUserId)
     {
         return await _context.WatchlistItems
             .Where(w => w.Id == watchlistItemId && w.AppUserId == appUserId)
@@ -51,7 +51,7 @@ public class WatchlistRepository : IWatchlistRepository
             .FirstOrDefaultAsync();
     }
 
-    public async Task<bool> DeleteAsync(int watchlistItemId, int appUserId)
+    public async Task<bool> DeleteWatchlistItemAsync(int watchlistItemId, int appUserId)
     {
         var watch = await _context.WatchlistItems
             .FirstOrDefaultAsync(w => w.Id == watchlistItemId && w.AppUserId == appUserId);

@@ -28,7 +28,7 @@ public class WatchlistController : ControllerBase
         if (problems.Count > 0)
             return BadRequest(problems);
 
-        var watch = await _watchlistService.AddAsync(user.Id, request);
+        var watch = await _watchlistService.AddWatchlistItemAsync(user.Id, request);
         return StatusCode(201, watch);
     }
 
@@ -36,7 +36,7 @@ public class WatchlistController : ControllerBase
     public async Task<IActionResult> GetWatchlist()
     {
         var user = await _userService.GetOrCreateCurrentUserAsync(User);
-        var watches = await _watchlistService.GetByUserAsync(user.Id);
+        var watches = await _watchlistService.GetWatchlistAsync(user.Id);
         return Ok(watches);
     }
 
@@ -45,7 +45,7 @@ public class WatchlistController : ControllerBase
     {
         var user = await _userService.GetOrCreateCurrentUserAsync(User);
 
-        var deleted = await _watchlistService.DeleteAsync(user.Id, watchlistItemId);
+        var deleted = await _watchlistService.DeleteWatchlistItemAsync(user.Id, watchlistItemId);
         if (!deleted)
             return NotFound();
 

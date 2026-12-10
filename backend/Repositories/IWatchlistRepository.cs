@@ -5,9 +5,9 @@ namespace backend.Repositories;
 public interface IWatchlistRepository
 {
     Task<bool> IsSoldAtStoreAsync(int itemId, int storeId);
-    Task<bool> ExistsAsync(int appUserId, int itemId, int storeId);
-    Task AddAsync(WatchlistItem watch);
-    Task<List<WatchlistItem>> GetByUserIdAsync(int appUserId);
-    Task<WatchlistItem?> GetByIdAndUserIdAsync(int watchlistItemId, int appUserId);
-    Task<bool> DeleteAsync(int watchlistItemId, int appUserId);
+    Task<bool> WatchlistItemExistsAsync(int appUserId, int itemId, int storeId);
+    Task AddWatchlistItemAsync(WatchlistItem watch);
+    Task<List<WatchlistItem>> GetWatchlistAsync(int appUserId);
+    Task<WatchlistItem?> GetWatchlistItemAsync(int watchlistItemId, int appUserId);
+    Task<bool> DeleteWatchlistItemAsync(int watchlistItemId, int appUserId);
 }
