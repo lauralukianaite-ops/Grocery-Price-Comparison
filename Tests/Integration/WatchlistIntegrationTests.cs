@@ -46,7 +46,8 @@ public class WatchlistIntegrationTests
 
         var userService = new UserService(new UsersRepository(_context));
         var watchlistService = new WatchlistService(new WatchlistRepository(_context));
-        _controller = new WatchlistController(userService, watchlistService);
+        var alertService = new AlertService(new WatchlistRepository(_context), null);
+        _controller = new WatchlistController(userService, watchlistService, alertService);
         SignInAs("auth0|watchlist-test");
     }
 
@@ -192,6 +193,44 @@ public class WatchlistIntegrationTests
 
         Assert.IsType<NotFoundResult>(result);
         Assert.Single(_context.WatchlistItems);
+    }
+
+    // My milk watch alerted at 1.80 two days ago and at 1.50 today; the list shows today's first.
+    [Fact]
+    public async Task GetAlerts_ReturnsMyAlertsNewestFirst()
+    {
+        await _controller.AddWatchlistItem(new AddWatchlistItemDto(Milk, Maxima, 2.00m));
+        var watch = await _context.WatchlistItems.SingleAsync();
+        _context.Alerts.Add(new Alert { WatchlistItemId = watch.Id, Price = 1.80m, CreatedAt = DateTime.UtcNow.AddDays(-2), IsRead = true });
+        _context.Alerts.Add(new Alert { WatchlistItemId = watch.Id, Price = 1.50m, CreatedAt = DateTime.UtcNow });
+        await _context.SaveChangesAsync();
+
+        var result = await _controller.GetAlerts();
+
+        var alerts = Assert.IsType<List<AlertDto>>(Assert.IsType<OkObjectResult>(result).Value);
+        Assert.Equal(new[] { 1.50m, 1.80m }, alerts.Select(a => a.Price));
+        Assert.Equal("Pienas 2.5% 1 l", alerts[0].ItemName);
+        Assert.Equal("Maxima", alerts[0].StoreName);
+        Assert.Equal(2.00m, alerts[0].TargetPrice);
+        Assert.False(alerts[0].IsRead);
+        Assert.True(alerts[1].IsRead);
+    }
+
+    // Another user's bread watch has an alert; my list stays empty.
+    [Fact]
+    public async Task GetAlerts_DoesNotShowOtherUsersAlerts()
+    {
+        var otherUser = AddOtherUser();
+        var othersWatch = new WatchlistItem { AppUserId = otherUser.Id, ItemId = Bread, StoreId = Iki, TargetPrice = 0.80m };
+        _context.WatchlistItems.Add(othersWatch);
+        await _context.SaveChangesAsync();
+        _context.Alerts.Add(new Alert { WatchlistItemId = othersWatch.Id, Price = 0.75m });
+        await _context.SaveChangesAsync();
+
+        var result = await _controller.GetAlerts();
+
+        var alerts = Assert.IsType<List<AlertDto>>(Assert.IsType<OkObjectResult>(result).Value);
+        Assert.Empty(alerts);
     }
 
     private AppUser AddOtherUser()

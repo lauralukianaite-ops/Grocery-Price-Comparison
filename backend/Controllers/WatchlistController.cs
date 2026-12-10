@@ -12,11 +12,13 @@ public class WatchlistController : ControllerBase
 {
     private readonly IUserService _userService;
     private readonly IWatchlistService _watchlistService;
+    private readonly IAlertService _alertService;
 
-    public WatchlistController(IUserService userService, IWatchlistService watchlistService)
+    public WatchlistController(IUserService userService, IWatchlistService watchlistService, IAlertService alertService)
     {
         _userService = userService;
         _watchlistService = watchlistService;
+        _alertService = alertService;
     }
 
     [HttpPost]
@@ -50,5 +52,13 @@ public class WatchlistController : ControllerBase
             return NotFound();
 
         return NoContent();
+    }
+
+    [HttpGet("alerts")]
+    public async Task<IActionResult> GetAlerts()
+    {
+        var user = await _userService.GetOrCreateCurrentUserAsync(User);
+        var alerts = await _alertService.GetAlertsAsync(user.Id);
+        return Ok(alerts);
     }
 }
