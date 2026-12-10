@@ -1,4 +1,5 @@
 using System.Globalization;
+using backend.DTOs;
 using backend.Entities;
 using backend.Enums;
 using backend.Repositories;
@@ -53,6 +54,22 @@ public class AlertService : IAlertService
 
         await _watchlistRepository.SaveAlertCheckAsync(newAlerts);
         await SendAlertEmailsAsync(alertedWatches);
+    }
+
+    public async Task<List<AlertDto>> GetAlertsAsync(int appUserId)
+    {
+        var alerts = await _watchlistRepository.GetAlertsAsync(appUserId);
+        return alerts
+            .Select(a => new AlertDto(
+                a.Id,
+                a.WatchlistItemId,
+                a.WatchlistItem!.Item!.Name,
+                a.WatchlistItem.Store!.Name,
+                a.Price,
+                a.WatchlistItem.TargetPrice,
+                a.CreatedAt,
+                a.IsRead))
+            .ToList();
     }
 
     public AlertDecision DecideAlert(WatchlistItem watch, decimal newPrice)

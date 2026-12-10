@@ -84,4 +84,14 @@ public class WatchlistRepository : IWatchlistRepository
         _context.Alerts.AddRange(newAlerts);
         await _context.SaveChangesAsync();
     }
+
+    public async Task<List<Alert>> GetAlertsAsync(int appUserId)
+    {
+        return await _context.Alerts
+            .Where(a => a.WatchlistItem!.AppUserId == appUserId)
+            .Include(a => a.WatchlistItem!.Item)
+            .Include(a => a.WatchlistItem!.Store)
+            .OrderByDescending(a => a.CreatedAt)
+            .ToListAsync();
+    }
 }
