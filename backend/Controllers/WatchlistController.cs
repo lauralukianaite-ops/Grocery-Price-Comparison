@@ -81,4 +81,19 @@ public class WatchlistController : ControllerBase
         await _alertService.MarkAllAlertsReadAsync(user.Id);
         return NoContent();
     }
+
+    [HttpGet("alert-settings")]
+    public async Task<IActionResult> GetAlertSettings()
+    {
+        var user = await _userService.GetOrCreateCurrentUserAsync(User);
+        return Ok(new AlertSettingsDto(user.EmailAlertsEnabled, user.InAppAlertsEnabled));
+    }
+
+    [HttpPut("alert-settings")]
+    public async Task<IActionResult> SaveAlertSettings([FromBody] AlertSettingsDto settings)
+    {
+        var user = await _userService.GetOrCreateCurrentUserAsync(User);
+        await _alertService.SaveAlertSettingsAsync(user.Id, settings);
+        return NoContent();
+    }
 }

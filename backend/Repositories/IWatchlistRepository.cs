@@ -16,4 +16,5 @@ public interface IWatchlistRepository
     Task<List<Alert>> GetAlertsAsync(int appUserId);
     Task<bool> MarkAlertReadAsync(int appUserId, int alertId);
     Task MarkAllAlertsReadAsync(int appUserId);
+    Task UpdateAlertSettingsAsync(int appUserId, bool emailAlertsEnabled, bool inAppAlertsEnabled);
 }

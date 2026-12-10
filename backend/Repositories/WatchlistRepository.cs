@@ -117,4 +117,12 @@ public class WatchlistRepository : IWatchlistRepository
 
         await _context.SaveChangesAsync();
     }
+
+    public async Task UpdateAlertSettingsAsync(int appUserId, bool emailAlertsEnabled, bool inAppAlertsEnabled)
+    {
+        var user = await _context.AppUsers.SingleAsync(u => u.Id == appUserId);
+        user.EmailAlertsEnabled = emailAlertsEnabled;
+        user.InAppAlertsEnabled = inAppAlertsEnabled;
+        await _context.SaveChangesAsync();
+    }
 }

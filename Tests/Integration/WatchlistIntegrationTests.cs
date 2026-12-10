@@ -289,6 +289,29 @@ public class WatchlistIntegrationTests
         Assert.False(_context.Alerts.Single(a => a.WatchlistItemId == othersWatch.Id).IsRead);
     }
 
+    // A new user has both alert switches on.
+    [Fact]
+    public async Task GetAlertSettings_NewUser_BothSwitchesOn()
+    {
+        var result = await _controller.GetAlertSettings();
+
+        var settings = Assert.IsType<AlertSettingsDto>(Assert.IsType<OkObjectResult>(result).Value);
+        Assert.True(settings.EmailAlertsEnabled);
+        Assert.True(settings.InAppAlertsEnabled);
+    }
+
+    // Turning email alerts off saves it and leaves in-app alerts on.
+    [Fact]
+    public async Task SaveAlertSettings_EmailOff_SavesIt()
+    {
+        var result = await _controller.SaveAlertSettings(new AlertSettingsDto(EmailAlertsEnabled: false, InAppAlertsEnabled: true));
+
+        Assert.IsType<NoContentResult>(result);
+        var user = await _context.AppUsers.SingleAsync();
+        Assert.False(user.EmailAlertsEnabled);
+        Assert.True(user.InAppAlertsEnabled);
+    }
+
     private AppUser AddOtherUser()
     {
         var otherUser = new AppUser { Auth0Id = "auth0|another-user", Email = "another-user@example.com" };
