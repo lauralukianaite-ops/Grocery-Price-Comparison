@@ -137,10 +137,12 @@ public class WatchlistIntegrationTests
         Assert.Equal(Milk, watch.ItemId);
     }
 
-    // Milk's newest Maxima price is from today, so the list shows it.
+    // Milk is 1.29 at Maxima and 1.35 at Iki today; the watch is for Maxima, so the list shows 1.29.
     [Fact]
-    public async Task GetWatchlist_FreshCurrentPrice_ShowsIt()
+    public async Task GetWatchlist_FreshCurrentPrice_ShowsTheWatchedStoresPrice()
     {
+        _context.CatalogCurrentPrices.Add(new CatalogCurrentPrice { ItemId = Milk, StoreId = Iki, PriceId = 3, Cost = 1.35m, RecordedAt = DateTime.UtcNow });
+        await _context.SaveChangesAsync();
         await _controller.AddWatchlistItem(new AddWatchlistItemDto(Milk, Maxima, 1.00m));
 
         var result = await _controller.GetWatchlist();

@@ -12,6 +12,7 @@ namespace backend.Tests.Integration;
 public class AlertCheckIntegrationTests
 {
     private const int Maxima = 1;
+    private const int Iki = 2;
     private const int Milk = 10;
 
     private readonly DbContextOptions<AppDbContext> _options;
@@ -26,6 +27,7 @@ public class AlertCheckIntegrationTests
         _context = new AppDbContext(_options);
 
         _context.Stores.Add(new Store { Id = Maxima, Name = "Maxima" });
+        _context.Stores.Add(new Store { Id = Iki, Name = "Iki" });
         _context.Items.Add(new Item { Id = Milk, Name = "Pienas 2.5% 1 l" });
         _context.SaveChanges();
 
@@ -46,6 +48,33 @@ public class AlertCheckIntegrationTests
         Assert.Equal(watch.Id, alert.WatchlistItemId);
         Assert.Equal(1.80m, alert.Price);
         Assert.Equal(1.80m, (await saved.WatchlistItems.SingleAsync()).LastAlertedPrice);
+    }
+
+    // The check runs every hour; the same 1.80 on the second run must not send a second alert.
+    [Fact]
+    public async Task CheckAlerts_RunTwiceAtSamePrice_SavesOneAlert()
+    {
+        SetMilkPrice(1.80m, DateTime.UtcNow);
+        AddMilkWatch(inAppAlertsEnabled: true, lastAlertedPrice: null);
+
+        await _alertService.CheckAlertsAsync();
+        await _alertService.CheckAlertsAsync();
+
+        Assert.Single(SavedData().Alerts);
+    }
+
+    // Milk is 1.50 at Iki but 2.20 at Maxima; the watch is for Maxima, so the cheaper Iki price sends nothing.
+    [Fact]
+    public async Task CheckAlerts_CheaperAtOtherStore_SendsNoAlert()
+    {
+        SetMilkPrice(2.20m, DateTime.UtcNow);
+        _context.CatalogCurrentPrices.Add(new CatalogCurrentPrice { ItemId = Milk, StoreId = Iki, PriceId = 2, Cost = 1.50m, RecordedAt = DateTime.UtcNow });
+        _context.SaveChanges();
+        AddMilkWatch(inAppAlertsEnabled: true, lastAlertedPrice: null);
+
+        await _alertService.CheckAlertsAsync();
+
+        Assert.Empty(SavedData().Alerts);
     }
 
     // In-app alerts are off: no alert is saved, but 1.80 is still remembered.

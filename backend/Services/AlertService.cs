@@ -25,7 +25,7 @@ public class AlertService
             var currentPrice = currentPrices
                 .FirstOrDefault(p => p.ItemId == watch.ItemId && p.StoreId == watch.StoreId);
 
-            // No price from the last 14 days: nothing to compare.
+            // No fresh price: nothing to compare.
             if (currentPrice is null)
                 continue;
 
