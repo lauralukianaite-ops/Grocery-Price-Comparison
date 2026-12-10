@@ -68,4 +68,18 @@ public class WatchlistRepository : IWatchlistRepository
             .Where(p => itemIds.Contains(p.ItemId) && p.RecordedAt >= since)
             .ToListAsync();
     }
+
+    public async Task<List<WatchlistItem>> GetWatchlistItemsWithTargetAsync()
+    {
+        return await _context.WatchlistItems
+            .Where(w => w.TargetPrice != null)
+            .Include(w => w.AppUser)
+            .ToListAsync();
+    }
+
+    public async Task SaveAlertCheckAsync(List<Alert> newAlerts)
+    {
+        _context.Alerts.AddRange(newAlerts);
+        await _context.SaveChangesAsync();
+    }
 }

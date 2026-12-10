@@ -11,4 +11,6 @@ public interface IWatchlistRepository
     Task<WatchlistItem?> GetWatchlistItemAsync(int appUserId, int watchlistItemId);
     Task<bool> DeleteWatchlistItemAsync(int appUserId, int watchlistItemId);
     Task<List<CatalogCurrentPrice>> GetFreshCurrentPricesAsync(List<int> itemIds, DateTime since);
+    Task<List<WatchlistItem>> GetWatchlistItemsWithTargetAsync();
+    Task SaveAlertCheckAsync(List<Alert> newAlerts);
 }

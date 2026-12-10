@@ -61,7 +61,7 @@ public class WatchlistService : IWatchlistService
     }
 
     // A price older than the basket's freshness window does not count, the same rule as the basket.
-    private static DateTime FreshPricesSince()
+    public static DateTime FreshPricesSince()
     {
         return DateTime.UtcNow.Date.AddDays(-BasketService.FreshnessDays);
     }
