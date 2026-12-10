@@ -43,13 +43,16 @@ public class WatchlistService : IWatchlistService
         // Read it back so the item and store names come with it.
         var saved = await _watchlistRepository.GetWatchlistItemAsync(appUserId, watch.Id)
             ?? throw new InvalidOperationException("The new watchlist item could not be read back.");
-        return ToDto(saved);
+        var currentPrices = await _watchlistRepository.GetFreshCurrentPricesAsync(new List<int> { saved.ItemId }, FreshPricesSince());
+        return ToDto(saved, currentPrices);
     }
 
     public async Task<List<WatchlistItemDto>> GetWatchlistAsync(int appUserId)
     {
         var watches = await _watchlistRepository.GetWatchlistAsync(appUserId);
-        return watches.Select(ToDto).ToList();
+        var itemIds = watches.Select(w => w.ItemId).Distinct().ToList();
+        var currentPrices = await _watchlistRepository.GetFreshCurrentPricesAsync(itemIds, FreshPricesSince());
+        return watches.Select(w => ToDto(w, currentPrices)).ToList();
     }
 
     public async Task<bool> DeleteWatchlistItemAsync(int appUserId, int watchlistItemId)
@@ -57,14 +60,24 @@ public class WatchlistService : IWatchlistService
         return await _watchlistRepository.DeleteWatchlistItemAsync(appUserId, watchlistItemId);
     }
 
-    private static WatchlistItemDto ToDto(WatchlistItem watch)
+    // A price older than the basket's freshness window does not count, the same rule as the basket.
+    private static DateTime FreshPricesSince()
     {
+        return DateTime.UtcNow.Date.AddDays(-BasketService.FreshnessDays);
+    }
+
+    private static WatchlistItemDto ToDto(WatchlistItem watch, List<CatalogCurrentPrice> currentPrices)
+    {
+        var currentPrice = currentPrices
+            .FirstOrDefault(p => p.ItemId == watch.ItemId && p.StoreId == watch.StoreId);
+
         return new WatchlistItemDto(
             watch.Id,
             watch.ItemId,
             watch.Item!.Name,
             watch.StoreId,
             watch.Store!.Name,
-            watch.TargetPrice);
+            watch.TargetPrice,
+            currentPrice?.Cost);
     }
 }

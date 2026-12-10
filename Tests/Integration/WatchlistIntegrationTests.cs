@@ -39,6 +39,9 @@ public class WatchlistIntegrationTests
         _context.Items.Add(new Item { Id = Bread, Name = "Duona" });
         _context.Prices.Add(new Price { ItemId = Milk, StoreId = Maxima, Cost = 1.29m });
         _context.Prices.Add(new Price { ItemId = Bread, StoreId = Iki, Cost = 0.99m });
+        // Postgres fills CatalogCurrentPrices from Prices by itself; the in-memory database does not.
+        _context.CatalogCurrentPrices.Add(new CatalogCurrentPrice { ItemId = Milk, StoreId = Maxima, PriceId = 1, Cost = 1.29m, RecordedAt = DateTime.UtcNow });
+        _context.CatalogCurrentPrices.Add(new CatalogCurrentPrice { ItemId = Bread, StoreId = Iki, PriceId = 2, Cost = 0.99m, RecordedAt = DateTime.UtcNow });
         _context.SaveChanges();
 
         var userService = new UserService(new UsersRepository(_context));
@@ -59,6 +62,7 @@ public class WatchlistIntegrationTests
         Assert.Equal("Pienas 2.5% 1 l", response.ItemName);
         Assert.Equal("Maxima", response.StoreName);
         Assert.Equal(1.00m, response.TargetPrice);
+        Assert.Equal(1.29m, response.CurrentPrice);
 
         var watch = await _context.WatchlistItems.SingleAsync();
         var user = await _context.AppUsers.SingleAsync();
@@ -131,6 +135,33 @@ public class WatchlistIntegrationTests
         var watches = Assert.IsType<List<WatchlistItemDto>>(ok.Value);
         var watch = Assert.Single(watches);
         Assert.Equal(Milk, watch.ItemId);
+    }
+
+    // Milk's newest Maxima price is from today, so the list shows it.
+    [Fact]
+    public async Task GetWatchlist_FreshCurrentPrice_ShowsIt()
+    {
+        await _controller.AddWatchlistItem(new AddWatchlistItemDto(Milk, Maxima, 1.00m));
+
+        var result = await _controller.GetWatchlist();
+
+        var watches = Assert.IsType<List<WatchlistItemDto>>(Assert.IsType<OkObjectResult>(result).Value);
+        Assert.Equal(1.29m, Assert.Single(watches).CurrentPrice);
+    }
+
+    // Milk's newest Maxima price is 15 days old, older than the basket's 14 days, so the list shows none.
+    [Fact]
+    public async Task GetWatchlist_CurrentPriceOlderThanFreshnessDays_ShowsNoPrice()
+    {
+        var milkAtMaxima = await _context.CatalogCurrentPrices.SingleAsync(p => p.ItemId == Milk);
+        milkAtMaxima.RecordedAt = DateTime.UtcNow.AddDays(-15);
+        await _context.SaveChangesAsync();
+        await _controller.AddWatchlistItem(new AddWatchlistItemDto(Milk, Maxima, 1.00m));
+
+        var result = await _controller.GetWatchlist();
+
+        var watches = Assert.IsType<List<WatchlistItemDto>>(Assert.IsType<OkObjectResult>(result).Value);
+        Assert.Null(Assert.Single(watches).CurrentPrice);
     }
 
     // Deleting my own milk watch removes it.
