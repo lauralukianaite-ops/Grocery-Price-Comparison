@@ -1,16 +1,19 @@
 using backend.Entities;
 using backend.Enums;
 using backend.Repositories;
+using backend.Services.Interfaces;
 
 namespace backend.Services;
 
 public class AlertService
 {
     private readonly IWatchlistRepository _watchlistRepository;
+    private readonly IEmailSender _emailSender;
 
-    public AlertService(IWatchlistRepository watchlistRepository)
+    public AlertService(IWatchlistRepository watchlistRepository, IEmailSender emailSender)
     {
         _watchlistRepository = watchlistRepository;
+        _emailSender = emailSender;
     }
 
     public async Task CheckAlertsAsync()
@@ -19,6 +22,7 @@ public class AlertService
         var itemIds = watches.Select(w => w.ItemId).Distinct().ToList();
         var currentPrices = await _watchlistRepository.GetFreshCurrentPricesAsync(itemIds, WatchlistService.FreshPricesSince());
         var newAlerts = new List<Alert>();
+        var alertedWatches = new List<WatchlistItem>();
 
         foreach (var watch in watches)
         {
@@ -38,12 +42,14 @@ public class AlertService
             {
                 // The price is remembered even with in-app alerts off, so switching them on later brings up no old drop.
                 watch.LastAlertedPrice = currentPrice.Cost;
+                alertedWatches.Add(watch);
                 if (watch.AppUser!.InAppAlertsEnabled)
                     newAlerts.Add(new Alert { WatchlistItemId = watch.Id, Price = currentPrice.Cost });
             }
         }
 
         await _watchlistRepository.SaveAlertCheckAsync(newAlerts);
+        await SendAlertEmailsAsync(alertedWatches);
     }
 
     public AlertDecision DecideAlert(WatchlistItem watch, decimal newPrice)
@@ -61,5 +67,26 @@ public class AlertService
             return AlertDecision.NoChange;
 
         return AlertDecision.SendAlert;
+    }
+
+    // One email per user, listing every watch that alerted in this check.
+    private async Task SendAlertEmailsAsync(List<WatchlistItem> alertedWatches)
+    {
+        var watchesByUser = alertedWatches
+            .Where(w => w.AppUser!.EmailAlertsEnabled)
+            .GroupBy(w => w.AppUser!);
+
+        foreach (var userWatches in watchesByUser)
+        {
+            var itemLines = userWatches.Select(w =>
+                $"- {w.Item!.Name} at {w.Store!.Name}: {w.LastAlertedPrice} EUR (your target: {w.TargetPrice} EUR)");
+
+            var body =
+                "These items on your watchlist are now at or below your target price:\n\n" +
+                string.Join("\n", itemLines) +
+                "\n\nYou can turn these emails off in your settings.";
+
+            await _emailSender.SendAsync(userWatches.Key.Email, "Price drop on your watchlist", body);
+        }
     }
 }

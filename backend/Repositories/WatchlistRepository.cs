@@ -74,6 +74,8 @@ public class WatchlistRepository : IWatchlistRepository
         return await _context.WatchlistItems
             .Where(w => w.TargetPrice != null)
             .Include(w => w.AppUser)
+            .Include(w => w.Item)
+            .Include(w => w.Store)
             .ToListAsync();
     }
 
