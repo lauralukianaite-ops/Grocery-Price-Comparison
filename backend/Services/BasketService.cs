@@ -330,7 +330,6 @@ public class BasketService : IBasketService
             .Select((BasketItem item) => new BasketRowDto(
                 item.Position,
                 item.ItemId,
-                basket.StoreId,
                 item.ItemName,
                 item.Quantity,
                 item.UnitCost,
