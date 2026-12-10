@@ -57,6 +57,7 @@ builder.Services.AddScoped<IBasketService, BasketService>();
 builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<ISavedBasketsService, SavedBasketsService>();
 builder.Services.AddScoped<IUserSettingsService, UserSettingsService>();
+builder.Services.AddScoped<IWatchlistService, WatchlistService>();
 
 const string FrontendCors = "Frontend";
 builder.Services.AddCors(options =>
