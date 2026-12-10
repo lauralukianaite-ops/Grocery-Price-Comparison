@@ -48,6 +48,7 @@ builder.Services.AddScoped<IStoresRepository, StoresRepository>();
 builder.Services.AddScoped<IDiscountBatchLookup, FakeDiscountService>();
 builder.Services.AddScoped<IUsersRepository, UsersRepository>();
 builder.Services.AddScoped<IUserSettingsRepository, UserSettingsRepository>();
+builder.Services.AddScoped<IWatchlistRepository, WatchlistRepository>();
 builder.Services.AddScoped<IItemPriceHistoryService, ItemPriceHistoryService>();
 builder.Services.AddScoped<IItemSimilarityService, ItemSimilarityService>();
 builder.Services.AddScoped<ICatalogService, CatalogService>();
