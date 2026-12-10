@@ -42,19 +42,19 @@ public class WatchlistRepository : IWatchlistRepository
             .ToListAsync();
     }
 
-    public async Task<WatchlistItem?> GetByIdAndUserIdAsync(int id, int appUserId)
+    public async Task<WatchlistItem?> GetByIdAndUserIdAsync(int watchlistItemId, int appUserId)
     {
         return await _context.WatchlistItems
-            .Where(w => w.Id == id && w.AppUserId == appUserId)
+            .Where(w => w.Id == watchlistItemId && w.AppUserId == appUserId)
             .Include(w => w.Item)
             .Include(w => w.Store)
             .FirstOrDefaultAsync();
     }
 
-    public async Task<bool> DeleteAsync(int id, int appUserId)
+    public async Task<bool> DeleteAsync(int watchlistItemId, int appUserId)
     {
         var watch = await _context.WatchlistItems
-            .FirstOrDefaultAsync(w => w.Id == id && w.AppUserId == appUserId);
+            .FirstOrDefaultAsync(w => w.Id == watchlistItemId && w.AppUserId == appUserId);
         if (watch is null) return false;
 
         _context.WatchlistItems.Remove(watch);

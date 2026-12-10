@@ -49,9 +49,9 @@ public class WatchlistIntegrationTests
 
     // Milk is sold at Maxima, so watching it there at 1.00 saves one watch for the signed-in user.
     [Fact]
-    public async Task Add_ItemSoldAtStore_SavesWatchForCurrentUser()
+    public async Task AddWatchlistItem_ItemSoldAtStore_SavesWatchForCurrentUser()
     {
-        var result = await _controller.Add(new AddWatchlistItemDto(Milk, Maxima, 1.00m));
+        var result = await _controller.AddWatchlistItem(new AddWatchlistItemDto(Milk, Maxima, 1.00m));
 
         var created = Assert.IsType<ObjectResult>(result);
         Assert.Equal(StatusCodes.Status201Created, created.StatusCode);
@@ -68,9 +68,9 @@ public class WatchlistIntegrationTests
 
     // Milk has no price at Iki, so it cannot be watched there.
     [Fact]
-    public async Task Add_ItemNotSoldAtThatStore_ReturnsBadRequestWithoutSaving()
+    public async Task AddWatchlistItem_ItemNotSoldAtThatStore_ReturnsBadRequestWithoutSaving()
     {
-        var result = await _controller.Add(new AddWatchlistItemDto(Milk, Iki, 1.00m));
+        var result = await _controller.AddWatchlistItem(new AddWatchlistItemDto(Milk, Iki, 1.00m));
 
         var badRequest = Assert.IsType<BadRequestObjectResult>(result);
         var problems = Assert.IsType<List<string>>(badRequest.Value);
@@ -80,9 +80,9 @@ public class WatchlistIntegrationTests
 
     // A target price of 0 can never be reached, so it is rejected.
     [Fact]
-    public async Task Add_TargetPriceZero_ReturnsBadRequestWithoutSaving()
+    public async Task AddWatchlistItem_TargetPriceZero_ReturnsBadRequestWithoutSaving()
     {
-        var result = await _controller.Add(new AddWatchlistItemDto(Milk, Maxima, 0m));
+        var result = await _controller.AddWatchlistItem(new AddWatchlistItemDto(Milk, Maxima, 0m));
 
         var badRequest = Assert.IsType<BadRequestObjectResult>(result);
         var problems = Assert.IsType<List<string>>(badRequest.Value);
@@ -92,11 +92,11 @@ public class WatchlistIntegrationTests
 
     // Watching milk at Maxima a second time is rejected and the first watch stays alone.
     [Fact]
-    public async Task Add_SameItemAndStoreTwice_ReturnsBadRequestTheSecondTime()
+    public async Task AddWatchlistItem_SameItemAndStoreTwice_ReturnsBadRequestTheSecondTime()
     {
-        await _controller.Add(new AddWatchlistItemDto(Milk, Maxima, 1.00m));
+        await _controller.AddWatchlistItem(new AddWatchlistItemDto(Milk, Maxima, 1.00m));
 
-        var result = await _controller.Add(new AddWatchlistItemDto(Milk, Maxima, 0.90m));
+        var result = await _controller.AddWatchlistItem(new AddWatchlistItemDto(Milk, Maxima, 0.90m));
 
         var badRequest = Assert.IsType<BadRequestObjectResult>(result);
         var problems = Assert.IsType<List<string>>(badRequest.Value);
@@ -106,14 +106,14 @@ public class WatchlistIntegrationTests
 
     // Another user watches bread at Iki; my list shows only my milk watch.
     [Fact]
-    public async Task GetMine_ReturnsOnlyCurrentUsersWatches()
+    public async Task GetWatchlist_ReturnsOnlyCurrentUsersWatches()
     {
-        await _controller.Add(new AddWatchlistItemDto(Milk, Maxima, 1.00m));
+        await _controller.AddWatchlistItem(new AddWatchlistItemDto(Milk, Maxima, 1.00m));
         var otherUser = AddOtherUser();
         _context.WatchlistItems.Add(new WatchlistItem { AppUserId = otherUser.Id, ItemId = Bread, StoreId = Iki, TargetPrice = 0.80m });
         await _context.SaveChangesAsync();
 
-        var result = await _controller.GetMine();
+        var result = await _controller.GetWatchlist();
 
         var ok = Assert.IsType<OkObjectResult>(result);
         var watches = Assert.IsType<List<WatchlistItemDto>>(ok.Value);
@@ -123,12 +123,12 @@ public class WatchlistIntegrationTests
 
     // Deleting my own milk watch removes it.
     [Fact]
-    public async Task Delete_OwnWatch_ReturnsNoContentAndRemovesIt()
+    public async Task DeleteWatchlistItem_OwnWatch_ReturnsNoContentAndRemovesIt()
     {
-        await _controller.Add(new AddWatchlistItemDto(Milk, Maxima, 1.00m));
+        await _controller.AddWatchlistItem(new AddWatchlistItemDto(Milk, Maxima, 1.00m));
         var watch = await _context.WatchlistItems.SingleAsync();
 
-        var result = await _controller.Delete(watch.Id);
+        var result = await _controller.DeleteWatchlistItem(watch.Id);
 
         Assert.IsType<NoContentResult>(result);
         Assert.Empty(_context.WatchlistItems);
@@ -136,14 +136,14 @@ public class WatchlistIntegrationTests
 
     // Another user's bread watch cannot be deleted by me, so it stays.
     [Fact]
-    public async Task Delete_OtherUsersWatch_ReturnsNotFoundAndKeepsIt()
+    public async Task DeleteWatchlistItem_OtherUsersWatch_ReturnsNotFoundAndKeepsIt()
     {
         var otherUser = AddOtherUser();
         var othersWatch = new WatchlistItem { AppUserId = otherUser.Id, ItemId = Bread, StoreId = Iki, TargetPrice = 0.80m };
         _context.WatchlistItems.Add(othersWatch);
         await _context.SaveChangesAsync();
 
-        var result = await _controller.Delete(othersWatch.Id);
+        var result = await _controller.DeleteWatchlistItem(othersWatch.Id);
 
         Assert.IsType<NotFoundResult>(result);
         Assert.Single(_context.WatchlistItems);

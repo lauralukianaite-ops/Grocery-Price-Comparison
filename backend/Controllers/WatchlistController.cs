@@ -20,7 +20,7 @@ public class WatchlistController : ControllerBase
     }
 
     [HttpPost]
-    public async Task<IActionResult> Add([FromBody] AddWatchlistItemDto request)
+    public async Task<IActionResult> AddWatchlistItem([FromBody] AddWatchlistItemDto request)
     {
         var user = await _userService.GetOrCreateCurrentUserAsync(User);
 
@@ -33,19 +33,19 @@ public class WatchlistController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> GetMine()
+    public async Task<IActionResult> GetWatchlist()
     {
         var user = await _userService.GetOrCreateCurrentUserAsync(User);
         var watches = await _watchlistService.GetByUserAsync(user.Id);
         return Ok(watches);
     }
 
-    [HttpDelete("{id:int}")]
-    public async Task<IActionResult> Delete(int id)
+    [HttpDelete("{watchlistItemId:int}")]
+    public async Task<IActionResult> DeleteWatchlistItem(int watchlistItemId)
     {
         var user = await _userService.GetOrCreateCurrentUserAsync(User);
 
-        var deleted = await _watchlistService.DeleteAsync(user.Id, id);
+        var deleted = await _watchlistService.DeleteAsync(user.Id, watchlistItemId);
         if (!deleted)
             return NotFound();
 

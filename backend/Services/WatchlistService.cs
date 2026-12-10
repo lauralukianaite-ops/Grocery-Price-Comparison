@@ -51,9 +51,9 @@ public class WatchlistService : IWatchlistService
         return watches.Select(ToDto).ToList();
     }
 
-    public async Task<bool> DeleteAsync(int appUserId, int id)
+    public async Task<bool> DeleteAsync(int appUserId, int watchlistItemId)
     {
-        return await _watchlistRepository.DeleteAsync(id, appUserId);
+        return await _watchlistRepository.DeleteAsync(watchlistItemId, appUserId);
     }
 
     private static WatchlistItemDto ToDto(WatchlistItem watch)
