@@ -90,6 +90,18 @@ public class WatchlistIntegrationTests
         Assert.Empty(_context.WatchlistItems);
     }
 
+    // Watching milk at Maxima without a target price is allowed: the user only follows the price.
+    [Fact]
+    public async Task AddWatchlistItem_NoTargetPrice_SavesWatchWithoutTarget()
+    {
+        var result = await _controller.AddWatchlistItem(new AddWatchlistItemDto(Milk, Maxima, null));
+
+        var created = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(StatusCodes.Status201Created, created.StatusCode);
+        var watch = await _context.WatchlistItems.SingleAsync();
+        Assert.Null(watch.TargetPrice);
+    }
+
     // Watching milk at Maxima a second time is rejected and the first watch stays alone.
     [Fact]
     public async Task AddWatchlistItem_SameItemAndStoreTwice_ReturnsBadRequestTheSecondTime()

@@ -5,5 +5,5 @@ public record WatchlistItemDto(
     string ItemName,
     int StoreId,
     string StoreName,
-    decimal TargetPrice
+    decimal? TargetPrice
 );

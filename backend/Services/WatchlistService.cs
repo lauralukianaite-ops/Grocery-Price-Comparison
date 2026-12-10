@@ -18,7 +18,8 @@ public class WatchlistService : IWatchlistService
     {
         var problems = new List<string>();
 
-        if (request.TargetPrice <= 0)
+        // No target price is fine: the user is only watching the price and gets no alerts.
+        if (request.TargetPrice is not null && request.TargetPrice <= 0)
             problems.Add("The target price must be more than 0.");
         if (!await _watchlistRepository.IsSoldAtStoreAsync(request.ItemId, request.StoreId))
             problems.Add("This item is not sold at that store.");
