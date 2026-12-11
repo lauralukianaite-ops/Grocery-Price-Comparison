@@ -1,0 +1,102 @@
+import { Ban } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Badge } from "../../../components/ui/badge";
+import { Button } from "../../../components/ui/button";
+import { getProductRoute } from "../../../router/routes";
+import { formatPrice } from "../../catalog/productFormatting";
+
+function SummaryAmount({ label, value }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="mt-1 font-semibold tabular-nums">{value}</dd>
+    </div>
+  );
+}
+
+function BasketResultRow({ row, storeName, isLoading, onExclude }) {
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-background p-3">
+      <div className="min-w-0 flex-1">
+        <Link className="text-sm font-medium hover:underline" to={getProductRoute(row.itemId)}>
+          {row.itemName}
+        </Link>
+        <p className="mt-1 text-xs text-muted-foreground">{row.quantity} × {formatPrice(row.unitCost)}</p>
+        {storeName && <p className="mt-1 text-xs font-medium">{storeName}</p>}
+        {row.verdict === "Exaggerated" && <Badge variant="outline" className="mt-1">Exaggerated discount</Badge>}
+        {row.verdict === "False" && <Badge variant="destructive" className="mt-1">False discount</Badge>}
+      </div>
+      <span className="text-sm font-semibold">{formatPrice(row.rowTotal)}</span>
+      {onExclude && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={isLoading}
+          onClick={() => onExclude(row.itemId)}
+          aria-label={`Exclude ${row.itemName} and recalculate`}
+        >
+          <Ban aria-hidden="true" />
+          Exclude
+        </Button>
+      )}
+    </li>
+  );
+}
+
+export default function BasketResultDetails({ result, isLoading, onExclude }) {
+  const stops = result.stops ?? [];
+  const stores = new Map(stops.map(({ storeId, storeName }) => [storeId, storeName]));
+  const roundTripKm = result.roundTripKm ?? (Number.isFinite(result.distanceKm) ? result.distanceKm * 2 : null);
+  const hasTravel = Number.isFinite(roundTripKm);
+
+  return (
+    <>
+      {result.routeSearchLimited && (
+        <p role="status" className="text-sm text-muted-foreground">
+          The route search reached its limit. This is the lowest total among the branches it checked.
+        </p>
+      )}
+      <dl className="grid grid-cols-2 gap-4 rounded-xl border border-primary/20 bg-primary/[0.04] p-4 text-sm sm:grid-cols-3 sm:items-center">
+        <div className="col-span-2 sm:col-span-1">
+          <dt className="text-muted-foreground">Basket total</dt>
+          <dd className="mt-1 text-2xl font-semibold tracking-tight text-primary tabular-nums">{formatPrice(result.grandTotal)}</dd>
+        </div>
+        <SummaryAmount label="Groceries" value={formatPrice(result.groceriesTotal)} />
+        <SummaryAmount
+          label={hasTravel ? `Travel · ${roundTripKm.toFixed(1)} km round trip` : "Travel"}
+          value={hasTravel ? formatPrice(result.travelCost) : "Not included"}
+        />
+      </dl>
+      {stops.length > 0 ? (
+        <ol className="grid gap-2 sm:grid-cols-2" aria-label="Basket stops">
+          {stops.map((stop, index) => (
+            <li key={stop.storeId} className="flex items-start gap-2.5 rounded-lg border border-border/80 bg-background p-3 text-sm">
+              <span className="grid size-6 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
+                {index + 1}
+              </span>
+              <div>
+                <p className="font-medium">{stop.storeName}</p>
+                {stop.address && <p className="mt-0.5 text-xs text-muted-foreground">{stop.address}</p>}
+              </div>
+            </li>
+          ))}
+        </ol>
+      ) : result.locationAddress && <p className="text-sm">{result.locationAddress}</p>}
+      <ul className="space-y-2">
+        {result.rows.map((row) => (
+          <BasketResultRow
+            key={row.position}
+            row={row}
+            storeName={stops.length > 1 ? stores.get(row.storeId) : undefined}
+            isLoading={isLoading}
+            onExclude={onExclude}
+          />
+        ))}
+      </ul>
+      <p className="text-xs text-muted-foreground">
+        Alternatives are matched by product name. Check sizes and brands before shopping.
+      </p>
+    </>
+  );
+}

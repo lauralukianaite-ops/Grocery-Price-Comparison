@@ -49,6 +49,7 @@ builder.Services.AddScoped<IDiscountBatchLookup, FakeDiscountService>();
 builder.Services.AddScoped<IUsersRepository, UsersRepository>();
 builder.Services.AddScoped<IPriceReportsRepository, PriceReportsRepository>();
 builder.Services.AddScoped<IUserSettingsRepository, UserSettingsRepository>();
+builder.Services.AddScoped<IWatchlistRepository, WatchlistRepository>();
 builder.Services.AddScoped<IItemPriceHistoryService, ItemPriceHistoryService>();
 builder.Services.AddScoped<IItemSimilarityService, ItemSimilarityService>();
 builder.Services.AddScoped<ICatalogService, CatalogService>();
@@ -58,6 +59,12 @@ builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<IPriceReportService, PriceReportService>();
 builder.Services.AddScoped<ISavedBasketsService, SavedBasketsService>();
 builder.Services.AddScoped<IUserSettingsService, UserSettingsService>();
+builder.Services.AddScoped<IWatchlistService, WatchlistService>();
+builder.Services.AddScoped<IAlertService, AlertService>();
+builder.Services.AddHttpClient<IEmailSender, GmailEmailSender>();
+// Local backends use the live database too, so only the deployed one runs the alert check and emails users.
+if (!builder.Environment.IsDevelopment())
+    builder.Services.AddHostedService<AlertCheckWorker>();
 
 const string FrontendCors = "Frontend";
 builder.Services.AddCors(options =>
