@@ -26,9 +26,12 @@ public class WatchlistRepository : IWatchlistRepository
             .AnyAsync(w => w.AppUserId == appUserId && w.ItemId == itemId && w.StoreId == storeId);
     }
 
-    public async Task AddWatchlistItemAsync(WatchlistItem watch)
+    // A new watch has no id yet, so it is added; a watch read through this repository is
+    // already tracked, so saving writes its changes.
+    public async Task AddOrUpdateWatchlistItemAsync(WatchlistItem watch)
     {
-        _context.WatchlistItems.Add(watch);
+        if (watch.Id == 0)
+            _context.WatchlistItems.Add(watch);
         await _context.SaveChangesAsync();
     }
 

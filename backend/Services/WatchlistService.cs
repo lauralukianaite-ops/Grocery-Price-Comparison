@@ -16,15 +16,23 @@ public class WatchlistService : IWatchlistService
 
     public async Task<List<string>> FindProblemsAsync(int appUserId, AddWatchlistItemDto request)
     {
-        var problems = new List<string>();
+        var problems = FindTargetPriceProblems(request.TargetPrice);
 
-        // No target price is fine: the user is only watching the price and gets no alerts.
-        if (request.TargetPrice is not null && request.TargetPrice <= 0)
-            problems.Add("The target price must be more than 0.");
         if (!await _watchlistRepository.IsSoldAtStoreAsync(request.ItemId, request.StoreId))
             problems.Add("This item is not sold at that store.");
         if (await _watchlistRepository.WatchlistItemExistsAsync(appUserId, request.ItemId, request.StoreId))
             problems.Add("This item is already on your watchlist for that store.");
+
+        return problems;
+    }
+
+    public List<string> FindTargetPriceProblems(decimal? targetPrice)
+    {
+        var problems = new List<string>();
+
+        // No target price is fine: the user is only watching the price and gets no alerts.
+        if (targetPrice is not null && targetPrice <= 0)
+            problems.Add("The target price must be more than 0.");
 
         return problems;
     }
@@ -38,7 +46,7 @@ public class WatchlistService : IWatchlistService
             StoreId = request.StoreId,
             TargetPrice = request.TargetPrice
         };
-        await _watchlistRepository.AddWatchlistItemAsync(watch);
+        await _watchlistRepository.AddOrUpdateWatchlistItemAsync(watch);
 
         // Read it back so the item and store names come with it.
         var saved = await _watchlistRepository.GetWatchlistItemAsync(appUserId, watch.Id)
@@ -53,6 +61,25 @@ public class WatchlistService : IWatchlistService
         var itemIds = watches.Select(w => w.ItemId).Distinct().ToList();
         var currentPrices = await _watchlistRepository.GetFreshCurrentPricesAsync(itemIds, FreshPricesSince());
         return watches.Select(w => ToDto(w, currentPrices)).ToList();
+    }
+
+    public async Task<WatchlistItemDto?> UpdateWatchlistItemAsync(int appUserId, int watchlistItemId, UpdateWatchlistItemDto request)
+    {
+        var watch = await _watchlistRepository.GetWatchlistItemAsync(appUserId, watchlistItemId);
+        if (watch is null)
+            return null;
+
+        // A new target starts fresh, so a price already at or below it alerts on the next check.
+        // Saving the same target again changes nothing, so the same alert is never sent twice.
+        if (watch.TargetPrice != request.TargetPrice)
+        {
+            watch.TargetPrice = request.TargetPrice;
+            watch.LastAlertedPrice = null;
+            await _watchlistRepository.AddOrUpdateWatchlistItemAsync(watch);
+        }
+
+        var currentPrices = await _watchlistRepository.GetFreshCurrentPricesAsync(new List<int> { watch.ItemId }, FreshPricesSince());
+        return ToDto(watch, currentPrices);
     }
 
     public async Task<bool> DeleteWatchlistItemAsync(int appUserId, int watchlistItemId)
