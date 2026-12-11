@@ -43,17 +43,13 @@ switch (scraper?.ToLowerInvariant())
         break;
     case null:
     case "":
-    case "all":
-        builder.Services.AddTransient<IScraper, BarboraScraper>();
-        builder.Services.AddTransient<IScraper, LastMileScraper>();
-        builder.Services.AddTransient<IScraper, RimiScraper>();
-        break;
     default:
         throw new InvalidOperationException(
-            $"Unknown SCRAPER value '{scraper}'. Use barbora, lastmile, rimi or all.");
+            $"Unknown SCRAPER value '{scraper}'. Use barbora, lastmile or rimi.");
 }
 builder.Services.AddTransient<IFileReader, DiskFileReader>();
 builder.Services.AddTransient<IStoreConfigLoader, StoreConfigLoader>();
+builder.Services.AddSingleton<IDatabaseRetryService, DatabaseRetryService>();
 builder.Services.AddHostedService<Worker>();
 
 var app = builder.Build();

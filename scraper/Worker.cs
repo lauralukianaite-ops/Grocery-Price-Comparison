@@ -8,160 +8,167 @@ namespace scraper;
 public class Worker(ILogger<Worker> logger, 
     IEnumerable<IScraper> scrapers,
     IServiceScopeFactory scopeFactory,
-    IHostApplicationLifetime hostApplicationLifetime) : BackgroundService
+    IHostApplicationLifetime hostApplicationLifetime,
+    IDatabaseRetryService databaseRetry) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var scrapeFailed = false;
+        var databaseFailed = false;
 
-        // goes through all scrapers
-        foreach (var scraper in scrapers)
+        stoppingToken.ThrowIfCancellationRequested();
+
+        var scraper = scrapers.FirstOrDefault();
+        if (scraper == null)
         {
-            stoppingToken.ThrowIfCancellationRequested();
+            Environment.ExitCode = 1;
+            logger.LogError("No scraper is configured.");
+            hostApplicationLifetime.StopApplication();
+            return;
+        }
 
-            try
+        try
+        {
+            await scraper.InitializeAsync();
+
+            // 1. creates scope for DB operations
+            using var scope = scopeFactory.CreateScope();
+            var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+            // 2. takes active store from scraper
+            var storeResult = await databaseRetry.ExecuteAsync(
+                () => dbContext.Stores.FirstOrDefaultAsync(
+                    s => s.Name == scraper.StoreName,
+                    stoppingToken),
+                "Store lookup",
+                stoppingToken);
+
+            if (!storeResult.Success)
             {
-                await scraper.InitializeAsync();
+                databaseFailed = true;
+                Environment.ExitCode = 1;
+                hostApplicationLifetime.StopApplication();
+                return;
+            }
 
-                // 1. creates scope for DB operations
-                using var scope = scopeFactory.CreateScope();
-                var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var store = storeResult.Value;
 
-                int count = 0;
-                await foreach (var scrapedItem in scraper.ScrapeProductsAsync(stoppingToken))
+            if (store == null)
+            {
+                store = new Store { Name = scraper.StoreName };
+                dbContext.Stores.Add(store);
+
+                if (!await databaseRetry.SaveChangesAsync(dbContext, stoppingToken))
                 {
-                    count++;
+                    databaseFailed = true;
+                    dbContext.ChangeTracker.Clear();
+                    Environment.ExitCode = 1;
+                    hostApplicationLifetime.StopApplication();
+                    return;
+                }
 
-                    // 2. takes active store from scraper
-                    var store = await dbContext.Stores.FirstOrDefaultAsync(s => s.Name == scraper.StoreName, stoppingToken);
-                    if (store == null)
+                dbContext.ChangeTracker.Clear();
+            }
+
+            var count = 0;
+            await foreach (var scrapedItem in scraper.ScrapeProductsAsync(stoppingToken))
+            {
+                count++;
+
+                // 3. checks if the item exists in DB
+                var itemResult = await databaseRetry.ExecuteAsync(
+                    () => dbContext.Items.FirstOrDefaultAsync(
+                        i => i.Name == scrapedItem.Name,
+                        stoppingToken),
+                    "Item lookup",
+                    stoppingToken);
+
+                if (!itemResult.Success)
+                {
+                    databaseFailed = true;
+                    continue;
+                }
+
+                var existingItem = itemResult.Value;
+
+                var scrapedPrice = scrapedItem.Prices.First();
+                scrapedPrice.StoreId = store.Id;
+
+                if (existingItem != null)
+                {
+                    scrapedPrice.ItemId = existingItem.Id;
+                    dbContext.Prices.Add(scrapedPrice);
+                }
+                else
+                {
+                    dbContext.Items.Add(scrapedItem);
+                }
+
+                // saves after every 20 items
+                if (count % 20 == 0)
+                {
+                    if (!await databaseRetry.SaveChangesAsync(dbContext, stoppingToken))
                     {
-                        store = new Store { Name = scraper.StoreName };
-                        dbContext.Stores.Add(store);
-                        if (!await SaveChangesWithRetryAsync(dbContext, stoppingToken))
-                        {
-                            scrapeFailed = true;
-                            dbContext.ChangeTracker.Clear();
-                            continue;
-                        }
-                    }
-
-                    // 3. checks if the item exists in DB
-                    var existingItem = await dbContext.Items
-                        .FirstOrDefaultAsync(i => i.Name == scrapedItem.Name, stoppingToken);
-
-                    var scrapedPrice = scrapedItem.Prices.First();
-                    scrapedPrice.StoreId = store.Id;
-
-                    if (existingItem != null)
-                    {
-                        // new price record added
-                        scrapedPrice.ItemId = existingItem.Id;
-                        dbContext.Prices.Add(scrapedPrice);
+                        databaseFailed = true;
+                        dbContext.ChangeTracker.Clear();
                     }
                     else
                     {
-                        // if there is no such item, whole item gets added to DB
-                        dbContext.Items.Add(scrapedItem);
+                        dbContext.ChangeTracker.Clear();
                     }
-
-                    // saves after every 20 items
-                    if (count % 20 == 0)
-                    {
-                        if (await SaveChangesWithRetryAsync(dbContext, stoppingToken))
-                        {
-                            dbContext.ChangeTracker.Clear();
-                        }
-                        else
-                        {
-                            scrapeFailed = true;
-                            dbContext.ChangeTracker.Clear();
-                        }
-                    }
-
-                    logger.LogInformation("[{Store}] {Title} | {Price} € (Retail: {RetailPrice} €)",
-                        scraper.StoreName,
-                        scrapedItem.Name,
-                        scrapedPrice.Cost,
-                        scrapedPrice.RetailCost ?? 0);
                 }
 
-                // saves any remaining items (ex. scraper finds 21 items so 1 remains unsaved)
-                if (!await SaveChangesWithRetryAsync(dbContext, stoppingToken))
+                logger.LogInformation("[{Store}] {Title} | {Price} € (Retail: {RetailPrice} €)",
+                    scraper.StoreName,
+                    scrapedItem.Name,
+                    scrapedPrice.Cost,
+                    scrapedPrice.RetailCost ?? 0);
+            }
+
+            // saves any remaining items
+            if (dbContext.ChangeTracker.Entries().Any())
+            {
+                if (!await databaseRetry.SaveChangesAsync(dbContext, stoppingToken))
                 {
-                    scrapeFailed = true;
+                    databaseFailed = true;
                     dbContext.ChangeTracker.Clear();
                 }
+                else
+                {
+                    dbContext.ChangeTracker.Clear();
+                }
+            }
 
-                logger.LogInformation("{Store} found: {count}", scraper.StoreName, count);
-            }
-            catch (OperationCanceledException)
-            {
-                scrapeFailed = true;
-                logger.LogInformation("Scraping cancelled!.");
-                break;
-            }
-            catch (UnauthorizedAccessException ex)
-            {
-                scrapeFailed = true;
-                logger.LogError(ex, "Scraper's urls could not be read, {Store}", scraper.StoreName);
-            }
-            catch (Exception ex)
-            {
-                scrapeFailed = true;
-                logger.LogError(ex, "Error collecting data from, {Store}", scraper.StoreName);
-            }
+            logger.LogInformation("{Store} found: {count}", scraper.StoreName, count);
+        }
+        catch (OperationCanceledException)
+        {
+            logger.LogInformation("Scraping cancelled.");
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            scrapeFailed = true;
+            logger.LogError(ex, "Scraper's urls could not be read, {Store}", scraper.StoreName);
+        }
+        catch (Exception ex)
+        {
+            scrapeFailed = true;
+            logger.LogError(ex, "Error collecting data from, {Store}", scraper.StoreName);
+        }
+
+        if (databaseFailed)
+        {
+            Environment.ExitCode = 1;
+            logger.LogError("Database operations failed; scraper is exiting with code 1.");
         }
 
         if (scrapeFailed)
         {
             Environment.ExitCode = 1;
-            logger.LogError("One or more stores failed; scraper is exiting with code 1.");
+            logger.LogError("Scraping failed; scraper is exiting with code 1.");
         }
 
         hostApplicationLifetime.StopApplication();
     }
 
-    private async Task<bool> SaveChangesWithRetryAsync(
-        AppDbContext dbContext,
-        CancellationToken cancellationToken)
-    {
-        var retryDelaysInSeconds = new[] { 5, 15, 30 };
-        var maxAttempts = retryDelaysInSeconds.Length + 1;
-
-        for (var attempt = 1; attempt <= maxAttempts; attempt++)
-        {
-            try
-            {
-                await dbContext.SaveChangesAsync(cancellationToken);
-                return true;
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                if (attempt == maxAttempts)
-                {
-                    logger.LogError(
-                        ex,
-                        "Database save failed after {AttemptCount} attempts; skipping this batch.",
-                        maxAttempts);
-                    return false;
-                }
-
-                var delayInSeconds = retryDelaysInSeconds[attempt - 1];
-                logger.LogWarning(
-                    ex,
-                    "Database save attempt {Attempt} failed. Retrying in {DelaySeconds} seconds.",
-                    attempt,
-                    delayInSeconds);
-
-                await Task.Delay(TimeSpan.FromSeconds(delayInSeconds), cancellationToken);
-            }
-        }
-
-        return false;
-    }
 }
