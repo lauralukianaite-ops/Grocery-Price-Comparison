@@ -38,7 +38,12 @@ public class Worker(ILogger<Worker> logger,
                     {
                         store = new Store { Name = scraper.StoreName };
                         dbContext.Stores.Add(store);
-                        await dbContext.SaveChangesAsync(stoppingToken);
+                        if (!await SaveChangesWithRetryAsync(dbContext, stoppingToken))
+                        {
+                            scrapeFailed = true;
+                            dbContext.ChangeTracker.Clear();
+                            continue;
+                        }
                     }
 
                     // 3. checks if the item exists in DB
@@ -63,8 +68,15 @@ public class Worker(ILogger<Worker> logger,
                     // saves after every 20 items
                     if (count % 20 == 0)
                     {
-                        await dbContext.SaveChangesAsync(stoppingToken);
-                        dbContext.ChangeTracker.Clear();
+                        if (await SaveChangesWithRetryAsync(dbContext, stoppingToken))
+                        {
+                            dbContext.ChangeTracker.Clear();
+                        }
+                        else
+                        {
+                            scrapeFailed = true;
+                            dbContext.ChangeTracker.Clear();
+                        }
                     }
 
                     logger.LogInformation("[{Store}] {Title} | {Price} € (Retail: {RetailPrice} €)",
@@ -75,7 +87,11 @@ public class Worker(ILogger<Worker> logger,
                 }
 
                 // saves any remaining items (ex. scraper finds 21 items so 1 remains unsaved)
-                await dbContext.SaveChangesAsync(stoppingToken);
+                if (!await SaveChangesWithRetryAsync(dbContext, stoppingToken))
+                {
+                    scrapeFailed = true;
+                    dbContext.ChangeTracker.Clear();
+                }
 
                 logger.LogInformation("{Store} found: {count}", scraper.StoreName, count);
             }
@@ -104,5 +120,48 @@ public class Worker(ILogger<Worker> logger,
         }
 
         hostApplicationLifetime.StopApplication();
-    }  
+    }
+
+    private async Task<bool> SaveChangesWithRetryAsync(
+        AppDbContext dbContext,
+        CancellationToken cancellationToken)
+    {
+        var retryDelaysInSeconds = new[] { 5, 15, 30 };
+        var maxAttempts = retryDelaysInSeconds.Length + 1;
+
+        for (var attempt = 1; attempt <= maxAttempts; attempt++)
+        {
+            try
+            {
+                await dbContext.SaveChangesAsync(cancellationToken);
+                return true;
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                if (attempt == maxAttempts)
+                {
+                    logger.LogError(
+                        ex,
+                        "Database save failed after {AttemptCount} attempts; skipping this batch.",
+                        maxAttempts);
+                    return false;
+                }
+
+                var delayInSeconds = retryDelaysInSeconds[attempt - 1];
+                logger.LogWarning(
+                    ex,
+                    "Database save attempt {Attempt} failed. Retrying in {DelaySeconds} seconds.",
+                    attempt,
+                    delayInSeconds);
+
+                await Task.Delay(TimeSpan.FromSeconds(delayInSeconds), cancellationToken);
+            }
+        }
+
+        return false;
+    }
 }
