@@ -1,6 +1,22 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { getCoordinates, getStartingPointQuery, resolvePlacePrediction, reverseGeocodePoint } from "../src/features/location/api/googleMaps.js";
+import { getBasketDirections } from "../src/features/basket/model/basketTravel.js";
+
+test("basket directions return to the starting point for single and multi-store trips", () => {
+  const start = { latitude: 54.68, longitude: 25.27 };
+  const stops = [
+    { latitude: 54.69, longitude: 25.28 },
+    { latitude: 54.7, longitude: 25.29 },
+  ];
+
+  for (const route of [stops.slice(0, 1), stops]) {
+    const directions = new URL(getBasketDirections(start, { stops: route }));
+    assert.equal(directions.searchParams.get("origin"), "54.68,25.27");
+    assert.equal(directions.searchParams.get("destination"), "54.68,25.27");
+    assert.deepEqual(directions.searchParams.get("waypoints").split("|"), route.map(getStartingPointQuery));
+  }
+});
 
 test("directions preserve the exact clicked coordinates rather than the nearest street address", async () => {
   const point = await reverseGeocodePoint({

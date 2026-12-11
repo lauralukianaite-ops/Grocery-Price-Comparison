@@ -17,6 +17,10 @@ function getPageTitle(pathname) {
     return "Product details — Pricebasket";
   }
 
+  if (pathname.startsWith(`${APP_ROUTES.basket}/`)) {
+    return "Shared basket — Pricebasket";
+  }
+
   return PAGE_TITLES[pathname] ?? "Page not found — Pricebasket";
 }
 

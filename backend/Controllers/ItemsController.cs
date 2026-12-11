@@ -40,7 +40,8 @@ public class ItemsController : ControllerBase
         [FromQuery] string? storeIds = null,
         [FromQuery] decimal? minPrice = null,
         [FromQuery] decimal? maxPrice = null,
-        [FromQuery] bool discountedOnly = false)
+        [FromQuery] bool discountedOnly = false,
+        CancellationToken cancellationToken = default)
     {
         if (!CatalogRequestParser.TryParseStoreIds(storeIds, out var selectedStoreIds))
         {
@@ -64,7 +65,7 @@ public class ItemsController : ControllerBase
             MaxPrice: maxPrice,
             DiscountedOnly: discountedOnly);
 
-        return Ok(await _catalogService.GetCatalogAsync(catalogQuery));
+        return Ok(await _catalogService.GetCatalogAsync(catalogQuery, cancellationToken));
     }
 
     [HttpGet("{itemId:int}/price-history")]
@@ -97,6 +98,16 @@ public class ItemsController : ControllerBase
         var check = await _fakeDiscountService.GetDiscountFlag(itemId);
         if (check is null) return NotFound();
         return Ok(check);
+    }
+
+    [HttpGet("discount-check")]
+    public async Task<IActionResult> GetDiscountChecks(
+        [FromQuery] int[] ids, [FromServices] IDiscountBatchLookup discountLookup, CancellationToken cancellationToken)
+    {
+        if (ids.Length is 0 or > CatalogService.MaximumPageSize || ids.Any(id => id <= 0))
+            return BadRequest($"Provide between 1 and {CatalogService.MaximumPageSize} positive item IDs.");
+
+        return Ok(await discountLookup.GetDiscountFlagsAsync(ids.Distinct().ToArray(), cancellationToken));
     }
 
     [HttpGet("stores")]

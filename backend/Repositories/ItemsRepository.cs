@@ -34,6 +34,14 @@ public class ItemsRepository : IItemsRepository
             .ToListAsync();
     }
 
+    public Task<List<Item>> GetItemsWithRecentPricesAsync(
+        IReadOnlyCollection<int> itemIds, DateTime since, CancellationToken cancellationToken) =>
+        _context.Items.AsNoTracking()
+            .Where(item => itemIds.Contains(item.Id))
+            .Include(item => item.Prices.Where(price => price.RecordedAt >= since))
+            .ThenInclude(price => price.Store)
+            .ToListAsync(cancellationToken);
+
     public async Task<List<Item>> GetItemsAsync()
     {
         return await _context.Items.ToListAsync();

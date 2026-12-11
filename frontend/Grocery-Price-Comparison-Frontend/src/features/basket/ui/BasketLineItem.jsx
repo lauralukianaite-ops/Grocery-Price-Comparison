@@ -5,6 +5,7 @@ import { Card, CardContent } from "../../../components/ui/card";
 import { getProductRoute } from "../../../router/routes";
 import { formatPrice, ProductVisual } from "../../catalog";
 import QuantitySelector from "./QuantitySelector";
+import { formatBasketPriceDate, isBasketPriceOutdated } from "../model/basketPriceFreshness";
 
 export default function BasketLineItem({
   product,
@@ -14,6 +15,7 @@ export default function BasketLineItem({
 }) {
   const unitPrice = Number(product.bestOffer?.cost);
   const lineTotal = Number.isFinite(unitPrice) ? unitPrice * quantity : null;
+  const isOutdated = isBasketPriceOutdated(product.bestOffer);
 
   return (
     <Card className="p-3">
@@ -52,6 +54,11 @@ export default function BasketLineItem({
           <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
             <div>
               <p className="text-lg font-semibold">{formatPrice(lineTotal)}</p>
+              {isOutdated && (
+                <p className="mt-1 text-xs text-amber-700">
+                  Last seen {formatBasketPriceDate(product.bestOffer)} · Too old for basket calculation
+                </p>
+              )}
               {quantity > 1 && Number.isFinite(unitPrice) && (
                 <p className="mt-0.5 text-xs text-muted-foreground">
                   {formatPrice(unitPrice)} each
