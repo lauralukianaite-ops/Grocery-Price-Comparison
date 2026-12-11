@@ -1,6 +1,5 @@
 using backend.DTOs;
 using backend.Enums;
-using backend.Authorization;
 using backend.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -8,7 +7,7 @@ using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace backend.Controllers;
 
-[Authorize(Policy = Auth0AccountToken.Policy)]
+[Authorize]
 [ApiController]
 [Route("api/saved-baskets")]
 public class SavedBasketsController : ControllerBase
