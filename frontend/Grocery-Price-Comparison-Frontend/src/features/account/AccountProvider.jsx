@@ -34,6 +34,8 @@ export default function AccountProvider({ children }) {
     <Auth0Provider
       domain={authConfig.domain}
       clientId={authConfig.clientId}
+      useRefreshTokens
+      cacheLocation="localstorage"
       authorizationParams={{
         audience: authConfig.audience,
         redirect_uri: window.location.origin,
