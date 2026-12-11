@@ -1,288 +1,160 @@
-import { useCallback, useRef, useState } from "react";
-import {
-  Bike,
-  Car,
-  Footprints,
-  Navigation,
-  Route,
-  Store,
-} from "lucide-react";
-import { useLocationStore } from "../../location";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { LocateFixed, MapPin, Route } from "lucide-react";
+import { Button } from "../../../components/ui/button";
+import { Card, CardContent, CardHeader } from "../../../components/ui/card";
 import { getStartingPointQuery } from "../../location/api/googleMaps";
+import { useCurrentLocation } from "../../location/model/useCurrentLocation";
 import { useGoogleMaps } from "../../location/model/useGoogleMaps";
 import StartingPointInput from "../../location/ui/StartingPointInput";
 import StartingPointMap from "../../location/ui/StartingPointMap";
-import { Button } from "../../../components/ui/button";
-import { Badge } from "../../../components/ui/badge";
-import { Card, CardContent, CardHeader } from "../../../components/ui/card";
-import {
-  ToggleGroup,
-  ToggleGroupItem,
-} from "../../../components/ui/toggle-group";
 
-const transportModes = [
-  { value: "driving", label: "Car", icon: Car },
-  { value: "bicycling", label: "Bike", icon: Bike },
-  { value: "walking", label: "Walk", icon: Footprints },
-];
-
-const exampleStops = [
-  { name: "Rimi Hyper", query: "Rimi Hyper, Vilnius, Lithuania" },
-  { name: "Lidl Žirmūnai", query: "Lidl, Žirmūnai, Vilnius, Lithuania" },
-];
-
-export default function BasketRoutePanel() {
-  const currentLocation = useLocationStore((state) => state.currentLocation);
-  const {
-    libraries,
-    status: mapsStatus,
-    error: mapsError,
-    reportError,
-  } = useGoogleMaps();
-  const [transport, setTransport] = useState("driving");
-  const [startingPoint, setStartingPoint] = useState("");
-  const [selectedPoint, setSelectedPoint] = useState(null);
-  const [mapAddress, setMapAddress] = useState("");
+export default function BasketRoutePanel({ point, stops, addressDraft, onAddressDraftChange, onOriginChange }) {
+  const { libraries, status, reportError } = useGoogleMaps();
+  const { error: locationError, isRequesting, requestCurrentLocation } = useCurrentLocation();
   const [picking, setPicking] = useState(false);
-  const [findingAddress, setFindingAddress] = useState(false);
+  const [isFindingAddress, setIsFindingAddress] = useState(false);
   const [addressError, setAddressError] = useState("");
-  const [inputReset, setInputReset] = useState(0);
   const requestVersion = useRef(0);
-  const originPoint =
-    selectedPoint ||
-    (startingPoint.trim() ? { address: startingPoint } : currentLocation);
-  const origin = getStartingPointQuery(originPoint);
-  const mapQuery =
-    mapAddress ||
-    getStartingPointQuery(selectedPoint || currentLocation) ||
-    "grocery stores in Vilnius, Lithuania";
-  const routeParams = new URLSearchParams({
-    api: "1",
-    destination: exampleStops[1].query,
-    waypoints: exampleStops[0].query,
-    travelmode: transport,
-  });
-  if (origin) routeParams.set("origin", origin);
+  const address = addressDraft ?? point?.address ?? "";
 
-  const selectStartingPoint = useCallback((point) => {
+  useEffect(() => () => {
     requestVersion.current++;
-    setSelectedPoint(point);
-    setStartingPoint(point.address);
-    setMapAddress("");
-    setPicking(false);
-    setFindingAddress(false);
-    setAddressError("");
   }, []);
+
+  const selectOrigin = useCallback((origin) => {
+    requestVersion.current++;
+    setPicking(false);
+    setIsFindingAddress(false);
+    setAddressError("");
+    onOriginChange(origin);
+  }, [onOriginChange]);
 
   function changeAddress(value) {
     requestVersion.current++;
-    setStartingPoint(value);
-    setSelectedPoint(null);
+    onAddressDraftChange(value);
     setPicking(false);
-    setFindingAddress(false);
+    setIsFindingAddress(false);
     setAddressError("");
   }
 
-  function clearStartingPoint() {
-    changeAddress("");
-    setMapAddress("");
-    setInputReset((value) => value + 1);
+  function chooseOnMap() {
+    requestVersion.current++;
+    setPicking(true);
+    setIsFindingAddress(false);
+    setAddressError("");
   }
 
-  async function showStartingAddress(event) {
-    event.preventDefault();
-    const address = startingPoint.trim();
-    if (!address) return;
-    if (!libraries) {
-      setMapAddress(address);
-      return;
-    }
+  function useBrowserLocation() {
     const version = ++requestVersion.current;
-    setInputReset((value) => value + 1);
     setPicking(false);
-    setFindingAddress(true);
+    setIsFindingAddress(false);
+    setAddressError("");
+    requestCurrentLocation((origin) => {
+      if (version === requestVersion.current) selectOrigin(origin);
+    });
+  }
+
+  async function findAddress(event) {
+    event.preventDefault();
+    const query = address.trim();
+    if (!libraries || !query) return;
+
+    const version = ++requestVersion.current;
+    setPicking(false);
+    setIsFindingAddress(true);
     setAddressError("");
     try {
-      const { results } = await new libraries.Geocoder().geocode({
-        address,
-        region: "lt",
-      });
+      const { results } = await new libraries.Geocoder().geocode({ address: query, region: "lt" });
       if (version !== requestVersion.current) return;
-      if (!results[0]?.geometry?.location) throw new Error("Address not found");
-      const {
-        formatted_address: label,
-        geometry: { location },
-      } = results[0];
-      selectStartingPoint({
-        address: label || address,
+      const location = results[0]?.geometry?.location;
+      if (!location) throw new Error("Address not found");
+      selectOrigin({
+        address: results[0].formatted_address || query,
         latitude: location.lat(),
         longitude: location.lng(),
       });
     } catch {
-      if (version === requestVersion.current)
-        setAddressError("Address not found.");
+      if (version === requestVersion.current) setAddressError("Address not found. Try a more specific address.");
     } finally {
-      if (version === requestVersion.current) setFindingAddress(false);
+      if (version === requestVersion.current) setIsFindingAddress(false);
     }
   }
 
+  const mapQuery = getStartingPointQuery(stops?.[0]) || getStartingPointQuery(point) || "Vilnius, Lithuania";
+  const embedParams = new URLSearchParams({ q: mapQuery, output: "embed" });
+
   return (
-    <Card className="h-fit border-primary/15 shadow-sm xl:sticky xl:top-5">
-      <CardHeader className="rounded-t-xl border-b bg-primary/[0.025]">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <Route className="size-4 text-primary" aria-hidden="true" />
-              <h2 className="font-semibold">Store map & directions</h2>
-            </div>
-          </div>
-          <Badge variant="outline">Google Maps</Badge>
+    <Card id="basket-trip" className="scroll-mt-24 gap-0 border-primary/20 py-0 shadow-sm">
+      <CardHeader className="gap-1 rounded-t-xl border-b bg-primary/[0.04] py-4">
+        <div className="flex items-center gap-2">
+          <Route className="size-4 text-primary" aria-hidden="true" />
+          <h2 className="font-semibold">Trip map</h2>
         </div>
+        <p className="text-sm text-muted-foreground">Choose where you’ll start your shopping trip.</p>
       </CardHeader>
-      <CardContent className="space-y-4 pt-5">
-        <form onSubmit={showStartingAddress}>
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <label className="text-sm font-medium" htmlFor="trip-start">
-              Trip starting point
-            </label>
-            <Button
-              variant="ghost"
-              size="xs"
-              type="button"
-              onClick={clearStartingPoint}
-            >
-              Clear
-            </Button>
-          </div>
-          <StartingPointInput
-            key={inputReset}
-            value={startingPoint}
-            selectedPoint={selectedPoint}
-            libraries={libraries}
-            bias={selectedPoint || currentLocation}
-            onChange={changeAddress}
-            onSelect={selectStartingPoint}
-          />
-          <div className="mt-3 flex flex-wrap gap-2">
-            {/* <Button
-              variant={picking ? "secondary" : "outline"}
-              size="sm"
-              type="button"
-              disabled={!libraries}
-              aria-pressed={picking && Boolean(libraries)}
-              onClick={() => {
-                requestVersion.current++;
-                setFindingAddress(false);
-                setInputReset((value) => value + 1);
-                setPicking((value) => !value);
-              }}
-            >
-              <MapPin aria-hidden="true" /> {picking ? "Cancel map selection" : "Choose on map"}
-            </Button> */}
-            <Button
-              variant="outline"
-              size="sm"
-              type="submit"
-              disabled={!startingPoint.trim() || findingAddress}
-            >
-              {findingAddress ? "Finding address…" : "Show address on map"}
-            </Button>
-          </div>
-          {addressError && (
-            <p role="alert" className="mt-2 text-xs text-destructive">
-              {addressError}
-            </p>
+      <CardContent className="space-y-4 py-4">
+        <form className="space-y-3" onSubmit={findAddress}>
+          {libraries && (
+            <div className="space-y-1.5">
+              <label htmlFor="trip-start" className="block text-sm font-medium">Starting point</label>
+              <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+                <StartingPointInput
+                  value={address}
+                  selectedPoint={addressDraft === null ? point : null}
+                  libraries={libraries}
+                  bias={point}
+                  onChange={changeAddress}
+                  onSelect={selectOrigin}
+                />
+                <Button type="submit" variant="outline" className="h-10" disabled={!address.trim() || isFindingAddress}>
+                  {isFindingAddress ? "Finding…" : "Find address"}
+                </Button>
+              </div>
+            </div>
           )}
+          <div className="flex flex-wrap gap-2">
+            {libraries && (
+              <Button type="button" size="sm" variant="outline" onClick={chooseOnMap} disabled={picking}>
+                <MapPin aria-hidden="true" /> Choose on map
+              </Button>
+            )}
+            <Button type="button" size="sm" variant="outline" onClick={useBrowserLocation} disabled={isRequesting}>
+              <LocateFixed aria-hidden="true" /> {isRequesting ? "Finding location…" : "Use my location"}
+            </Button>
+          </div>
+          {(addressError || locationError) && (
+            <p role="alert" className="text-sm text-destructive">{addressError || locationError}</p>
+          )}
+          {point && !point.address && <p className="text-sm text-muted-foreground">Current location selected.</p>}
         </form>
-
-        {mapsStatus !== "ready" && (
-          <p role="status" className="text-xs text-muted-foreground">
-            {mapsStatus === "loading"
-              ? "Loading Google Maps…"
-              : mapsError ||
-                "Address suggestions and map selection unavailable."}
-          </p>
-        )}
-
-        <div>
-          <p className="mb-2 text-sm font-medium">Transport mode</p>
-          <ToggleGroup
-            value={[transport]}
-            onValueChange={(value) => value[0] && setTransport(value[0])}
-            variant="outline"
-            size="sm"
-            spacing={0}
-            aria-label="Transport mode"
-            className="grid w-full grid-cols-3"
-          >
-            {transportModes.map(({ value, label, icon: Icon }) => (
-              <ToggleGroupItem
-                key={value}
-                value={value}
-                className="w-full justify-center gap-1.5"
-              >
-                <Icon className="size-3.5" aria-hidden="true" />
-                {label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </div>
 
         {libraries ? (
           <StartingPointMap
             libraries={libraries}
-            point={selectedPoint || currentLocation}
+            point={point}
+            stops={stops}
             picking={picking}
-            onPick={selectStartingPoint}
+            onPick={selectOrigin}
             onCancel={() => setPicking(false)}
             onError={reportError}
           />
         ) : (
-          <div className="h-80 overflow-hidden rounded-xl border bg-muted xl:h-96">
-            <iframe
-              title="Google Maps store map"
-              src={`https://www.google.com/maps?${new URLSearchParams({ q: mapQuery, output: "embed" })}`}
-              className="size-full border-0"
-              loading="lazy"
-              allowFullScreen
-              referrerPolicy="no-referrer-when-downgrade"
-            />
+          <div className="space-y-2">
+            <div className="h-72 overflow-hidden rounded-xl border bg-muted sm:h-84 xl:h-96">
+              <iframe
+                title="Google Maps trip map"
+                src={`https://www.google.com/maps?${embedParams}`}
+                className="size-full border-0"
+                loading="lazy"
+                allowFullScreen
+                referrerPolicy="no-referrer-when-downgrade"
+              />
+            </div>
+            <p role="status" className="text-xs text-muted-foreground">
+              {status === "loading" ? "Loading Google Maps…" : "Address search and map pin selection are unavailable."}
+            </p>
           </div>
         )}
-
-        <p className="text-xs text-muted-foreground">Example stops</p>
-        <div className="grid grid-cols-2 gap-2">
-          {exampleStops.map(({ name, query }, index) => (
-            <a
-              key={query}
-              href={`https://www.google.com/maps/search/?${new URLSearchParams({ api: "1", query })}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="rounded-lg border p-2.5 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
-            >
-              <div className="flex items-center gap-1.5 text-sm font-medium">
-                <Store className="size-3.5 text-primary" aria-hidden="true" />
-                {name}
-              </div>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Stop {index + 1}
-              </p>
-            </a>
-          ))}
-        </div>
-        <Button
-          className="w-full"
-          nativeButton={false}
-          render={
-            <a
-              href={`https://www.google.com/maps/dir/?${routeParams}`}
-              target="_blank"
-              rel="noopener noreferrer"
-            />
-          }
-        >
-          <Navigation aria-hidden="true" /> Open route in Google Maps
-        </Button>
       </CardContent>
     </Card>
   );

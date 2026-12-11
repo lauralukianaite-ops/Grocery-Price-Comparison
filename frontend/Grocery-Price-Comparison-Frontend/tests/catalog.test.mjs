@@ -10,11 +10,20 @@ import {
   getBestOffer,
   getDiscountPercentage,
   getProductDiscountPercentage,
+  getVisibleDiscountFlags,
 } from "../src/features/catalog/catalogProducts.js";
 import { getSeededProducts, getSeededStores } from "../src/features/catalog/seededProducts.js";
 
-test("catalog defaults to highest discount", () => {
-  assert.equal(parseCatalogSearchParams(new URLSearchParams()).sort, "discount-high");
+test("catalog opens with the highest discount unless a sort is selected", () => {
+  const emptyUrl = new URLSearchParams();
+  const defaultState = parseCatalogSearchParams(emptyUrl);
+  assert.equal(defaultState.sort, "discount-high");
+  assert.equal(buildCatalogSearchParams(emptyUrl, defaultState).has("sort"), false);
+
+  const alphabeticalUrl = new URLSearchParams("sort=name");
+  const alphabeticalState = parseCatalogSearchParams(alphabeticalUrl);
+  assert.equal(alphabeticalState.sort, "name");
+  assert.equal(buildCatalogSearchParams(emptyUrl, alphabeticalState).get("sort"), "name");
 });
 
 test("filters and descending name sorting round-trip through shareable URLs", () => {
@@ -106,6 +115,22 @@ test("the cheapest offer uses store ID to break price ties without changing the 
   assert.equal(getBestOffer(offers).storeId, 1);
   assert.deepEqual(offers, original);
   assert.equal(getBestOffer([]), null);
+});
+
+test("discount warnings only describe visible offers at the displayed prices", () => {
+  const offer = { storeId: 2, cost: 6, retailCost: 8 };
+  const visibleFlag = { ...offer, verdict: "Exaggerated" };
+  const excludedStoreFlag = { ...offer, storeId: 1, verdict: "False" };
+  const olderPriceFlag = { ...offer, cost: 5, verdict: "False" };
+  const olderRetailPriceFlag = { ...offer, retailCost: 7, verdict: "False" };
+  const realDiscount = { ...offer, verdict: "Real" };
+
+  assert.deepEqual(
+    getVisibleDiscountFlags({ offers: [offer] }, [
+      excludedStoreFlag, olderPriceFlag, olderRetailPriceFlag, realDiscount, visibleFlag,
+    ]),
+    [visibleFlag],
+  );
 });
 
 test("sample filters use only the selected stores' prices and discounts", () => {

@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { ArrowLeft, Clock3, Store } from "lucide-react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { Badge } from "../components/ui/badge";
@@ -9,12 +10,15 @@ import {
   formatPrice,
   formatUpdatedAt,
   getSeededProduct,
-  ProductPriceHistoryChart,
   ProductVisual,
 } from "../features/catalog";
 import { APP_ROUTES } from "../router/routes";
 import { cn } from "../lib/utils";
 import SimilarProducts from "../features/catalog/ui/SimilarProducts";
+import ProductPriceHistory from "../features/catalog/ui/ProductPriceHistory";
+import { getProductsByIds } from "../features/catalog/api/catalogApi";
+import { getDiscountFlagLabel, useDiscountChecks } from "../features/catalog/model/useDiscountChecks";
+import DiscountCheckNotice from "../features/catalog/ui/DiscountCheckNotice";
 
 function resolveProduct(productId, routeProduct) {
   const requestedId = String(productId);
@@ -26,22 +30,69 @@ function resolveProduct(productId, routeProduct) {
   return getSeededProduct(requestedId);
 }
 
+function StoreOfferCard({ offer, discountFlag }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">{offer.storeName}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <div className="flex items-baseline gap-2">
+          <span className="text-2xl font-semibold">{formatPrice(offer.cost)}</span>
+          {offer.retailCost > offer.cost && (
+            <span className="text-sm text-muted-foreground line-through">{formatPrice(offer.retailCost)}</span>
+          )}
+        </div>
+        {discountFlag && (
+          <p className="mt-1 text-xs font-medium text-destructive">{getDiscountFlagLabel(discountFlag)}</p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function ProductDetailPage() {
   const { productId } = useParams();
   const { state } = useLocation();
-  const product = resolveProduct(productId, state?.product);
+  const initialProduct = resolveProduct(productId, state?.product);
+  const canLoad = /^\d+$/.test(productId) && Number(productId) > 0 && Number(productId) <= 2147483647;
+  const [request, setRequest] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+  const requestKey = `${productId}:${attempt}`;
+
+  useEffect(() => {
+    if (initialProduct || !canLoad) return;
+    const controller = new AbortController();
+    getProductsByIds([productId], controller.signal)
+      .then(([product]) => {
+        if (!controller.signal.aborted) setRequest({ key: requestKey, product });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setRequest({ key: requestKey, failed: true });
+      });
+    return () => controller.abort();
+  }, [productId, initialProduct, canLoad, requestKey]);
+
+  const currentRequest = request?.key === requestKey ? request : null;
+  const product = initialProduct ?? currentRequest?.product;
+  const offers = product?.offers ?? [];
+  const checks = useDiscountChecks([product]);
 
   if (!product) {
+    const isLoading = canLoad && !currentRequest;
     return (
       <main
         id="main-content"
         tabIndex="-1"
         className="mx-auto w-full max-w-[var(--page-content-width)] px-4 py-16 text-center sm:px-6 lg:px-8 xl:px-10"
       >
-        <h1 className="text-3xl font-semibold tracking-tight">Product not found</h1>
-        <p className="mt-3 text-muted-foreground">
-          This product is not available in the current catalog.
-        </p>
+        <h1 className="text-3xl font-semibold tracking-tight">
+          {isLoading ? "Loading product…" : currentRequest?.failed ? "Could not load product" : "Product not found"}
+        </h1>
+        {currentRequest?.failed ? (
+          <button type="button" className={cn(buttonVariants(), "mt-6 mr-2")}
+            onClick={() => setAttempt((previous) => previous + 1)}>Retry</button>
+        ) : !isLoading && <p className="mt-3 text-muted-foreground">This product is not available in the current catalog.</p>}
         <Link
           className={cn(buttonVariants(), "mt-6")}
           to={APP_ROUTES.products}
@@ -52,8 +103,7 @@ export default function ProductDetailPage() {
     );
   }
 
-  const offers = product.offers ?? [];
-
+  const flagsByStore = new Map(checks.getCheck(product.id).flags.map((flag) => [flag.storeId, flag]));
   return (
     <main
       id="main-content"
@@ -124,26 +174,11 @@ export default function ProductDetailPage() {
           </Badge>
         </div>
 
+        <DiscountCheckNotice checks={checks} />
         {offers.length > 0 ? (
           <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {offers.map((offer) => (
-              <Card key={`${offer.storeId}-${offer.cost}`}>
-                <CardHeader>
-                  <CardTitle className="text-base">{offer.storeName}</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-2xl font-semibold">
-                      {formatPrice(offer.cost)}
-                    </span>
-                    {offer.retailCost > offer.cost && (
-                      <span className="text-sm text-muted-foreground line-through">
-                        {formatPrice(offer.retailCost)}
-                      </span>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
+              <StoreOfferCard key={offer.storeId} offer={offer} discountFlag={flagsByStore.get(offer.storeId)} />
             ))}
           </div>
         ) : (
@@ -157,7 +192,7 @@ export default function ProductDetailPage() {
 
       <SimilarProducts key={product.id} product={product} />
 
-      <ProductPriceHistoryChart priceHistory={product.priceHistory} />
+      <ProductPriceHistory key={product.id} product={product} />
     </main>
   );
 }

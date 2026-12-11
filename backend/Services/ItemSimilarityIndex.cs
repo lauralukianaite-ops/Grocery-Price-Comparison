@@ -1,59 +1,133 @@
+using System.Buffers;
+using backend.Common;
 using backend.Entities;
 using backend.Services.Interfaces;
 
 namespace backend.Services;
 
-internal record PrecomputedItem(
-    Item Item,
-    string NormalizedName,
-    HashSet<string> Trigrams
-);
-
 public class ItemSimilarityIndex : IItemSimilarityIndex
 {
     private static readonly char[] Separators = { ' ', ',', '-' };
+    private volatile IndexSnapshot? _snapshot;
 
-    private volatile List<PrecomputedItem> _indexedItems = new();
-    private readonly object _syncLock = new();
+    private sealed record IndexedItem(Item Item, string NormalizedName, int TrigramCount);
 
-    public void BuildOrUpdateIndex(IEnumerable<Item> items)
+    private sealed record IndexSnapshot(
+        IReadOnlyList<IndexedItem> Items,
+        IReadOnlyDictionary<string, List<int>> ItemsByTrigram);
+
+    public bool IsReady => _snapshot is not null;
+
+    public void BuildOrUpdateIndex(IEnumerable<Item> items, CancellationToken cancellationToken = default)
     {
-        var freshList = items.Select(item=>
+        var indexedItems = new List<IndexedItem>();
+        var itemsByTrigram = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+        foreach (var item in items)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var normalized = TextSimilarity.Normalize(item.Name);
             var trigrams = TextSimilarity.ExtractTrigrams(normalized);
-            return new PrecomputedItem(item,normalized,trigrams);
-        }).ToList();
+            var position = indexedItems.Count;
+            indexedItems.Add(new IndexedItem(item, normalized, trigrams.Count));
 
-        lock (_syncLock)
-        {
-            _indexedItems = freshList;
+            foreach (var trigram in trigrams)
+            {
+                if (!itemsByTrigram.TryGetValue(trigram, out var positions))
+                {
+                    positions = [];
+                    itemsByTrigram.Add(trigram, positions);
+                }
+
+                positions.Add(position);
+            }
         }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        _snapshot = new IndexSnapshot(indexedItems, itemsByTrigram);
     }
 
     public List<SimilarItemMatch> Find(string query, double threshold)
     {
-        var currentItems = _indexedItems;
+        var snapshot = _snapshot;
+        if (snapshot is null || snapshot.Items.Count == 0)
+            return [];
+
         var normalizedQuery = TextSimilarity.Normalize(query);
-
-        if(string.IsNullOrEmpty(normalizedQuery) || currentItems.Count == 0)
-            return new List<SimilarItemMatch>();
-
         var queryTrigrams = TextSimilarity.ExtractTrigrams(normalizedQuery);
-        var queryWords = normalizedQuery.Split(Separators, StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length > 2).ToArray();
+        if (queryTrigrams.Count == 0)
+            return [];
 
-        var results = new List<SimilarItemMatch>();
-
-        foreach(var precomputed in currentItems)
+        int[]? sharedCounts = null;
+        try
         {
-            bool containsWord = queryWords.Any(w => precomputed.NormalizedName.Contains(w, StringComparison.Ordinal));
-            double similarity = TextSimilarity.CalculateJaccard(queryTrigrams, precomputed.Trigrams);
-
-            if((similarity>0 && similarity >= threshold) || containsWord)
+            // A substring match for a word of at least three characters also shares a trigram.
+            foreach (var trigram in queryTrigrams)
             {
-                results.Add(new SimilarItemMatch(precomputed.Item,similarity));
+                if (!snapshot.ItemsByTrigram.TryGetValue(trigram, out var positions))
+                    continue;
+
+                if (sharedCounts is null)
+                {
+                    sharedCounts = ArrayPool<int>.Shared.Rent(snapshot.Items.Count);
+                    Array.Clear(sharedCounts, 0, snapshot.Items.Count);
+                }
+
+                foreach (var position in positions)
+                    sharedCounts[position]++;
             }
+
+            return sharedCounts is null
+                ? []
+                : ScoreMatches(snapshot.Items, sharedCounts, normalizedQuery, queryTrigrams.Count, threshold);
         }
-        return results.OrderByDescending(x => x.Score).ToList();
+        finally
+        {
+            if (sharedCounts is not null)
+                ArrayPool<int>.Shared.Return(sharedCounts);
+        }
     }
-};
+
+    private static List<SimilarItemMatch> ScoreMatches(
+        IReadOnlyList<IndexedItem> items, int[] sharedCounts, string normalizedQuery,
+        int queryTrigramCount, double threshold)
+    {
+        var queryWords = normalizedQuery.Split(Separators, StringSplitOptions.RemoveEmptyEntries)
+            .Where(word => word.Length >= 3)
+            .ToArray();
+        var matches = new List<(int Position, double Score)>();
+        for (var position = 0; position < items.Count; position++)
+        {
+            var sharedCount = sharedCounts[position];
+            if (sharedCount == 0)
+                continue;
+
+            var item = items[position];
+            var score = TextSimilarity.CalculateJaccard(queryTrigramCount, item.TrigramCount, sharedCount);
+            if (score >= threshold || ContainsQueryWord(item.NormalizedName, queryWords))
+                matches.Add((position, score));
+        }
+
+        matches.Sort(static (left, right) =>
+        {
+            var scoreOrder = right.Score.CompareTo(left.Score);
+            return scoreOrder != 0 ? scoreOrder : left.Position.CompareTo(right.Position);
+        });
+
+        var result = new List<SimilarItemMatch>(matches.Count);
+        foreach (var (position, score) in matches)
+            result.Add(new SimilarItemMatch(items[position].Item, score));
+
+        return result;
+    }
+
+    private static bool ContainsQueryWord(string normalizedName, string[] words)
+    {
+        foreach (var word in words)
+        {
+            if (normalizedName.Contains(word, StringComparison.Ordinal))
+                return true;
+        }
+
+        return false;
+    }
+}

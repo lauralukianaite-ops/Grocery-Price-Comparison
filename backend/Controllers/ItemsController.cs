@@ -1,7 +1,9 @@
 ﻿using backend.Repositories;
 using backend.Services;
+using backend.Authorization;
 using backend.Services.Interfaces;
 using backend.ValueObjects;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace backend.Controllers;
@@ -38,7 +40,8 @@ public class ItemsController : ControllerBase
         [FromQuery] string? storeIds = null,
         [FromQuery] decimal? minPrice = null,
         [FromQuery] decimal? maxPrice = null,
-        [FromQuery] bool discountedOnly = false)
+        [FromQuery] bool discountedOnly = false,
+        CancellationToken cancellationToken = default)
     {
         if (!CatalogRequestParser.TryParseStoreIds(storeIds, out var selectedStoreIds))
         {
@@ -62,7 +65,7 @@ public class ItemsController : ControllerBase
             MaxPrice: maxPrice,
             DiscountedOnly: discountedOnly);
 
-        return Ok(await _catalogService.GetCatalogAsync(catalogQuery));
+        return Ok(await _catalogService.GetCatalogAsync(catalogQuery, cancellationToken));
     }
 
     [HttpGet("{itemId:int}/price-history")]
@@ -76,9 +79,16 @@ public class ItemsController : ControllerBase
     [HttpGet("search/{itemName}")]
     public async Task<IActionResult> GetSimilarItems(
         string itemName,
-        [FromQuery] double threshold = ItemSimilarityService.DefaultThreshold)
+        [FromQuery] double threshold = ItemSimilarityService.DefaultThreshold,
+        CancellationToken cancellationToken = default)
     {
-        var similarItems = await _similarityService.GetSimilarItemsAsync(itemName, threshold);
+        if (!double.IsFinite(threshold) || threshold is < 0 or > 1)
+        {
+            ModelState.AddModelError(nameof(threshold), "Threshold must be a finite number between 0 and 1.");
+            return ValidationProblem(ModelState);
+        }
+
+        var similarItems = await _similarityService.GetSimilarItemsAsync(itemName, threshold, cancellationToken);
         return Ok(similarItems);
     }
 
@@ -90,14 +100,26 @@ public class ItemsController : ControllerBase
         return Ok(check);
     }
 
+    [HttpGet("discount-check")]
+    public async Task<IActionResult> GetDiscountChecks(
+        [FromQuery] int[] ids, [FromServices] IDiscountBatchLookup discountLookup, CancellationToken cancellationToken)
+    {
+        if (ids.Length is 0 or > CatalogService.MaximumPageSize || ids.Any(id => id <= 0))
+            return BadRequest($"Provide between 1 and {CatalogService.MaximumPageSize} positive item IDs.");
+
+        return Ok(await discountLookup.GetDiscountFlagsAsync(ids.Distinct().ToArray(), cancellationToken));
+    }
+
     [HttpGet("stores")]
     public async Task<IActionResult> GetStores() =>
         Ok(await _catalogService.GetStoresAsync());
 
     [HttpPost("refresh-index")]
-    public async Task<IActionResult> RefreshIndex()
+    [Authorize(Policy = SimilarityIndexAuthorization.Policy)]
+    public async Task<IActionResult> RefreshIndex(
+        [FromServices] IItemSimilarityIndexRefresher refresher, CancellationToken cancellationToken)
     {
-        await _similarityService.RefreshIndexAsync();
+        await refresher.RebuildIndexAsync(cancellationToken);
         return NoContent();
     }
 }

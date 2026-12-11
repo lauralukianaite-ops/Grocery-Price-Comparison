@@ -28,11 +28,28 @@ else
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(connectionString));
 
-builder.Services.AddTransient<IScraper, BarboraScraper>();
-builder.Services.AddTransient<IScraper, LastMileScraper>();
-builder.Services.AddTransient<IScraper, RimiScraper>();
+var scraper = Environment.GetEnvironmentVariable("SCRAPER")?.Trim();
+
+switch (scraper?.ToLowerInvariant())
+{
+    case "barbora":
+        builder.Services.AddTransient<IScraper, BarboraScraper>();
+        break;
+    case "lastmile":
+        builder.Services.AddTransient<IScraper, LastMileScraper>();
+        break;
+    case "rimi":
+        builder.Services.AddTransient<IScraper, RimiScraper>();
+        break;
+    case null:
+    case "":
+    default:
+        throw new InvalidOperationException(
+            $"Unknown SCRAPER value '{scraper}'. Use barbora, lastmile or rimi.");
+}
 builder.Services.AddTransient<IFileReader, DiskFileReader>();
 builder.Services.AddTransient<IStoreConfigLoader, StoreConfigLoader>();
+builder.Services.AddSingleton<IDatabaseRetryService, DatabaseRetryService>();
 builder.Services.AddHostedService<Worker>();
 
 var app = builder.Build();

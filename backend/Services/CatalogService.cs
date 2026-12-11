@@ -7,24 +7,27 @@ namespace backend.Services;
 
 public class CatalogService : ICatalogService
 {
-    private readonly IItemsRepository _itemsRepository;
+    public const int MaximumPageSize = 100;
+
+    private readonly ICatalogRepository _catalogRepository;
     private readonly IStoresRepository _storesRepository;
 
-    public CatalogService(IItemsRepository itemsRepository, IStoresRepository storesRepository)
+    public CatalogService(ICatalogRepository catalogRepository, IStoresRepository storesRepository)
     {
-        _itemsRepository = itemsRepository;
+        _catalogRepository = catalogRepository;
         _storesRepository = storesRepository;
     }
 
-    public async Task<PagedResponse<CatalogItemDto>> GetCatalogAsync(CatalogQuery query)
+    public async Task<PagedResponse<CatalogItemDto>> GetCatalogAsync(
+        CatalogQuery query, CancellationToken cancellationToken = default)
     {
         var normalized = query with
         {
             Page = Math.Max(query.Page, 1),
-            PageSize = Math.Clamp(query.PageSize, 1, 100)
+            PageSize = Math.Clamp(query.PageSize, 1, MaximumPageSize),
         };
 
-        var result = await _itemsRepository.GetCatalogPageAsync(normalized);
+        var result = await _catalogRepository.GetCatalogPageAsync(normalized, cancellationToken);
 
         var catalogItems = result.Items.Select(item => new CatalogItemDto(
             item.Id,
