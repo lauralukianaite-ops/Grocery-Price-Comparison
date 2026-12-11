@@ -33,6 +33,9 @@ public class WatchlistService : IWatchlistService
         // No target price is fine: the user is only watching the price and gets no alerts.
         if (targetPrice is not null && targetPrice <= 0)
             problems.Add("The target price must be more than 0.");
+        // The database keeps 2 decimals, so 1.999 would be saved as 2.00.
+        if (targetPrice is not null && decimal.Round(targetPrice.Value, 2) != targetPrice)
+            problems.Add("The target price can have at most 2 decimal places.");
 
         return problems;
     }

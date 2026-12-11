@@ -12,7 +12,7 @@ using backend.Data;
 namespace backend.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261210113146_AddWatchlistAndAlerts")]
+    [Migration("20261211134146_AddWatchlistAndAlerts")]
     partial class AddWatchlistAndAlerts
     {
         /// <inheritdoc />
@@ -40,6 +40,10 @@ namespace backend.Migrations
                         .HasColumnType("boolean");
 
                     b.Property<decimal>("Price")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<decimal?>("TargetPrice")
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
 

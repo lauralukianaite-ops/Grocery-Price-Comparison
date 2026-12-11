@@ -129,6 +129,7 @@ public class AppDbContext : DbContext
                 .HasForeignKey(a => a.WatchlistItemId)
                 .OnDelete(DeleteBehavior.Cascade);
             entity.Property(a => a.Price).HasPrecision(10, 2);
+            entity.Property(a => a.TargetPrice).HasPrecision(10, 2);
         });
 
         modelBuilder.Entity<SavedBasket>(entity =>

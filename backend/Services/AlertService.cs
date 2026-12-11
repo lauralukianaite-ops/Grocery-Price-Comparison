@@ -50,7 +50,7 @@ public class AlertService : IAlertService
                 watch.LastAlertedPrice = currentPrice.Cost;
                 alertedWatches.Add(watch);
                 if (watch.AppUser!.InAppAlertsEnabled)
-                    newAlerts.Add(new Alert { WatchlistItemId = watch.Id, Price = currentPrice.Cost });
+                    newAlerts.Add(new Alert { WatchlistItemId = watch.Id, Price = currentPrice.Cost, TargetPrice = watch.TargetPrice });
             }
         }
 
@@ -68,7 +68,7 @@ public class AlertService : IAlertService
                 a.WatchlistItem!.Item!.Name,
                 a.WatchlistItem.Store!.Name,
                 a.Price,
-                a.WatchlistItem.TargetPrice,
+                a.TargetPrice,
                 a.CreatedAt,
                 a.IsRead))
             .ToList();

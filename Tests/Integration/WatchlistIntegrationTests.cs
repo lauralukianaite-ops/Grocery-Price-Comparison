@@ -168,7 +168,7 @@ public class WatchlistIntegrationTests
         Assert.Null(Assert.Single(watches).CurrentPrice);
     }
 
-    // My milk watch alerted at 1.80 under target 2.00; the new target 1.50 is saved and that alert is forgotten.
+    // My milk watch already alerted at today's 1.29 under target 2.00; the new target 1.50 is saved and that alert is forgotten.
     [Fact]
     public async Task UpdateWatchlistItem_NewTarget_SavesItAndClearsLastAlert()
     {
@@ -184,7 +184,7 @@ public class WatchlistIntegrationTests
         Assert.Null(saved.LastAlertedPrice);
     }
 
-    // Saving the same target 2.00 again keeps the alert at 1.80, so it is not sent twice.
+    // Saving the same target 2.00 again keeps the alert at today's 1.29, so the next check does not send it again.
     [Fact]
     public async Task UpdateWatchlistItem_SameTarget_KeepsLastAlert()
     {
@@ -193,7 +193,21 @@ public class WatchlistIntegrationTests
         await _controller.UpdateWatchlistItem(watch.Id, new UpdateWatchlistItemDto(2.00m));
 
         var saved = await SavedData().WatchlistItems.SingleAsync();
-        Assert.Equal(1.80m, saved.LastAlertedPrice);
+        Assert.Equal(1.29m, saved.LastAlertedPrice);
+    }
+
+    // My milk watch alerted at 1.29 under target 2.00; after I change the target to 1.50 that alert still shows 2.00.
+    [Fact]
+    public async Task UpdateWatchlistItem_AfterAnAlert_AlertKeepsItsTarget()
+    {
+        var watch = await AddMyAlertedMilkWatch();
+        _context.Alerts.Add(new Alert { WatchlistItemId = watch.Id, Price = 1.29m, TargetPrice = 2.00m });
+        await _context.SaveChangesAsync();
+
+        await _controller.UpdateWatchlistItem(watch.Id, new UpdateWatchlistItemDto(1.50m));
+
+        var alerts = Assert.IsType<List<AlertDto>>(Assert.IsType<OkObjectResult>(await _controller.GetAlerts()).Value);
+        Assert.Equal(2.00m, Assert.Single(alerts).TargetPrice);
     }
 
     // Removing the target keeps the watch: from now on I only follow milk's price.
@@ -220,6 +234,20 @@ public class WatchlistIntegrationTests
 
         var problems = Assert.IsType<List<string>>(Assert.IsType<BadRequestObjectResult>(result).Value);
         Assert.Equal(new[] { "The target price must be more than 0." }, problems);
+        var saved = await SavedData().WatchlistItems.SingleAsync();
+        Assert.Equal(2.00m, saved.TargetPrice);
+    }
+
+    // The database keeps 2 decimals, so a target of 1.999 is rejected and 2.00 stays.
+    [Fact]
+    public async Task UpdateWatchlistItem_TargetWithThreeDecimals_ReturnsBadRequestWithoutSaving()
+    {
+        var watch = await AddMyAlertedMilkWatch();
+
+        var result = await _controller.UpdateWatchlistItem(watch.Id, new UpdateWatchlistItemDto(1.999m));
+
+        var problems = Assert.IsType<List<string>>(Assert.IsType<BadRequestObjectResult>(result).Value);
+        Assert.Equal(new[] { "The target price can have at most 2 decimal places." }, problems);
         var saved = await SavedData().WatchlistItems.SingleAsync();
         Assert.Equal(2.00m, saved.TargetPrice);
     }
@@ -274,8 +302,8 @@ public class WatchlistIntegrationTests
     {
         await _controller.AddWatchlistItem(new AddWatchlistItemDto(Milk, Maxima, 2.00m));
         var watch = await _context.WatchlistItems.SingleAsync();
-        _context.Alerts.Add(new Alert { WatchlistItemId = watch.Id, Price = 1.80m, CreatedAt = DateTime.UtcNow.AddDays(-2), IsRead = true });
-        _context.Alerts.Add(new Alert { WatchlistItemId = watch.Id, Price = 1.50m, CreatedAt = DateTime.UtcNow });
+        _context.Alerts.Add(new Alert { WatchlistItemId = watch.Id, Price = 1.80m, TargetPrice = 2.00m, CreatedAt = DateTime.UtcNow.AddDays(-2), IsRead = true });
+        _context.Alerts.Add(new Alert { WatchlistItemId = watch.Id, Price = 1.50m, TargetPrice = 2.00m, CreatedAt = DateTime.UtcNow });
         await _context.SaveChangesAsync();
 
         var result = await _controller.GetAlerts();
@@ -388,12 +416,12 @@ public class WatchlistIntegrationTests
         Assert.True(user.InAppAlertsEnabled);
     }
 
-    // My milk watch at Maxima with target 2.00 that already alerted at 1.80.
+    // My milk watch at Maxima with target 2.00 that already alerted at today's price, 1.29.
     private async Task<WatchlistItem> AddMyAlertedMilkWatch()
     {
         await _controller.AddWatchlistItem(new AddWatchlistItemDto(Milk, Maxima, 2.00m));
         var watch = await _context.WatchlistItems.SingleAsync();
-        watch.LastAlertedPrice = 1.80m;
+        watch.LastAlertedPrice = 1.29m;
         await _context.SaveChangesAsync();
         return watch;
     }

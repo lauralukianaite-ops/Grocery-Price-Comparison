@@ -51,6 +51,7 @@ public class AlertCheckIntegrationTests
         var alert = await saved.Alerts.SingleAsync();
         Assert.Equal(watch.Id, alert.WatchlistItemId);
         Assert.Equal(1.80m, alert.Price);
+        Assert.Equal(2.00m, alert.TargetPrice);
         Assert.Equal(1.80m, (await saved.WatchlistItems.SingleAsync()).LastAlertedPrice);
     }
 

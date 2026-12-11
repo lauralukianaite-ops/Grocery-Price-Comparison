@@ -40,6 +40,10 @@ namespace backend.Migrations
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
 
+                    b.Property<decimal?>("TargetPrice")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
                     b.Property<int>("WatchlistItemId")
                         .HasColumnType("integer");
 
