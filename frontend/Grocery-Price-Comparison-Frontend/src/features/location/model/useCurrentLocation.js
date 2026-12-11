@@ -34,7 +34,7 @@ export function useCurrentLocation() {
   const [status, setStatus] = useState("idle");
   const [error, setError] = useState("");
 
-  const requestCurrentLocation = useCallback(() => {
+  const requestCurrentLocation = useCallback((onLocation) => {
     if (!navigator.geolocation) {
       setStatus("error");
       setError("Location services are not supported by this browser.");
@@ -46,12 +46,14 @@ export function useCurrentLocation() {
 
     navigator.geolocation.getCurrentPosition(
       (position) => {
-        saveCurrentLocation({
+        const location = {
           latitude: Number(position.coords.latitude.toFixed(6)),
           longitude: Number(position.coords.longitude.toFixed(6)),
           accuracy: Math.round(position.coords.accuracy),
           savedAt: new Date().toISOString(),
-        });
+        };
+        saveCurrentLocation(location);
+        if (typeof onLocation === "function") onLocation(location);
         setStatus("success");
       },
       (locationError) => {
