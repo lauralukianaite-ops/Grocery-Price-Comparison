@@ -42,6 +42,22 @@ public class WatchlistController : ControllerBase
         return Ok(watches);
     }
 
+    [HttpPut("{watchlistItemId:int}")]
+    public async Task<IActionResult> UpdateWatchlistItem(int watchlistItemId, [FromBody] UpdateWatchlistItemDto request)
+    {
+        var user = await _userService.GetOrCreateCurrentUserAsync(User);
+
+        var problems = _watchlistService.FindTargetPriceProblems(request.TargetPrice);
+        if (problems.Count > 0)
+            return BadRequest(problems);
+
+        var watch = await _watchlistService.UpdateWatchlistItemAsync(user.Id, watchlistItemId, request);
+        if (watch is null)
+            return NotFound();
+
+        return Ok(watch);
+    }
+
     [HttpDelete("{watchlistItemId:int}")]
     public async Task<IActionResult> DeleteWatchlistItem(int watchlistItemId)
     {

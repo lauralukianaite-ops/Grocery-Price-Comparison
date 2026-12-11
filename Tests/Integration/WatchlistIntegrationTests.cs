@@ -168,6 +168,78 @@ public class WatchlistIntegrationTests
         Assert.Null(Assert.Single(watches).CurrentPrice);
     }
 
+    // My milk watch alerted at 1.80 under target 2.00; the new target 1.50 is saved and that alert is forgotten.
+    [Fact]
+    public async Task UpdateWatchlistItem_NewTarget_SavesItAndClearsLastAlert()
+    {
+        var watch = await AddMyAlertedMilkWatch();
+
+        var result = await _controller.UpdateWatchlistItem(watch.Id, new UpdateWatchlistItemDto(1.50m));
+
+        var response = Assert.IsType<WatchlistItemDto>(Assert.IsType<OkObjectResult>(result).Value);
+        Assert.Equal(1.50m, response.TargetPrice);
+        Assert.Equal(1.29m, response.CurrentPrice);
+        var saved = await SavedData().WatchlistItems.SingleAsync();
+        Assert.Equal(1.50m, saved.TargetPrice);
+        Assert.Null(saved.LastAlertedPrice);
+    }
+
+    // Saving the same target 2.00 again keeps the alert at 1.80, so it is not sent twice.
+    [Fact]
+    public async Task UpdateWatchlistItem_SameTarget_KeepsLastAlert()
+    {
+        var watch = await AddMyAlertedMilkWatch();
+
+        await _controller.UpdateWatchlistItem(watch.Id, new UpdateWatchlistItemDto(2.00m));
+
+        var saved = await SavedData().WatchlistItems.SingleAsync();
+        Assert.Equal(1.80m, saved.LastAlertedPrice);
+    }
+
+    // Removing the target keeps the watch: from now on I only follow milk's price.
+    [Fact]
+    public async Task UpdateWatchlistItem_EmptyTarget_KeepsWatchWithoutTarget()
+    {
+        var watch = await AddMyAlertedMilkWatch();
+
+        var result = await _controller.UpdateWatchlistItem(watch.Id, new UpdateWatchlistItemDto(null));
+
+        Assert.IsType<OkObjectResult>(result);
+        var saved = await SavedData().WatchlistItems.SingleAsync();
+        Assert.Null(saved.TargetPrice);
+        Assert.Null(saved.LastAlertedPrice);
+    }
+
+    // A target of 0 can never be reached, so it is rejected and 2.00 stays.
+    [Fact]
+    public async Task UpdateWatchlistItem_TargetPriceZero_ReturnsBadRequestWithoutSaving()
+    {
+        var watch = await AddMyAlertedMilkWatch();
+
+        var result = await _controller.UpdateWatchlistItem(watch.Id, new UpdateWatchlistItemDto(0m));
+
+        var problems = Assert.IsType<List<string>>(Assert.IsType<BadRequestObjectResult>(result).Value);
+        Assert.Equal(new[] { "The target price must be more than 0." }, problems);
+        var saved = await SavedData().WatchlistItems.SingleAsync();
+        Assert.Equal(2.00m, saved.TargetPrice);
+    }
+
+    // Another user's bread watch cannot be changed by me, so its target stays 0.80.
+    [Fact]
+    public async Task UpdateWatchlistItem_OtherUsersWatch_ReturnsNotFoundAndKeepsTarget()
+    {
+        var otherUser = AddOtherUser();
+        var othersWatch = new WatchlistItem { AppUserId = otherUser.Id, ItemId = Bread, StoreId = Iki, TargetPrice = 0.80m };
+        _context.WatchlistItems.Add(othersWatch);
+        await _context.SaveChangesAsync();
+
+        var result = await _controller.UpdateWatchlistItem(othersWatch.Id, new UpdateWatchlistItemDto(0.50m));
+
+        Assert.IsType<NotFoundResult>(result);
+        var saved = await SavedData().WatchlistItems.SingleAsync();
+        Assert.Equal(0.80m, saved.TargetPrice);
+    }
+
     // Deleting my own milk watch removes it.
     [Fact]
     public async Task DeleteWatchlistItem_OwnWatch_ReturnsNoContentAndRemovesIt()
@@ -314,6 +386,16 @@ public class WatchlistIntegrationTests
         var user = await SavedData().AppUsers.SingleAsync();
         Assert.False(user.EmailAlertsEnabled);
         Assert.True(user.InAppAlertsEnabled);
+    }
+
+    // My milk watch at Maxima with target 2.00 that already alerted at 1.80.
+    private async Task<WatchlistItem> AddMyAlertedMilkWatch()
+    {
+        await _controller.AddWatchlistItem(new AddWatchlistItemDto(Milk, Maxima, 2.00m));
+        var watch = await _context.WatchlistItems.SingleAsync();
+        watch.LastAlertedPrice = 1.80m;
+        await _context.SaveChangesAsync();
+        return watch;
     }
 
     private AppUser AddOtherUser()
