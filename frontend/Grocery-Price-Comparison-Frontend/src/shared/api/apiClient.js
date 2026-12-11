@@ -12,23 +12,33 @@ function getApiUrl(path) {
   return `${baseUrl.replace(/\/$/, "")}${path}`;
 }
 
+async function readValidationMessage(response) {
+  const mediaType = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
+  if (mediaType !== "application/json" && mediaType !== "application/problem+json") {
+    return "";
+  }
+
+  const body = await response.json().catch((error) => {
+    if (error.name === "AbortError") throw error;
+    return null;
+  });
+  const messages = Array.isArray(body)
+    ? body
+    : Object.values(body?.errors ?? {}).filter(Array.isArray).flat();
+
+  return messages
+    .filter((message) => typeof message === "string")
+    .map((message) => message.trim())
+    .filter(Boolean)
+    .join(" ");
+}
+
 async function request(path, options) {
   const response = await fetch(getApiUrl(path), options);
 
   if (!response.ok) {
-    const body = await response.text();
-    let details;
-    try {
-      details = JSON.parse(body);
-    } catch {
-      details = body;
-    }
-    const message = Array.isArray(details)
-      ? details.join(" ")
-      : typeof details === "string"
-        ? details
-        : Object.values(details?.errors ?? {}).flat().join(" ") || details?.detail || details?.title;
-    throw new Error(message || details?.message || `Request failed (${response.status}).`);
+    const message = response.status === 400 ? await readValidationMessage(response) : "";
+    throw new Error(message || `Request failed (${response.status}).`);
   }
 
   if (response.status === 204) {
