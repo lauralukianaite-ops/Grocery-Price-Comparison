@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using backend.DTOs;
 using backend.Enums;
+using backend.ValueObjects;
 
 namespace backend.Services.Interfaces;
 
