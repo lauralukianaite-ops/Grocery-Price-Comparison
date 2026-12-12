@@ -86,6 +86,7 @@ builder.Services.AddCors(options =>
 });
 
 builder.Services.AddOpenApi();
+builder.Services.AddProblemDetails();
 builder.Services.AddControllers()
     .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddHttpClient<IDistanceProvider, GoogleDistanceProvider>();
@@ -122,6 +123,12 @@ if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 }
+
+// A crash answers a JSON 500 without the stack trace; development keeps its detailed error page.
+if (!app.Environment.IsDevelopment())
+    app.UseExceptionHandler();
+// Answers that have no body of their own, such as the 401 and 403 from the token check, get the same JSON shape.
+app.UseStatusCodePages();
 
 app.UseHttpsRedirection();
 app.UseCors(FrontendCors);
