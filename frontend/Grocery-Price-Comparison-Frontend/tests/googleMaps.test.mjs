@@ -1,7 +1,26 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { getCoordinates, getStartingPointQuery, resolvePlacePrediction, reverseGeocodePoint } from "../src/features/location/api/googleMaps.js";
-import { getBasketBranchDirections, getBasketDirections, getBasketStops } from "../src/features/basket/model/basketTravel.js";
+import {
+  getBasketBranchDirections, getBasketDirections, getBasketStops,
+  getTravelRequest, getTravelStartingPointProblem, initialTravelSettings,
+} from "../src/features/basket/model/basketTravel.js";
+
+test("travel requires a confirmed starting point with valid coordinates", () => {
+  const travel = { ...initialTravelSettings, enabled: true };
+  const point = { address: "Vilnius", latitude: 0, longitude: 0 };
+
+  assert.match(getTravelStartingPointProblem(travel, null), /Choose a starting point/);
+  assert.match(getTravelStartingPointProblem(travel, { address: "Vilnius" }), /Choose a starting point/);
+  assert.match(getTravelStartingPointProblem(travel, point, "Kaunas"), /Confirm the starting address/);
+  assert.match(getTravelStartingPointProblem(travel, point, " "), /Choose a starting point/);
+  assert.equal(getTravelStartingPointProblem(travel, point, "Vilnius"), null);
+});
+
+test("turning off travel allows grocery calculations with an unconfirmed address", () => {
+  assert.equal(getTravelStartingPointProblem(initialTravelSettings, null, "Vilnius"), null);
+  assert.deepEqual(getTravelRequest(initialTravelSettings, null), {});
+});
 
 test("basket directions return to the starting point for single and multi-store trips", () => {
   const start = { latitude: 54.68, longitude: 25.27 };

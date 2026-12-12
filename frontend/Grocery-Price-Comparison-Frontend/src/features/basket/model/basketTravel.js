@@ -1,6 +1,17 @@
 import { getCoordinates, getStartingPointQuery } from "../../location/api/googleMaps.js";
 
 export const initialTravelSettings = { enabled: false, mode: "rate", rate: "0.20", consumption: "", fuelPrice: "", maxKm: "100" };
+const missingStartingPoint = "Choose a starting point to include travel.";
+
+export function getTravelStartingPointProblem(settings, point, addressDraft = null) {
+  if (!settings.enabled) return null;
+
+  if (addressDraft !== null && addressDraft !== (point?.address ?? "")) {
+    return addressDraft.trim() ? "Confirm the starting address before calculating travel." : missingStartingPoint;
+  }
+
+  return getCoordinates(point) ? null : missingStartingPoint;
+}
 
 function readNumber(value) {
   return value.trim() ? Number(value) : NaN;
@@ -10,7 +21,7 @@ export function getTravelRequest(settings, location) {
   if (!settings.enabled) return {};
 
   const coordinates = getCoordinates(location);
-  if (!coordinates) throw new Error("Choose a starting location to include travel.");
+  if (!coordinates) throw new Error(missingStartingPoint);
   const inputs = settings.mode === "rate" ? [settings.rate] : [settings.consumption, settings.fuelPrice];
   const values = inputs.map(readNumber);
   if (values.some((value) => !Number.isFinite(value) || value < 0)) {

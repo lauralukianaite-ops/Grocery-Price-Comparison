@@ -4,7 +4,7 @@ import { readSavedTravelOverrides } from "../features/account/userTravelSettings
 import BasketResultPanel from "../features/basket/ui/BasketResultPanel";
 import BasketRoutePanel from "../features/basket/ui/BasketRoutePanel";
 import BasketTravelSettings from "../features/basket/ui/BasketTravelSettings";
-import { getBasketStops, initialTravelSettings } from "../features/basket/model/basketTravel";
+import { getBasketStops, getTravelStartingPointProblem, initialTravelSettings } from "../features/basket/model/basketTravel";
 import { useBasketCalculation } from "../features/basket/model/useBasketCalculation";
 import { useLocationStore } from "../features/location";
 import {
@@ -44,11 +44,8 @@ function BasketDraft({ items }) {
   const estimatedTotal = getBasketEstimatedTotal(basketProducts.lines);
 
   const origin = startingPoint ?? location;
-  const hasUnconfirmedAddress = addressDraft !== null && addressDraft !== (origin?.address ?? "");
-  const travelOrigin = travel.enabled && !hasUnconfirmedAddress ? origin : null;
-  const calculationBlock = travel.enabled && hasUnconfirmedAddress
-    ? "Confirm the starting address before calculating travel."
-    : null;
+  const calculationBlock = getTravelStartingPointProblem(travel, origin, addressDraft);
+  const travelOrigin = travel.enabled && !calculationBlock ? origin : null;
   const { calculate, result, error, isLoading } = useBasketCalculation({
     items, travel, location: travelOrigin, maximumStores, onExclusionsChange: setExcludedProductIds,
     strictness,
@@ -88,6 +85,7 @@ function BasketDraft({ items }) {
             error={error}
             startingPoint={travelOrigin}
             onCalculate={() => calculate(excludedProductIds)}
+            onDisableTravel={() => setTravel((previous) => ({ ...previous, enabled: false }))}
             onExclude={(itemId) => calculate([...new Set([...excludedProductIds, itemId])])}
             bannedCount={excludedProductIds.length}
             onResetExclusions={() => calculate([])}

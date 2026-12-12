@@ -1,4 +1,5 @@
 import { LoaderCircle, Navigation, Sparkles } from "lucide-react";
+import { useId, useRef } from "react";
 import { Button, buttonVariants } from "../../../components/ui/button";
 import { Card, CardContent, CardHeader } from "../../../components/ui/card";
 import { getBasketDirections } from "../model/basketTravel";
@@ -7,9 +8,11 @@ import CopyBasketLink from "./CopyBasketLink";
 
 export default function BasketResultPanel({
   result, isLoading, error, calculationBlock, includeTravel,
-  onCalculate, startingPoint, onExclude, bannedCount = 0, onResetExclusions,
+  onCalculate, onDisableTravel, startingPoint, onExclude, bannedCount = 0, onResetExclusions,
   strictness, onStrictnessChange,
 }) {
+  const calculationBlockId = useId();
+  const calculateButton = useRef(null);
   const stopCount = result?.stops?.length ?? 0;
   const routeDirections = stopCount > 0 ? getBasketDirections(startingPoint, result) : null;
   const storeLabel = stopCount > 1 ? `${stopCount} stores` : result?.storeName;
@@ -17,6 +20,11 @@ export default function BasketResultPanel({
     ? "Calculating…"
     : result ? "Recalculate basket" : includeTravel ? "Calculate basket" : "Calculate cheapest basket";
   const calculateDisabled = isLoading || Boolean(calculationBlock);
+
+  function turnOffTravel() {
+    onDisableTravel();
+    requestAnimationFrame(() => calculateButton.current?.focus());
+  }
 
   return (
     <Card className="gap-0 border-primary/25 py-0 shadow-sm" aria-busy={isLoading}>
@@ -44,10 +52,18 @@ export default function BasketResultPanel({
                 <option value="strict">Strict</option>
               </select>
             </label>
-            <a className={buttonVariants({ variant: "outline", className: "lg:hidden" })} href="#basket-trip">
-              Trip map
-            </a>
-            <Button type="button" disabled={calculateDisabled} onClick={onCalculate}>
+            {!calculationBlock && (
+              <a className={buttonVariants({ variant: "outline", className: "lg:hidden" })} href="#basket-trip">
+                Trip map
+              </a>
+            )}
+            <Button
+              ref={calculateButton}
+              type="button"
+              disabled={calculateDisabled}
+              aria-describedby={calculationBlock ? calculationBlockId : undefined}
+              onClick={onCalculate}
+            >
               {isLoading && <LoaderCircle className="animate-spin" aria-hidden="true" />}
               {calculateLabel}
             </Button>
@@ -60,7 +76,21 @@ export default function BasketResultPanel({
             <p role="status" className="text-sm text-muted-foreground">Checking current prices{includeTravel ? " and routes" : ""}…</p>
           )}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-          {calculationBlock && <p role="status" className="text-sm text-muted-foreground">{calculationBlock}</p>}
+          {calculationBlock && (
+            <div className="space-y-2">
+              <p id={calculationBlockId} role="status" className="text-sm text-muted-foreground">{calculationBlock}</p>
+              <div className="flex flex-wrap gap-2">
+                <a className={buttonVariants({ variant: "outline", size: "sm" })} href="#basket-trip-start">
+                  Go to starting point
+                </a>
+                {onDisableTravel && (
+                  <Button type="button" variant="ghost" size="sm" onClick={turnOffTravel}>
+                    Turn off travel
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
           {result && (
             <BasketResultDetails
               key={result.id}

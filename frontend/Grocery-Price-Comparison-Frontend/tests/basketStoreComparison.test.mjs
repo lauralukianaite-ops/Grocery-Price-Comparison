@@ -121,6 +121,22 @@ test("the draft estimate explains that grocery prices can come from different st
   assert.match(html, /Groceries.*1,39\s€.*Prices can come from different stores\./);
 });
 
+test("a blocked travel calculation links to the starting point and offers grocery-only calculation", () => {
+  const calculationBlock = "Choose a starting point to include travel.";
+  const html = renderInRouter(BasketResultPanel, {
+    calculationBlock,
+    includeTravel: true,
+    onCalculate() {},
+    onDisableTravel() {},
+  });
+
+  const [, messageId] = html.match(/<button[^>]*disabled[^>]*aria-describedby="([^"]+)"[^>]*>Calculate basket/);
+  assert.ok(html.includes(`id="${messageId}" role="status"`));
+  assert.ok(html.includes(calculationBlock));
+  assert.match(html, /href="#basket-trip-start"[^>]*>Go to starting point/);
+  assert.match(html, /Turn off travel<\/button>/);
+});
+
 test("a response without alternatives still displays the basket", () => {
   const html = renderResult(basket);
 
