@@ -4,7 +4,7 @@ import { getTravelRequest } from "./basketTravel";
 
 const CALCULATION_TIMEOUT_MS = 30_000;
 
-function toBasketRequest(items, excludedProductIds, maximumStores, travel, location) {
+function toBasketRequest({ items, excludedProductIds, travel, location, strictness }) {
   const requestItems = items.map(({ productId, quantity }) => ({
     itemId: /^\d+$/.test(productId) ? Number(productId) : null,
     quantity,
@@ -15,13 +15,13 @@ function toBasketRequest(items, excludedProductIds, maximumStores, travel, locat
   return {
     items: requestItems,
     bannedIds: excludedProductIds,
-    maximumStores,
+    strictness,
     ...getTravelRequest(travel, location),
   };
 }
 
-export function useBasketCalculation({ items, travel, location, maximumStores, onExclusionsChange }) {
-  const key = JSON.stringify([items, travel, location, maximumStores]);
+export function useBasketCalculation({ items, travel, location, maximumStores, strictness = "normal", onExclusionsChange }) {
+  const key = JSON.stringify([items, travel, location, maximumStores, strictness]);
   const [state, setState] = useState({ key, status: "idle" });
   const pendingRequest = useRef(null);
 
@@ -40,7 +40,7 @@ export function useBasketCalculation({ items, travel, location, maximumStores, o
 
     let request;
     try {
-      request = toBasketRequest(items, excludedProductIds, maximumStores, travel, location);
+      request = toBasketRequest({ items, excludedProductIds, travel, location, strictness });
     } catch (error) {
       setState({ key, status: "error", error: error.message });
       return;

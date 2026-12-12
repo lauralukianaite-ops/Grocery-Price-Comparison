@@ -6,5 +6,12 @@ export function calculateBasket(request, signal) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(request),
     signal,
+  }).catch((error) => {
+    if (error.status !== 422) throw error;
+
+    throw new Error(
+      "No complete basket found. Try broader matching, changing the items, or adjusting travel settings.",
+      { cause: error },
+    );
   });
 }

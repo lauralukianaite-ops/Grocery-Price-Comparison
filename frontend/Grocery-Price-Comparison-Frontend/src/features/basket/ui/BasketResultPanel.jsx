@@ -7,6 +7,7 @@ import CopyBasketLink from "./CopyBasketLink";
 export default function BasketResultPanel({
   result, isLoading, error, calculationBlock, includeTravel,
   onCalculate, directions, onExclude, bannedCount = 0, onResetExclusions,
+  strictness, onStrictnessChange,
 }) {
   const stopCount = result?.stops?.length ?? 0;
   const storeLabel = stopCount > 1 ? `${stopCount} stores` : result?.storeName;
@@ -29,6 +30,18 @@ export default function BasketResultPanel({
         </div>
         {onCalculate && (
           <div className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-2 text-sm font-medium">
+              Product matching
+              <select
+                className="h-8 rounded-md border bg-background px-2 focus-visible:ring-2 focus-visible:ring-ring"
+                value={strictness}
+                onChange={(event) => onStrictnessChange(event.target.value)}
+              >
+                <option value="broad">Broad</option>
+                <option value="normal">Normal</option>
+                <option value="strict">Strict</option>
+              </select>
+            </label>
             <a className={buttonVariants({ variant: "outline", className: "lg:hidden" })} href="#basket-trip">
               Trip map
             </a>
