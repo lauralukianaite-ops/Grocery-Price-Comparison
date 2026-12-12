@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using backend.DTOs;
 using backend.Entities;
+using backend.Enums;
 using backend.Repositories;
 using backend.Services.Interfaces;
 
@@ -18,6 +19,7 @@ public sealed class ItemSimilarityIndexRefresher(
     private Task? _activeBuild;
     private bool _disposed;
     private volatile BuildProgress? _progress;
+    private volatile SimilarityIndexStartupPhase _startupPhase;
 
     private sealed record BuildProgress(string Phase, long StartedAt, int Processed = 0, int Total = 0);
 
@@ -25,11 +27,22 @@ public sealed class ItemSimilarityIndexRefresher(
     {
         var progress = _progress;
         if (index.IsReady) return new(true);
-        if (progress is null) return new(false);
+        if (progress is null)
+        {
+            var phase = _startupPhase switch
+            {
+                SimilarityIndexStartupPhase.Starting => "starting",
+                SimilarityIndexStartupPhase.Retrying => "retrying",
+                _ => null
+            };
+            return new(false, phase);
+        }
 
         var elapsedSeconds = Stopwatch.GetElapsedTime(progress.StartedAt).TotalSeconds;
         return new(false, progress.Phase, EstimateRemainingSeconds(progress, elapsedSeconds));
     }
+
+    public void SetStartupPhase(SimilarityIndexStartupPhase phase) => _startupPhase = phase;
 
     public Task EnsureIndexReadyAsync(CancellationToken cancellationToken) =>
         WaitForBuildAsync(skipIfReady: true, cancellationToken);

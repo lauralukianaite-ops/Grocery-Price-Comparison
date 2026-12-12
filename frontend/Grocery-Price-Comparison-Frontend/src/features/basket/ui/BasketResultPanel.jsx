@@ -45,7 +45,7 @@ export default function BasketResultPanel({
           )}
           {isPreparing && (
             <p role="status" className="text-sm text-muted-foreground">
-              {catalog ? "Basket calculation is taking longer while we prepare current prices." : "Checking whether basket prices are ready…"}
+              {getPreparationMessage(catalog)}
               {catalog?.estimatedSecondsRemaining != null && (
                 <> Estimated {catalog.phase === "loading" ? "catalog load" : "index build"} time remaining: {formatWait(catalog.estimatedSecondsRemaining)}.</>
               )}
@@ -74,6 +74,12 @@ export default function BasketResultPanel({
       )}
     </Card>
   );
+}
+
+function getPreparationMessage(catalog) {
+  if (!catalog) return "Checking whether basket prices are ready…";
+  if (catalog.phase === "retrying") return "Preparing basket prices is taking longer. We’ll retry loading the catalog.";
+  return "Basket calculation is taking longer while we prepare current prices.";
 }
 
 function formatWait(seconds) {
