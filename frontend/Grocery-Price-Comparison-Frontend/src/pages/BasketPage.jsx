@@ -24,11 +24,13 @@ export default function BasketPage() {
 function BasketDraft({ items }) {
   const [travel, setTravel] = useState(initialTravelSettings);
   const maximumStores = 1;
-  const [strictness, setStrictness] = useState("normal");
-  const [excludedProductIds, setExcludedProductIds] = useState([]);
   const [startingPoint, setStartingPoint] = useState(null);
   const [addressDraft, setAddressDraft] = useState(null);
   const location = useLocationStore((state) => state.currentLocation);
+  const strictness = useBasketStore((state) => state.strictness);
+  const setStrictness = useBasketStore((state) => state.setStrictness);
+  const excludedProductIds = useBasketStore((state) => state.excludedProductIds);
+  const setExcludedProductIds = useBasketStore((state) => state.setExcludedProductIds);
   const itemCount = useBasketStore(selectBasketItemCount);
   const clearBasket = useBasketStore((state) => state.clearBasket);
   const updateProductQuantity = useBasketStore((state) => state.updateProductQuantity);

@@ -1,14 +1,61 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
+} from "../components/ui/alert-dialog";
 import { Button, buttonVariants } from "../components/ui/button";
-import { getBasketResult } from "../features/basket/api/basketSnapshotApi";
 import { Card, CardContent, CardHeader } from "../components/ui/card";
+import { useBasketStore } from "../features/basket";
+import { getBasketResult } from "../features/basket/api/basketSnapshotApi";
 import BasketResultDetails from "../features/basket/ui/BasketResultDetails";
 import CopyBasketLink from "../features/basket/ui/CopyBasketLink";
 import { APP_ROUTES } from "../router/routes";
 import NotFoundPage from "./NotFoundPage";
 
 const BASKET_ID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+
+function EditBasketCopy({ basket }) {
+  const navigate = useNavigate();
+  const hasDraft = useBasketStore((state) => state.items.length > 0);
+  const copyBasket = useBasketStore((state) => state.copyBasket);
+  const [copyError, setCopyError] = useState(false);
+
+  if (!basket.requestItems?.length) return null;
+
+  function editCopy() {
+    if (copyBasket(basket)) {
+      navigate(APP_ROUTES.basket);
+    } else {
+      setCopyError(true);
+    }
+  }
+
+  const action = hasDraft ? (
+    <AlertDialog>
+      <AlertDialogTrigger render={<Button type="button" variant="outline" />}>Edit a copy</AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Replace your current basket?</AlertDialogTitle>
+          <AlertDialogDescription>The shared basket’s items and matching settings will replace your current draft.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" onClick={editCopy}>Replace basket</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  ) : (
+    <Button type="button" variant="outline" onClick={editCopy}>Edit a copy</Button>
+  );
+
+  return (
+    <>
+      {action}
+      {copyError && <p role="alert" className="w-full text-sm text-destructive">This basket contains items or quantities that can’t be copied into the editor.</p>}
+    </>
+  );
+}
 
 function SharedBasketResult({ basketId, onRetry }) {
   const [state, setState] = useState({ status: "loading" });
@@ -45,7 +92,10 @@ function SharedBasketResult({ basketId, onRetry }) {
       </CardHeader>
       <CardContent className="space-y-4 border-t py-4">
         <BasketResultDetails result={basket} />
-        <CopyBasketLink key={basket.id} basketId={basket.id} />
+        <div className="flex flex-wrap items-center gap-2">
+          <CopyBasketLink key={basket.id} basketId={basket.id} />
+          <EditBasketCopy basket={basket} />
+        </div>
       </CardContent>
     </Card>
   );
