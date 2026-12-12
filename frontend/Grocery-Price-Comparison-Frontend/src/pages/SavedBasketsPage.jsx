@@ -40,21 +40,24 @@ function SavedBaskets() {
         <ul className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
           {baskets.map((basket) => (
             <li key={basket.id}>
-              <Card>
-                <CardContent className="space-y-2">
-                  <h2 className="break-words font-semibold">
-                    <Link to={getSavedBasketRoute(basket.id)} className="underline-offset-4 hover:underline">
-                      {basket.name}
-                    </Link>
-                  </h2>
-                  <p className="text-sm text-muted-foreground">
-                    {basket.storeName} · <time dateTime={basket.generatedAt}>
-                      {dateFormatter.format(new Date(basket.generatedAt))}
-                    </time>
-                  </p>
-                  <p className="font-semibold">{formatPrice(basket.grandTotal)}</p>
-                </CardContent>
-              </Card>
+              <Link
+                to={getSavedBasketRoute(basket.id)}
+                aria-label={`View basket ${basket.name}`}
+                className="group block h-full rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
+                <Card className="h-full transition-colors group-hover:bg-muted/40">
+                  <CardContent className="flex flex-1 flex-col items-start gap-2">
+                    <h2 className="break-words font-semibold">{basket.name}</h2>
+                    <p className="text-sm text-muted-foreground">
+                      {basket.storeName} · <time dateTime={basket.generatedAt}>
+                        {dateFormatter.format(new Date(basket.generatedAt))}
+                      </time>
+                    </p>
+                    <p className="mb-1 font-semibold">{formatPrice(basket.grandTotal)}</p>
+                    <span className={buttonVariants({ variant: "outline", className: "mt-auto" })}>View basket</span>
+                  </CardContent>
+                </Card>
+              </Link>
             </li>
           ))}
         </ul>
