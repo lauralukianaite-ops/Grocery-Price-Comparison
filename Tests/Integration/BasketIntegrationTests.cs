@@ -141,30 +141,30 @@ public class BasketIntegrationTests
         Assert.Equal(1, _distances.Calls);
     }
 
-    // The created basket is saved once with Maxima as its alternative, and opening it by its id gives the same stores, totals, trip and rows.
+    // Rimi is saved once with Maxima and Iki as its alternatives; opened from the database by its id, it gives the same stores, order, totals and rows.
     [Fact]
     public async Task CreatedBasket_IsSaved_AndOpensTheSameById()
     {
-        var created = await CreateOk(MilkAndBread(UserLatitude, UserLongitude));
+        var created = await CreateOk(MilkAndBread());
+        // Forget what create left in memory, so opening has to read everything back from the database.
+        _context.ChangeTracker.Clear();
 
         var result = await _controller.Get(created.Id);
         var opened = Assert.IsType<BasketResponseDto>(Assert.IsType<OkObjectResult>(result).Value);
 
         Assert.Equal(1, _context.Baskets.Count());
-        Assert.Equal(1, _context.AlternativeBaskets.Count());
-        Assert.Equal(created.StoreName, opened.StoreName);
+        Assert.Equal(2, _context.AlternativeBaskets.Count());
+        Assert.Equal("Rimi", opened.StoreName);
         Assert.Equal(created.GrandTotal, opened.GrandTotal);
-        Assert.Equal(created.DistanceKm, opened.DistanceKm);
-        Assert.Equal(created.LocationAddress, opened.LocationAddress);
         Assert.Equal(new List<int> { Milk, Bread }, opened.Rows.Select(r => r.ItemId));
-        Assert.Equal(new List<decimal> { 11.00m, 11.00m }, opened.Rows.Select(r => r.RowTotal));
+        Assert.Equal(new List<decimal> { 9.00m, 10.00m }, opened.Rows.Select(r => r.RowTotal));
         Assert.Equal(new List<int> { Milk, Bread }, opened.RequestItems.Select(r => r.ItemId));
-        var maxima = Assert.Single(opened.Alternatives);
-        Assert.Equal(created.Alternatives[0].GrandTotal, maxima.GrandTotal);
-        Assert.Equal(new List<decimal> { 10.00m, 10.00m }, maxima.Rows.Select(r => r.RowTotal));
+        Assert.Equal(new List<string> { "Maxima", "Iki" }, opened.Alternatives.Select(a => a.StoreName));
+        Assert.Equal(new List<decimal> { 20.00m, 22.00m }, opened.Alternatives.Select(a => a.GrandTotal));
+        Assert.Equal(new List<decimal> { 11.00m, 11.00m }, opened.Alternatives[1].Rows.Select(r => r.RowTotal));
     }
 
-    // Iki sold milk for 10.00 yesterday and today "discounts" it from 15.00 to 11.00, so Iki's milk row in the alternatives is a false discount.
+    // Iki sold milk for 10.00 yesterday and today "discounts" it from 15.00 to 11.00, so Iki's milk row in the alternatives is a false discount and Rimi's milk is not.
     [Fact]
     public async Task AlternativeRows_GetTheirOwnStoresVerdict()
     {
@@ -178,6 +178,7 @@ public class BasketIntegrationTests
         var iki = basket.Alternatives.Single(a => a.StoreName == "Iki");
         Assert.Equal(DiscountVerdict.False, iki.Rows.Single(r => r.ItemId == Milk).Verdict);
         Assert.Equal(DiscountVerdict.Real, iki.Rows.Single(r => r.ItemId == Bread).Verdict);
+        Assert.Equal(DiscountVerdict.Real, basket.Rows.Single(r => r.ItemId == Milk).Verdict);
     }
 
     // An id that was never saved gives 404.

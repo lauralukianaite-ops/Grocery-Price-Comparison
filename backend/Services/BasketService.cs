@@ -40,7 +40,7 @@ public class BasketService : IBasketService
         return FindProblems(request, items.Select(i => i.Id).ToList());
     }
 
-    // Builds, saves and returns the cheapest basket, or says why there is none.
+    // Builds and saves the cheapest basket with every other store as its alternatives and returns it, or says why there is none.
     public async Task<BasketResult> CreateAsync(BasketRequestDto request)
     {
         // 1. Read the items and the fresh prices.
