@@ -47,10 +47,11 @@ function SavedBasket({ savedBasketId }) {
   const [recalculatedBasket, setRecalculatedBasket] = useState(null);
   const [pendingAction, setPendingAction] = useState(null);
   const [actionError, setActionError] = useState(null);
+  const [missingAfterAction, setMissingAfterAction] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const pendingRequest = useRef(null);
-  const isMissing = error?.status === 404;
-  const currentBasket = recalculatedBasket ?? basket;
+  const isMissing = missingAfterAction || error?.status === 404;
+  const currentBasket = isMissing ? null : recalculatedBasket ?? basket;
   const canRecalculate = !settings.isLoading && !settings.error && !pendingAction;
   const actionStatus = pendingAction === "delete" ? "Deleting saved basket…"
     : pendingAction === "recalculate" ? "Recalculating basket…"
@@ -59,7 +60,7 @@ function SavedBasket({ savedBasketId }) {
   useEffect(() => () => pendingRequest.current?.abort(), []);
 
   async function runBasketAction(action, execute, getErrorMessage) {
-    if (pendingRequest.current) return;
+    if (isMissing || pendingRequest.current) return;
 
     const controller = new AbortController();
     pendingRequest.current = controller;
@@ -68,7 +69,12 @@ function SavedBasket({ savedBasketId }) {
     try {
       await execute(controller.signal);
     } catch (failure) {
-      if (!controller.signal.aborted) setActionError(getErrorMessage(failure));
+      if (controller.signal.aborted) return;
+      if (failure?.status === 404) {
+        setMissingAfterAction(true);
+      } else {
+        setActionError(getErrorMessage(failure));
+      }
     } finally {
       pendingRequest.current = null;
       if (!controller.signal.aborted) setPendingAction(null);
@@ -93,7 +99,7 @@ function SavedBasket({ savedBasketId }) {
       await request((options) => deleteSavedBasket(savedBasketId, options), signal);
       signal.throwIfAborted();
       navigate(APP_ROUTES.savedBaskets, { replace: true });
-    }, getDeletionErrorMessage);
+    }, () => "Could not delete this saved basket. Please try again.");
   }
 
   return (
@@ -102,7 +108,7 @@ function SavedBasket({ savedBasketId }) {
         <h1 className="text-3xl font-semibold">Saved basket</h1>
         <Link to={APP_ROUTES.savedBaskets} className={buttonVariants({ variant: "ghost" })}>Back to saved baskets</Link>
       </header>
-      {isLoading && <p role="status">Loading saved basket…</p>}
+      {isLoading && !isMissing && <p role="status">Loading saved basket…</p>}
       {isMissing && <p role="alert">This saved basket is unavailable.</p>}
       {error && !isMissing && (
         <div className="space-y-2">
@@ -159,8 +165,6 @@ function getRecalculationErrorMessage(error) {
   switch (error?.status) {
     case 400:
       return error.message;
-    case 404:
-      return "This saved basket is unavailable.";
     case 422:
       return "No store could complete this basket with the current settings.";
     case 503:
@@ -168,10 +172,4 @@ function getRecalculationErrorMessage(error) {
     default:
       return "Could not recalculate this basket. Please try again.";
   }
-}
-
-function getDeletionErrorMessage(error) {
-  return error?.status === 404
-    ? "This saved basket is unavailable."
-    : "Could not delete this saved basket. Please try again.";
 }
