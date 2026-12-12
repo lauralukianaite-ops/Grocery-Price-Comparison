@@ -1,4 +1,5 @@
 using System.Data.Common;
+using backend.Enums;
 using backend.Services.Interfaces;
 
 namespace backend.Services;
@@ -10,6 +11,12 @@ public sealed class ItemSimilarityIndexWorker(
 {
     private const int InitialRetryDelaySeconds = 5;
     private const int MaximumRetryDelaySeconds = 60;
+
+    public override Task StartAsync(CancellationToken cancellationToken)
+    {
+        refresher.SetStartupPhase(SimilarityIndexStartupPhase.Starting);
+        return base.StartAsync(cancellationToken);
+    }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -29,8 +36,10 @@ public sealed class ItemSimilarityIndexWorker(
                 }
                 catch (Exception exception) when (IsTransient(exception) && !stoppingToken.IsCancellationRequested)
                 {
+                    refresher.SetStartupPhase(SimilarityIndexStartupPhase.Retrying);
                     logger.LogWarning("Similarity index startup will retry in {RetryDelaySeconds} seconds.", retryDelaySeconds);
                     await Task.Delay(TimeSpan.FromSeconds(retryDelaySeconds), stoppingToken);
+                    refresher.SetStartupPhase(SimilarityIndexStartupPhase.Starting);
                     retryDelaySeconds = Math.Min(retryDelaySeconds * 2, MaximumRetryDelaySeconds);
                 }
             }
@@ -42,6 +51,10 @@ public sealed class ItemSimilarityIndexWorker(
         catch (Exception)
         {
             logger.LogWarning("Similarity index startup stopped after a permanent failure. Search will use the database fallback until a successful refresh.");
+        }
+        finally
+        {
+            refresher.SetStartupPhase(SimilarityIndexStartupPhase.Idle);
         }
     }
 

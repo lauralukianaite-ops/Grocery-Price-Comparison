@@ -1,11 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
+using backend.Data;
 using backend.DTOs;
 using backend.Entities;
 using backend.Enums;
 using backend.Services;
+using backend.Services.Interfaces;
 using backend.Repositories;
+using backend.ValueObjects;
+using Microsoft.EntityFrameworkCore;
 using Moq;
 using Xunit;
 
@@ -14,14 +19,13 @@ namespace backend.Tests;
 public class BasketServiceTests
 {
     private static readonly DateTime Today = new DateTime(2026, 9, 27);
-    private const double Normal = 0.3;
     // The user stands in Vilnius centre; 0.01 of a degree of latitude north of it is about 1.1 km.
     private const double UserLatitude = 54.6872;
     private const double UserLongitude = 25.2797;
 
     private static readonly BasketService Service = 
         new BasketService(null, null, new FakeDiscountService(null),
-            new ItemSimilarityService(new ItemSimilarityIndex(), Mock.Of<ISimilarityFallbackRepository>()), null);
+            new ItemSimilarityIndex(), null);
 
     private static Item I(int id, string name)
     {
@@ -38,11 +42,6 @@ public class BasketServiceTests
         return new Price { StoreId = store.Id, Store = store, ItemId = item.Id, Item = item, Cost = cost };
     }
 
-    private static BasketRequestItem Row(int position, int itemId, int quantity)
-    {
-        return new BasketRequestItem { Position = position, ItemId = itemId, Quantity = quantity };
-    }
-
     private static StoreLocation Loc(int storeId, string address, double latitude, double longitude)
     {
         return new StoreLocation { StoreId = storeId, Address = address, Latitude = latitude, Longitude = longitude };
@@ -51,6 +50,34 @@ public class BasketServiceTests
     private static BasketRequestDto Request(string strictness, params BasketRequestItemDto[] items)
     {
         return new BasketRequestDto(items.ToList(), strictness);
+    }
+
+    private static async Task<BasketResult> CalculateAsync(
+        BasketRequestDto request, IReadOnlyList<Item> items, IReadOnlyList<Price> prices)
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options;
+        await using var context = new AppDbContext(options);
+        context.Items.AddRange(items.Select(item => new Item { Id = item.Id, Name = item.Name }));
+        context.Stores.AddRange(prices.Select(price => price.Store!).DistinctBy(store => store.Id)
+            .Select(store => new Store { Id = store.Id, Name = store.Name }));
+        context.Prices.AddRange(prices.Select(price => new Price
+        {
+            ItemId = price.ItemId,
+            StoreId = price.StoreId,
+            Cost = price.Cost,
+            RetailCost = price.RetailCost,
+            RecordedAt = price.RecordedAt,
+        }));
+        await context.SaveChangesAsync();
+
+        var index = new ItemSimilarityIndex();
+        index.BuildOrUpdateIndex(items);
+        var itemsRepository = new ItemsRepository(context);
+        var service = new BasketService(itemsRepository, new BasketsRepository(context),
+            new FakeDiscountService(itemsRepository), index, Mock.Of<IDistanceProvider>(MockBehavior.Strict));
+        return await service.CreateAsync(request);
     }
 
     // An empty list is the only problem reported, even though "medium" is a bad strictness word too.
@@ -121,16 +148,15 @@ public class BasketServiceTests
 
     // Gamma has the cheapest milk but no bread, so Beta wins with both.
     [Fact]
-    public void StoreMissingOneRow_IsOutEvenIfCheaperElsewhere()
+    public async Task StoreMissingOneRow_IsOutEvenIfCheaperElsewhere()
     {
         var milk = I(1, "pienas");
         var bread = I(2, "duona");
         var gamma = S(1, "Gamma");
         var beta = S(2, "Beta");
         var prices = new List<Price> { P(gamma, milk, 0.50m), P(beta, milk, 1.20m), P(beta, bread, 0.50m) };
-        var rows = new List<BasketRequestItem> { Row(1, 1, 1), Row(2, 2, 1) };
-
-        var basket = Service.WinnerBasket(Service.CompleteBaskets(new List<Item> { milk, bread }, prices, rows, Normal));
+        var result = await CalculateAsync(Request("normal", new(1, 1), new(2, 1)), [milk, bread], prices);
+        var basket = Assert.IsType<BasketResponseDto>(result.Basket);
 
         Assert.Equal("Beta", basket.StoreName);
         Assert.Equal(1.70m, basket.GroceriesTotal);
@@ -138,16 +164,17 @@ public class BasketServiceTests
 
     // The clicked milk costs 1.50 but a similar milk in the same store costs 1.10, so the row shows the cheaper one.
     [Fact]
-    public void OwnStoreCheaperSimilarProduct_ReplacesTheClickedOne()
+    public async Task OwnStoreCheaperSimilarProduct_ReplacesTheClickedOne()
     {
         var milk = I(1, "pienas");
         var cheaper = I(2, "pienas 1l");
         var alpha = S(1, "Alpha");
         var prices = new List<Price> { P(alpha, milk, 1.50m), P(alpha, cheaper, 1.10m) };
 
-        var basket = Service.WinnerBasket(Service.CompleteBaskets(new List<Item> { milk, cheaper }, prices, new List<BasketRequestItem> { Row(1, 1, 1) }, Normal));
+        var result = await CalculateAsync(Request("normal", new BasketRequestItemDto(1, 1)), [milk, cheaper], prices);
+        var basket = Assert.IsType<BasketResponseDto>(result.Basket);
 
-        var row = Assert.Single(basket.Items);
+        var row = Assert.Single(basket.Rows);
         Assert.Equal(2, row.ItemId);
         Assert.Equal("pienas 1l", row.ItemName);
         Assert.Equal(1.10m, row.UnitCost);
@@ -155,43 +182,47 @@ public class BasketServiceTests
 
     // At equal cost the exact name match wins (even with the higher id 9); at equal similarity the lower id wins.
     [Fact]
-    public void SameCost_MoreSimilarNameWins_ThenLowerItemId()
+    public async Task SameCost_MoreSimilarNameWins_ThenLowerItemId()
     {
         var clicked = I(9, "pienas");
         var similar = I(2, "pienas 1l");
         var alpha = S(1, "Alpha");
         var prices = new List<Price> { P(alpha, similar, 1.00m), P(alpha, clicked, 1.00m) };
 
-        var basket = Service.WinnerBasket(Service.CompleteBaskets(new List<Item> { clicked, similar }, prices, new List<BasketRequestItem> { Row(1, 9, 1) }, Normal));
+        var request = Request("normal", new BasketRequestItemDto(9, 1));
+        var result = await CalculateAsync(request, [clicked, similar], prices);
+        var basket = Assert.IsType<BasketResponseDto>(result.Basket);
 
-        Assert.Equal(9, Assert.Single(basket.Items).ItemId);
+        Assert.Equal(9, Assert.Single(basket.Rows).ItemId);
 
         var twinLater = I(3, "pienas 1l");
         var twinEarlier = I(2, "pienas 1l");
         prices = new List<Price> { P(alpha, clicked, 2.00m), P(alpha, twinLater, 1.00m), P(alpha, twinEarlier, 1.00m) };
 
-        basket = Service.WinnerBasket(Service.CompleteBaskets(new List<Item> { clicked, twinLater, twinEarlier }, prices, new List<BasketRequestItem> { Row(1, 9, 1) }, Normal));
+        result = await CalculateAsync(request, [clicked, twinLater, twinEarlier], prices);
+        basket = Assert.IsType<BasketResponseDto>(result.Basket);
 
-        Assert.Equal(2, Assert.Single(basket.Items).ItemId);
+        Assert.Equal(2, Assert.Single(basket.Rows).ItemId);
     }
 
     // Both stores total 2.00; Tie-A wins by name even though Tie-B has the lower id and was listed first.
     [Fact]
-    public void EqualTotals_StoreWhoseNameSortsFirstWins()
+    public async Task EqualTotals_StoreWhoseNameSortsFirstWins()
     {
         var kefir = I(1, "kefyras");
         var tieB = S(1, "Tie-B");
         var tieA = S(2, "Tie-A");
         var prices = new List<Price> { P(tieB, kefir, 2.00m), P(tieA, kefir, 2.00m) };
 
-        var basket = Service.WinnerBasket(Service.CompleteBaskets(new List<Item> { kefir }, prices, new List<BasketRequestItem> { Row(1, 1, 1) }, Normal));
+        var result = await CalculateAsync(Request("normal", new BasketRequestItemDto(1, 1)), [kefir], prices);
+        var basket = Assert.IsType<BasketResponseDto>(result.Basket);
 
         Assert.Equal("Tie-A", basket.StoreName);
     }
 
     // Broad (0.2) accepts the cheaper 0.24 match, normal (0.3) only the 0.33 match, strict (0.5) nothing.
     [Fact]
-    public void HigherStrictness_ShrinksCandidates_UntilNoStoreCanFill()
+    public async Task HigherStrictness_ShrinksCandidates_UntilNoStoreCanFill()
     {
         // against "pienas": "pienas 2.5% 1l" scores 0.33, "pienas 2.5% rieb 1l" scores 0.24
         var clicked = I(1, "pienas");
@@ -201,26 +232,29 @@ public class BasketServiceTests
         var zeta = S(2, "Zeta");
         var items = new List<Item> { clicked, closeMatch, farMatch };
         var prices = new List<Price> { P(epsilon, closeMatch, 3.00m), P(zeta, farMatch, 2.00m) };
-        var rows = new List<BasketRequestItem> { Row(1, 1, 1) };
+        var requested = new BasketRequestItemDto(1, 1);
 
-        Assert.Equal("Zeta", Service.WinnerBasket(Service.CompleteBaskets(items, prices, rows, 0.2)).StoreName);
-        Assert.Equal("Epsilon", Service.WinnerBasket(Service.CompleteBaskets(items, prices, rows, 0.3)).StoreName);
-        Assert.Null(Service.WinnerBasket(Service.CompleteBaskets(items, prices, rows, 0.5)));
+        var broad = await CalculateAsync(Request("broad", requested), items, prices);
+        var normal = await CalculateAsync(Request("normal", requested), items, prices);
+        var strict = await CalculateAsync(Request("strict", requested), items, prices);
+
+        Assert.Equal("Zeta", Assert.IsType<BasketResponseDto>(broad.Basket).StoreName);
+        Assert.Equal("Epsilon", Assert.IsType<BasketResponseDto>(normal.Basket).StoreName);
+        Assert.Equal(BasketOutcome.NoCompleteBasket, strict.Outcome);
     }
 
     // Milk 1.20 x2 and bread 0.50 x1 give row totals 2.40 and 0.50 and a basket total of 2.90.
     [Fact]
-    public void RowTotalIsUnitCostTimesQuantity_AndTotalIsTheSumOfRows()
+    public async Task RowTotalIsUnitCostTimesQuantity_AndTotalIsTheSumOfRows()
     {
         var milk = I(1, "pienas");
         var bread = I(2, "duona");
         var beta = S(1, "Beta");
         var prices = new List<Price> { P(beta, milk, 1.20m), P(beta, bread, 0.50m) };
-        var rows = new List<BasketRequestItem> { Row(1, 1, 2), Row(2, 2, 1) };
+        var result = await CalculateAsync(Request("normal", new(1, 2), new(2, 1)), [milk, bread], prices);
+        var basket = Assert.IsType<BasketResponseDto>(result.Basket);
 
-        var basket = Service.WinnerBasket(Service.CompleteBaskets(new List<Item> { milk, bread }, prices, rows, Normal));
-
-        Assert.Equal(new List<decimal> { 2.40m, 0.50m }, basket.Items.Select(i => i.RowTotal));
+        Assert.Equal(new List<decimal> { 2.40m, 0.50m }, basket.Rows.Select(row => row.RowTotal));
         Assert.Equal(2.90m, basket.GroceriesTotal);
     }
 

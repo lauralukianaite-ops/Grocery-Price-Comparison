@@ -1,3 +1,4 @@
+using backend.Common;
 using backend.DTOs;
 using backend.Entities;
 using backend.Enums;
@@ -21,45 +22,54 @@ public class BasketService : IBasketService
     private readonly IItemsRepository _itemsRepository;
     private readonly IBasketsRepository _basketsRepository;
     private readonly IFakeDiscountService _fakeDiscountService;
-    private readonly IItemSimilarityService _similarityService;
+    private readonly IItemSimilarityIndex _similarityIndex;
     private readonly IDistanceProvider _distanceProvider;
 
-    public BasketService(IItemsRepository itemsRepository, IBasketsRepository basketsRepository, IFakeDiscountService fakeDiscountService, IItemSimilarityService similarityService, IDistanceProvider distanceProvider)
+    public BasketService(IItemsRepository itemsRepository, IBasketsRepository basketsRepository,
+        IFakeDiscountService fakeDiscountService, IItemSimilarityIndex similarityIndex,
+        IDistanceProvider distanceProvider)
     {
         _itemsRepository = itemsRepository;
         _basketsRepository = basketsRepository;
         _fakeDiscountService = fakeDiscountService;
-        _similarityService = similarityService;
+        _similarityIndex = similarityIndex;
         _distanceProvider = distanceProvider;
-    }
-
-    // Called first; an empty list means the request can go on to CreateAsync.
-    public async Task<List<string>> FindProblemsAsync(BasketRequestDto request)
-    {
-        var items = await _itemsRepository.GetItemsAsync();
-        return FindProblems(request, items.Select(i => i.Id).ToList());
     }
 
     // Builds, saves and returns the cheapest basket, or says why there is none.
     public async Task<BasketResult> CreateAsync(BasketRequestDto request)
     {
-        // 1. Read the items and the fresh prices.
-        var now = DateTime.UtcNow;
-        var items = await _itemsRepository.GetItemsAsync();
-        var freshPrices = await _itemsRepository.GetNewestPricesWithStoreAndItemSinceAsync(now.Date.AddDays(-FreshnessDays), request.BannedIds);
+        var catalogReady = _similarityIndex.IsReady;
+        var problems = await FindProblemsAsync(request, catalogReady);
+        if (problems.Count > 0)
+            return new BasketResult(BasketOutcome.InvalidRequest, null, problems);
 
-        // 2. One basket per store that has every row.
+        if (!catalogReady)
+            return new BasketResult(BasketOutcome.CatalogUnavailable, null);
+
+        // 1. Find matching products and load their latest offers.
+        var now = DateTime.UtcNow;
         var strictness = ParseStrictness(request.Strictness);
         var rows = MergeDuplicates(request.Items!);
-        var baskets = CompleteBaskets(items, freshPrices, rows, ThresholdFor(strictness));
-        if (baskets.Count == 0) return new BasketResult(BasketOutcome.NoCompleteBasket, null);
-        
-        // 3. Only with a location: the nearest shop of each store, left out when beyond max km by straight line.
-        var locations = await _basketsRepository.GetAllLocationsAsync();
-        var nearBaskets = new List<Basket>();
-        var shops = new List<StoreLocation>();
+        var items = await _itemsRepository.GetItemNamesAsync(rows.Select(row => row.ItemId).ToArray(), CancellationToken.None);
+        var scores = FindOfferScores(items, _similarityIndex, rows, ThresholdFor(strictness), request.BannedIds, CancellationToken.None);
+        if (scores.Values.Any(row => row.Count == 0))
+            return new BasketResult(BasketOutcome.NoCompleteBasket, null);
 
-        if (request.Latitude is not null && request.Longitude is not null) {
+        var candidateIds = scores.Values.SelectMany(row => row.Keys).Distinct().ToArray();
+        var freshPrices = await _itemsRepository.GetLatestOffersAsync(
+            candidateIds, now.Date.AddDays(-FreshnessDays), CancellationToken.None);
+
+        // 2. Build one basket for each store that can fill every row.
+        var baskets = CompleteBaskets(freshPrices, rows, scores, CancellationToken.None);
+        if (baskets.Count == 0) return new BasketResult(BasketOutcome.NoCompleteBasket, null);
+
+        // 3. Only with a location: the nearest shop of each store, left out when beyond max km by straight line.
+        if (request.Latitude is not null && request.Longitude is not null)
+        {
+            var locations = await _basketsRepository.GetAllLocationsAsync();
+            var nearBaskets = new List<Basket>();
+            var shops = new List<StoreLocation>();
             foreach (var candidate in baskets)
             {
                 var shop = ShopInRange(candidate, locations, request.Latitude.Value, request.Longitude.Value,
@@ -87,11 +97,15 @@ public class BasketService : IBasketService
         // Complete baskets existed, so an empty list here means the road distance cut removed them all.
         if (winner is null) return new BasketResult(BasketOutcome.NoStoreInRange, null);
         
-        // 6. A discount verdict for each row, then save.
+        // 6. Check discounts for the winning basket and save it.
+        var winnerIds = winner.Items.Select(item => item.ItemId).Distinct().ToArray();
+        var itemsWithHistory = await _itemsRepository.GetItemsWithRecentPricesAsync(
+            winnerIds, now.Date.AddDays(-DiscountHistoryPolicy.LookbackDays), CancellationToken.None);
+        var verdicts = itemsWithHistory.ToDictionary(
+            item => item.Id, item => _fakeDiscountService.FindDiscountFlags(item.Prices, now.Date));
         foreach (var item in winner.Items)
         {
-            var history = await _itemsRepository.GetPriceWithStoreByItemIdAsync(item.ItemId);
-            item.Verdict = VerdictFor(history, winner.StoreId, now.Date);
+            item.Verdict = VerdictFor(verdicts.GetValueOrDefault(item.ItemId), winner.StoreId);
         }
         winner.CreatedAt = now;
         winner.Strictness = strictness;
@@ -111,8 +125,18 @@ public class BasketService : IBasketService
         return ToResponse(basket);
     }
 
+    private async Task<List<string>> FindProblemsAsync(BasketRequestDto request, bool catalogReady)
+    {
+        if (!catalogReady || request.Items is not { Count: > 0 } items)
+            return FindProblems(request, existingItemIds: null);
+
+        var itemIds = items.Select(item => item.ItemId).Distinct().ToArray();
+        var existingItemIds = await _itemsRepository.GetExistingItemIdsAsync(itemIds, CancellationToken.None);
+        return FindProblems(request, existingItemIds);
+    }
+
     // Every problem is collected into one answer.
-    public List<string> FindProblems(BasketRequestDto request, List<int> existingItemIds)
+    public List<string> FindProblems(BasketRequestDto request, IReadOnlyCollection<int>? existingItemIds)
     {
         if (request.Items is null || request.Items.Count == 0)
             return new List<string> { "The list is empty." };
@@ -141,7 +165,7 @@ public class BasketService : IBasketService
             if (item.Quantity > MaxItemQuantity)
                 problems.Add($"Item {item.ItemId}: quantity must be at most {MaxItemQuantity}.");
 
-            if (!existingItemIds.Contains(item.ItemId))
+            if (existingItemIds is not null && !existingItemIds.Contains(item.ItemId))
                 problems.Add($"Item {item.ItemId} does not exist.");
         }
 
@@ -186,53 +210,73 @@ public class BasketService : IBasketService
             .ToList();
     }
     
-    // Every store builds its own basket; only the complete ones are returned.
-    public List<Basket> CompleteBaskets(List<Item> items, List<Price> freshPrices, List<BasketRequestItem> rows, double threshold)
+    private static Dictionary<int, Dictionary<int, double>> FindOfferScores(
+        IEnumerable<Item> items, IItemSimilarityIndex index, List<BasketRequestItem> rows, double threshold,
+        List<int>? bannedIds, CancellationToken cancellationToken)
     {
-        var stores = freshPrices
-            .Select(p => p.Store!)
-            .DistinctBy(s => s.Id)
-            .ToList();
-
-        return stores
-            .Select(store => BuildBasket(store, rows, items, freshPrices, threshold))
-            .Where(basket => basket is not null)
-            .ToList()!;
-    }
-
-    // A store that cannot fill every row is out.
-    private Basket? BuildBasket(Store store, List<BasketRequestItem> rows, List<Item> items, List<Price> freshPrices, double threshold)
-    {
-        var storePrices = freshPrices.Where(p => p.StoreId == store.Id).ToList();
-        var basket = new Basket { StoreId = store.Id, StoreName = store.Name };
-
+        var itemsById = items.ToDictionary(item => item.Id);
+        var excludedIds = bannedIds?.ToHashSet() ?? [];
+        var scores = new Dictionary<int, Dictionary<int, double>>();
         foreach (var row in rows)
         {
-            var item = CheapestItem(row, items, storePrices, threshold);
-            if (item is null) return null;
-            basket.Items.Add(item);
-        }
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!itemsById.TryGetValue(row.ItemId, out var item))
+            {
+                scores.Add(row.ItemId, []);
+                continue;
+            }
 
-        basket.GroceriesTotal = basket.Items.Sum(i => i.RowTotal);
-        return basket;
+            var matches = index.Find(item.Name, threshold)
+                .Where(match => match.Score >= threshold && !excludedIds.Contains(match.Item.Id))
+                .ToDictionary(match => match.Item.Id, match => match.Score);
+            // A newly scraped item can be selected before the shared index refreshes.
+            if (!excludedIds.Contains(item.Id) && TextSimilarity.Normalize(item.Name).Length >= 3)
+                matches[item.Id] = 1;
+            scores.Add(row.ItemId, matches);
+        }
+        return scores;
     }
 
-    // Same cost -> more similar name, then lower item id, so the shown item never flips between runs.
-    private BasketItem? CheapestItem(BasketRequestItem row, List<Item> items, List<Price> storePrices, double threshold)
+    private static List<Basket> CompleteBaskets(
+        List<Price> freshPrices, List<BasketRequestItem> rows,
+        IReadOnlyDictionary<int, Dictionary<int, double>> scores, CancellationToken cancellationToken)
     {
-        var rowItemName = items.First(i => i.Id == row.ItemId).Name;
+        var baskets = new List<Basket>();
+        foreach (var group in freshPrices.GroupBy(price => price.StoreId))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var items = new List<BasketItem>();
+            foreach (var row in rows)
+            {
+                var match = CheapestItem(row, group, scores[row.ItemId]);
+                if (match is null) break;
+                items.Add(match);
+            }
+            if (items.Count != rows.Count) continue;
 
+            var store = group.First().Store!;
+            baskets.Add(new Basket
+            {
+                StoreId = store.Id,
+                StoreName = store.Name,
+                Items = items,
+                GroceriesTotal = items.Sum(item => item.RowTotal)
+            });
+        }
+        return baskets;
+    }
+
+    private static BasketItem? CheapestItem(
+        BasketRequestItem row, IEnumerable<Price> storePrices, IReadOnlyDictionary<int, double> scores)
+    {
         var price = storePrices
-            .Where(p => _similarityService.CalculateSimilarity(rowItemName, p.Item!.Name) >= threshold)
-            .OrderBy(p => p.Cost)
-            .ThenByDescending(p => _similarityService.CalculateSimilarity(rowItemName, p.Item!.Name))
-            .ThenBy(p => p.ItemId)
+            .Where(offer => scores.ContainsKey(offer.ItemId))
+            .OrderBy(offer => offer.Cost)
+            .ThenByDescending(offer => scores[offer.ItemId])
+            .ThenBy(offer => offer.ItemId)
             .FirstOrDefault();
 
-        if (price is null)
-            return null;
-
-        return new BasketItem
+        return price is null ? null : new BasketItem
         {
             Position = row.Position,
             ItemId = price.ItemId,
@@ -292,15 +336,11 @@ public class BasketService : IBasketService
     }
 
     // A discount that cannot be proven bad counts as real, so the frontend only shows a badge for exaggerated or false.
-    public DiscountVerdict VerdictFor(List<Price> itemPrices, int storeId, DateTime today)
-    {
-        var flag = _fakeDiscountService
-            .FindDiscountFlags(itemPrices, today)
-            .FirstOrDefault(f => f.StoreId == storeId);
+    public DiscountVerdict VerdictFor(List<Price> itemPrices, int storeId, DateTime today) =>
+        VerdictFor(_fakeDiscountService.FindDiscountFlags(itemPrices, today), storeId);
 
-        if (flag is null) return DiscountVerdict.Real;
-        return flag.Verdict;
-    }
+    private static DiscountVerdict VerdictFor(List<DiscountFlagResponseDto>? flags, int storeId) =>
+        flags?.FirstOrDefault(flag => flag.StoreId == storeId)?.Verdict ?? DiscountVerdict.Real;
 
     // Both create and open answer from the stored basket, so the two can never differ.
     public BasketResponseDto ToResponse(Basket basket)

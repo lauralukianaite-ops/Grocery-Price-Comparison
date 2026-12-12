@@ -8,8 +8,10 @@ using backend.DTOs;
 using backend.Entities;
 using backend.Repositories;
 using backend.Services;
+using backend.Services.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Moq;
 using Xunit;
 
 namespace backend.Tests.Integration;
@@ -36,15 +38,21 @@ public class BasketIntegrationTests
         _context = new AppDbContext(options);
         Seed();
 
-        var itemsRepository = new ItemsRepository(_context);
-        var basketsRepository = new BasketsRepository(_context);
+        var index = new ItemSimilarityIndex();
+        index.BuildOrUpdateIndex(_context.Items.AsNoTracking().ToList());
+        _controller = CreateController(index);
+    }
+
+    private BasketsController CreateController(IItemSimilarityIndex index, IItemsRepository? itemsRepository = null)
+    {
+        itemsRepository ??= new ItemsRepository(_context);
         var service = new BasketService(
             itemsRepository,
-            basketsRepository,
+            new BasketsRepository(_context),
             new FakeDiscountService(itemsRepository),
-            new ItemSimilarityService(new ItemSimilarityIndex(), new CatalogRepository(_context)),
+            index,
             _distances);
-        _controller = new BasketsController(service);
+        return new BasketsController(service);
     }
 
     // Milk + bread: Rimi 19.00 (shop 111 km away), Maxima 20.00 (road 34 km), Iki 22.00 (road 3 km); Assorti has no bread.
@@ -204,6 +212,30 @@ public class BasketIntegrationTests
         Assert.Empty(_context.Baskets);
     }
 
+    [Fact]
+    public async Task ColdIndex_ReturnsCatalogUnavailableWithoutLookingUpProducts()
+    {
+        var controller = CreateController(new ItemSimilarityIndex(), Mock.Of<IItemsRepository>(MockBehavior.Strict));
+
+        var result = Assert.IsType<ObjectResult>(await controller.Create(MilkAndBread()));
+
+        Assert.Equal(503, result.StatusCode);
+        Assert.Equal("urn:pricebasket:basket-catalog-unavailable", Assert.IsType<ProblemDetails>(result.Value).Type);
+        Assert.Empty(_context.Baskets);
+        Assert.Equal(0, _distances.Calls);
+    }
+
+    [Fact]
+    public async Task ColdIndex_InvalidRequestReturns400WithoutLookingUpProducts()
+    {
+        var controller = CreateController(new ItemSimilarityIndex(), Mock.Of<IItemsRepository>(MockBehavior.Strict));
+        var request = new BasketRequestDto([new(Milk, 0)], "normal");
+
+        var result = Assert.IsType<BadRequestObjectResult>(await controller.Create(request));
+
+        Assert.Equal(new[] { "Item 1: quantity must be at least 1." }, Assert.IsType<List<string>>(result.Value));
+    }
+
     // Quantity 0 and an item id that is not in the database give 400 with both problems, before any basket is built.
     [Fact]
     public async Task BadQuantityAndUnknownItem_Give400WithBothProblems()
@@ -216,4 +248,24 @@ public class BasketIntegrationTests
         var problems = Assert.IsType<List<string>>(badRequest.Value);
         Assert.Equal(new List<string> { "Item 1: quantity must be at least 1.", "Item 999 does not exist." }, problems);
     }
+
+    [Fact]
+    public async Task BasketUsesNewestFreshOfferAndIgnoresUnrelatedPrices()
+    {
+        var now = DateTime.UtcNow;
+        var unrelated = new Item { Name = "toothpaste" };
+        _context.Items.Add(unrelated);
+        _context.Prices.AddRange(
+            new Price { StoreId = 1, ItemId = Milk, Cost = 1m, RecordedAt = now.Date.AddDays(-15) },
+            new Price { StoreId = 1, ItemId = Bread, Cost = 2m, RecordedAt = now },
+            new Price { StoreId = 1, ItemId = Bread, Cost = 3m, RecordedAt = now },
+            new Price { StoreId = 1, Item = unrelated, Cost = 0.01m, RecordedAt = now });
+        await _context.SaveChangesAsync();
+
+        var basket = await CreateOk(MilkAndBread());
+
+        Assert.Equal(12m, basket.GroceriesTotal);
+        Assert.Equal(3m, basket.Rows.Single(row => row.ItemId == Bread).UnitCost);
+    }
+
 }

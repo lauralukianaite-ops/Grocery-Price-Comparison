@@ -81,6 +81,9 @@ public class SavedBasketsController : ControllerBase
                 "No store has all these items. Try a broader search or a smaller basket.");
         if (result.Outcome == BasketOutcome.NoStoreInRange)
             return UnprocessableEntity("No store with all these items is available.");
+        if (result.Outcome == BasketOutcome.CatalogUnavailable)
+            return Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
+                type: SimilarityIndexStatusDto.UnavailableProblemType, title: SimilarityIndexStatusDto.UnavailableMessage);
         if (result.Outcome == BasketOutcome.DistanceUnavailable)
             return StatusCode(503, "Travel distance unavailable.");
 
