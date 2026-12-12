@@ -1,16 +1,15 @@
-import { useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useAuth0 } from "@auth0/auth0-react";
-import { Link } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Button, buttonVariants } from "../components/ui/button";
 import { Card, CardContent } from "../components/ui/card";
 import { AccountRequired } from "../features/account/AccountAccess";
+import SavedBasketPriceCheck from "../features/account/SavedBasketPriceCheck";
 import { getSavedBaskets } from "../features/account/savedBasketsApi";
 import { useAccountApi } from "../features/account/useAccountApi";
 import { formatPrice } from "../features/catalog/productFormatting";
 import { APP_ROUTES, getSavedBasketRoute } from "../router/routes";
 import { useApiRead } from "../shared/api/useApiRead";
-
-const dateFormatter = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
 
 export default function SavedBasketsPage() {
   const { user } = useAuth0();
@@ -18,9 +17,19 @@ export default function SavedBasketsPage() {
 }
 
 function SavedBaskets({ accountSubject }) {
+  const navigate = useNavigate();
+  const { pathname, search, hash, state } = useLocation();
+  const [showDeleted] = useState(state?.basketDeleted === true);
   const request = useAccountApi();
   const load = useCallback((signal) => request(getSavedBaskets, signal), [request]);
   const { data: baskets, isLoading, error, retry } = useApiRead(load);
+
+  useEffect(() => {
+    if (state?.basketDeleted !== true) return;
+    const remainingState = { ...state };
+    delete remainingState.basketDeleted;
+    navigate({ pathname, search, hash }, { replace: true, state: remainingState });
+  }, [navigate, pathname, search, hash, state]);
 
   return (
     <main id="main-content" tabIndex={-1} className="mx-auto min-h-screen max-w-[var(--page-content-width)] space-y-6 p-6">
@@ -28,6 +37,9 @@ function SavedBaskets({ accountSubject }) {
         <h1 className="text-3xl font-semibold">Saved baskets</h1>
         <Link to={APP_ROUTES.account} className={buttonVariants({ variant: "ghost" })}>Back to account</Link>
       </header>
+      {showDeleted && (
+        <p role="status" className="rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm">Basket deleted.</p>
+      )}
       {isLoading && <p role="status">Loading saved baskets…</p>}
       {error && (
         <div className="space-y-2">
@@ -50,9 +62,7 @@ function SavedBaskets({ accountSubject }) {
                   <CardContent className="flex flex-1 flex-col items-start gap-2">
                     <h2 className="break-words font-semibold">{basket.name}</h2>
                     <p className="text-sm text-muted-foreground">
-                      {basket.storeName} · <time dateTime={basket.generatedAt}>
-                        {dateFormatter.format(new Date(basket.generatedAt))}
-                      </time>
+                      {basket.storeName} · <SavedBasketPriceCheck timestamp={basket.generatedAt} />
                     </p>
                     <p className="mb-1 font-semibold">{formatPrice(basket.grandTotal)}</p>
                     <span className={buttonVariants({ variant: "outline", className: "mt-auto" })}>View basket</span>

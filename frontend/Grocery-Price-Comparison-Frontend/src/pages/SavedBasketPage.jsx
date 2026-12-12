@@ -15,6 +15,7 @@ import {
 import { Button, buttonVariants } from "../components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader } from "../components/ui/card";
 import { AccountRequired } from "../features/account/AccountAccess";
+import SavedBasketPriceCheck from "../features/account/SavedBasketPriceCheck";
 import { deleteSavedBasket, getSavedBasket, getSavedBaskets, recalculateSavedBasket } from "../features/account/savedBasketsApi";
 import { useAccountApi } from "../features/account/useAccountApi";
 import { useSavedBasketRequest } from "../features/account/useSavedBasketRequest";
@@ -72,9 +73,9 @@ function SavedBasket({ savedBasketId, initialBasketName }) {
   const needsTravelConfirmation = !point && Number.isFinite(getBasketRoundTripKm(currentBasket));
   const canRecalculate = !settings.isLoading && !settings.error && canChangeBasket("recalculate");
   const canDelete = canChangeBasket("delete");
+  const hasCheckedPrices = updatedBasket && !pendingAction && !actionError && !unconfirmedAction;
   const actionStatus = pendingAction === "delete" ? "Deleting saved basket…"
-    : pendingAction === "recalculate" ? "Recalculating basket…"
-      : updatedBasket && !actionError && !unconfirmedAction ? "Saved basket updated." : "";
+    : pendingAction === "recalculate" ? "Recalculating basket…" : "";
 
   function canChangeBasket(action) {
     return Boolean(currentBasket) && !pendingAction
@@ -132,7 +133,7 @@ function SavedBasket({ savedBasketId, initialBasketName }) {
     return runBasketAction(
       "delete",
       (signal) => request((options) => deleteSavedBasket(savedBasketId, options), signal),
-      () => navigate(APP_ROUTES.savedBaskets, { replace: true }),
+      () => navigate(APP_ROUTES.savedBaskets, { replace: true, state: { basketDeleted: true } }),
       () => "Could not delete this saved basket. Please try again.",
     );
   }
@@ -182,7 +183,11 @@ function SavedBasket({ savedBasketId, initialBasketName }) {
                 </Button>
               </div>
             )}
-            <div aria-live="polite" className="sr-only">{actionStatus}</div>
+            <p role="status" className={hasCheckedPrices ? "text-sm font-medium" : "sr-only"}>
+              {hasCheckedPrices
+                ? <SavedBasketPriceCheck timestamp={updatedBasket.createdAt} showTime />
+                : actionStatus}
+            </p>
             {actionError && <p role="alert" className="text-sm text-destructive">{actionError}</p>}
             <BasketResultDetails result={currentBasket} />
           </CardContent>
