@@ -1,4 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
+import { useSavedTravelSettings } from "../features/account/useSavedTravelSettings";
+import { readSavedTravelOverrides } from "../features/account/userTravelSettings";
 import BasketResultPanel from "../features/basket/ui/BasketResultPanel";
 import BasketRoutePanel from "../features/basket/ui/BasketRoutePanel";
 import BasketTravelSettings from "../features/basket/ui/BasketTravelSettings";
@@ -23,6 +25,8 @@ export default function BasketPage() {
 
 function BasketDraft({ items }) {
   const [travel, setTravel] = useState(initialTravelSettings);
+  const { data: savedTravelSettings } = useSavedTravelSettings();
+  const savedTrip = readSavedTravelOverrides(savedTravelSettings);
   const maximumStores = 1;
   const [startingPoint, setStartingPoint] = useState(null);
   const [addressDraft, setAddressDraft] = useState(null);
@@ -56,6 +60,11 @@ function BasketDraft({ items }) {
     setAddressDraft(null);
     setTravel((previous) => previous.enabled ? previous : { ...previous, enabled: true });
   }, []);
+
+  function applySavedTravelSettings() {
+    if (savedTrip.point) selectOrigin(savedTrip.point);
+    setTravel((previous) => ({ ...previous, ...savedTrip.travel }));
+  }
 
   return (
     <main
@@ -108,6 +117,7 @@ function BasketDraft({ items }) {
           <BasketTravelSettings
             settings={travel}
             onSettingsChange={(changes) => setTravel((previous) => ({ ...previous, ...changes }))}
+            onUseSavedSettings={savedTrip ? applySavedTravelSettings : undefined}
           />
         </aside>
       </div>

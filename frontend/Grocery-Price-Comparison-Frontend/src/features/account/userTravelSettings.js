@@ -21,6 +21,19 @@ export function readTripDefaults(settings) {
   };
 }
 
+export function readSavedTravelOverrides(settings) {
+  const { point, travel } = readTripDefaults(settings);
+  const overrides = {};
+  if (travel.mode === "fuel") {
+    Object.assign(overrides, { mode: travel.mode, consumption: travel.consumption, fuelPrice: travel.fuelPrice });
+  } else if (settings?.costPerKm != null) {
+    Object.assign(overrides, { mode: travel.mode, rate: travel.rate });
+  }
+  if (settings?.maxKm != null) overrides.maxKm = travel.maxKm;
+
+  return point || Object.keys(overrides).length > 0 ? { point, travel: overrides } : null;
+}
+
 function optionalNumber(value) {
   if (value.trim() === "") return null;
   const number = Number(value);
