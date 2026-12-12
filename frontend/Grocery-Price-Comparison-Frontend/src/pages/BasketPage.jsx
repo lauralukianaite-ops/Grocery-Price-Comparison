@@ -24,6 +24,7 @@ export default function BasketPage() {
 function BasketDraft({ items }) {
   const [travel, setTravel] = useState(initialTravelSettings);
   const [maximumStores, setMaximumStores] = useState(1);
+  const [strictness, setStrictness] = useState("normal");
   const [excludedProductIds, setExcludedProductIds] = useState([]);
   const [startingPoint, setStartingPoint] = useState(null);
   const [addressDraft, setAddressDraft] = useState(null);
@@ -44,6 +45,7 @@ function BasketDraft({ items }) {
     : null;
   const { calculate, result, error, isLoading } = useBasketCalculation({
     items, travel, location: travelOrigin, maximumStores, onExclusionsChange: setExcludedProductIds,
+    strictness,
   });
 
   const selectOrigin = useCallback((point) => {
@@ -77,6 +79,8 @@ function BasketDraft({ items }) {
             onExclude={(itemId) => calculate([...new Set([...excludedProductIds, itemId])])}
             bannedCount={excludedProductIds.length}
             onResetExclusions={() => calculate([])}
+            strictness={strictness}
+            onStrictnessChange={setStrictness}
           />
           <div className="space-y-3">
             <h2 className="text-lg font-semibold">Basket items</h2>
