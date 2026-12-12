@@ -7,7 +7,7 @@ import { AccountRequired } from "../features/account/AccountAccess";
 import { getSavedBaskets } from "../features/account/savedBasketsApi";
 import { useAccountApi } from "../features/account/useAccountApi";
 import { formatPrice } from "../features/catalog/productFormatting";
-import { APP_ROUTES } from "../router/routes";
+import { APP_ROUTES, getSavedBasketRoute } from "../router/routes";
 import { useApiRead } from "../shared/api/useApiRead";
 
 const dateFormatter = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
@@ -42,7 +42,11 @@ function SavedBaskets() {
             <li key={basket.id}>
               <Card>
                 <CardContent className="space-y-2">
-                  <h2 className="break-words font-semibold">{basket.name}</h2>
+                  <h2 className="break-words font-semibold">
+                    <Link to={getSavedBasketRoute(basket.id)} className="underline-offset-4 hover:underline">
+                      {basket.name}
+                    </Link>
+                  </h2>
                   <p className="text-sm text-muted-foreground">
                     {basket.storeName} · <time dateTime={basket.generatedAt}>
                       {dateFormatter.format(new Date(basket.generatedAt))}

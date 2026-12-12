@@ -38,7 +38,9 @@ async function request(path, options) {
 
   if (!response.ok) {
     const message = response.status === 400 ? await readValidationMessage(response) : "";
-    throw new Error(message || `Request failed (${response.status}).`);
+    const error = new Error(message || `Request failed (${response.status}).`);
+    error.status = response.status;
+    throw error;
   }
 
   if (response.status === 204) {
