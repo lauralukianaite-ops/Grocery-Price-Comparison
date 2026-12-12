@@ -1,4 +1,5 @@
 ﻿using System.Security.Claims;
+using backend.Authorization;
 using backend.Entities;
 using backend.Repositories;
 using backend.Services.Interfaces;
@@ -9,8 +10,7 @@ namespace backend.Services;
 public class UserService : IUserService
 {
     private readonly IUsersRepository _usersRepository;
-    private const string EmailClaim = "https://grocery-price-comparison-api/email";
-    
+
     public UserService(IUsersRepository usersRepository)
     {
         _usersRepository = usersRepository;
@@ -19,7 +19,7 @@ public class UserService : IUserService
     public async Task<AppUser> GetOrCreateCurrentUserAsync(ClaimsPrincipal principal)
     {
         var auth0Id = principal.FindFirst("sub")?.Value ?? throw new InvalidOperationException("No sub claim found");
-        var email = principal.FindFirst(EmailClaim)?.Value ?? throw new InvalidOperationException("No email claim found");
+        var email = principal.FindFirst(AccessTokenEvents.EmailClaim)?.Value ?? throw new InvalidOperationException("No email claim found");
         
         var user = await _usersRepository.GetUserByAuth0IdAsync(auth0Id);
         if (user == null)

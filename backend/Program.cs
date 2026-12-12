@@ -97,6 +97,10 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         options.Authority = $"https://{auth0Domain}/";
         options.Audience = auth0Audience;
         options.MapInboundClaims = false;
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = AccessTokenEvents.RejectTokenWithoutUserClaims
+        };
     });
 builder.Services.AddAuthorization(SimilarityIndexAuthorization.Configure);
 
