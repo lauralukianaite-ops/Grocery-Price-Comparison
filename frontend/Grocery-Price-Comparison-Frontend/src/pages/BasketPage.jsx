@@ -23,7 +23,7 @@ export default function BasketPage() {
 
 function BasketDraft({ items }) {
   const [travel, setTravel] = useState(initialTravelSettings);
-  const [maximumStores, setMaximumStores] = useState(1);
+  const maximumStores = 1;
   const [strictness, setStrictness] = useState("normal");
   const [excludedProductIds, setExcludedProductIds] = useState([]);
   const [startingPoint, setStartingPoint] = useState(null);
@@ -104,9 +104,7 @@ function BasketDraft({ items }) {
           />
           <BasketTravelSettings
             settings={travel}
-            maximumStores={maximumStores}
             onSettingsChange={(changes) => setTravel((previous) => ({ ...previous, ...changes }))}
-            onMaximumStoresChange={setMaximumStores}
           />
         </aside>
       </div>
