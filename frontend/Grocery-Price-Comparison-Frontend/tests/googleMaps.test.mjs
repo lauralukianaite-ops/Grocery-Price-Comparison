@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { getCoordinates, getStartingPointQuery, resolvePlacePrediction, reverseGeocodePoint } from "../src/features/location/api/googleMaps.js";
-import { getBasketDirections, getBasketRoundTripKm, getBasketStops } from "../src/features/basket/model/basketTravel.js";
+import {
+  getBasketBranchDirections, getBasketDirections, getBasketRoundTripKm, getBasketStops,
+  getTravelRequest, getTravelStartingPointProblem, initialTravelSettings,
+} from "../src/features/basket/model/basketTravel.js";
 
 test("basket round-trip distance distinguishes zero-distance travel from a basket without travel", () => {
   assert.equal(getBasketRoundTripKm({ distanceKm: 4 }), 8);
@@ -10,6 +13,22 @@ test("basket round-trip distance distinguishes zero-distance travel from a baske
   assert.equal(getBasketRoundTripKm({ roundTripKm: 0, distanceKm: 4 }), 0);
   assert.equal(getBasketRoundTripKm({ distanceKm: null }), null);
   assert.equal(getBasketRoundTripKm(null), null);
+});
+
+test("travel requires a confirmed starting point with valid coordinates", () => {
+  const travel = { ...initialTravelSettings, enabled: true };
+  const point = { address: "Vilnius", latitude: 0, longitude: 0 };
+
+  assert.match(getTravelStartingPointProblem(travel, null), /Choose a starting point/);
+  assert.match(getTravelStartingPointProblem(travel, { address: "Vilnius" }), /Choose a starting point/);
+  assert.match(getTravelStartingPointProblem(travel, point, "Kaunas"), /Confirm the starting address/);
+  assert.match(getTravelStartingPointProblem(travel, point, " "), /Choose a starting point/);
+  assert.equal(getTravelStartingPointProblem(travel, point, "Vilnius"), null);
+});
+
+test("turning off travel allows grocery calculations with an unconfirmed address", () => {
+  assert.equal(getTravelStartingPointProblem(initialTravelSettings, null, "Vilnius"), null);
+  assert.deepEqual(getTravelRequest(initialTravelSettings, null), {});
 });
 
 test("basket directions return to the starting point for single and multi-store trips", () => {
@@ -35,6 +54,20 @@ test("an address-only basket result supplies a shop for the map and directions",
   assert.deepEqual(getBasketStops(result), [{ storeId: 7, storeName: "Test Shop", address }]);
   assert.equal(new URL(getBasketDirections(start, result)).searchParams.get("waypoints"), address);
   assert.deepEqual(getBasketStops({ ...result, locationAddress: " " }), []);
+});
+
+test("branch directions use the selected address with or without a starting point", () => {
+  const start = { latitude: 54.68, longitude: 25.27 };
+  const address = "Žirmūnų g. 10, Vilnius";
+  const roundTrip = new URL(getBasketBranchDirections(start, ` ${address} `));
+  const destinationOnly = new URL(getBasketBranchDirections(null, address));
+
+  assert.equal(roundTrip.searchParams.get("origin"), "54.68,25.27");
+  assert.equal(roundTrip.searchParams.get("destination"), "54.68,25.27");
+  assert.equal(roundTrip.searchParams.get("waypoints"), address);
+  assert.equal(destinationOnly.searchParams.get("destination"), address);
+  assert.equal(destinationOnly.searchParams.has("origin"), false);
+  assert.equal(getBasketBranchDirections(start, " "), null);
 });
 
 test("directions preserve the exact clicked coordinates rather than the nearest street address", async () => {

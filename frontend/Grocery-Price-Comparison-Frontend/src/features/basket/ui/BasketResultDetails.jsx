@@ -1,10 +1,12 @@
-import { Ban } from "lucide-react";
+import { Ban, Navigation } from "lucide-react";
+import { useId, useState } from "react";
 import { Link } from "react-router-dom";
 import { Badge } from "../../../components/ui/badge";
-import { Button } from "../../../components/ui/button";
+import { Button, buttonVariants } from "../../../components/ui/button";
 import { getProductRoute } from "../../../router/routes";
 import { formatPrice } from "../../catalog/productFormatting";
-import { getBasketRoundTripKm } from "../model/basketTravel";
+import { getBasketBranchDirections, getBasketRoundTripKm } from "../model/basketTravel";
+import BasketStoreComparison from "./BasketStoreComparison";
 
 function SummaryAmount({ label, value }) {
   return (
@@ -15,15 +17,54 @@ function SummaryAmount({ label, value }) {
   );
 }
 
-function BasketResultRow({ row, storeName, isLoading, onExclude }) {
+function BasketCostBreakdown({ basket, roundTripKm }) {
+  const hasTravel = Number.isFinite(roundTripKm);
+
+  return (
+    <>
+      <SummaryAmount label="Groceries" value={formatPrice(basket.groceriesTotal)} />
+      <SummaryAmount
+        label={hasTravel ? `Travel · ${roundTripKm.toFixed(1)} km round trip` : "Travel"}
+        value={hasTravel ? formatPrice(basket.travelCost) : "Not included"}
+      />
+    </>
+  );
+}
+
+function BasketBranchDetails({ store, startingPoint }) {
+  const address = store.locationAddress?.trim();
+  const directions = getBasketBranchDirections(startingPoint, address);
+  if (!directions) return null;
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3">
+      <div className="min-w-0 wrap-break-word text-sm">
+        <p className="text-muted-foreground">Suggested branch</p>
+        <p className="font-medium">{address}</p>
+      </div>
+      <a
+        className={buttonVariants({ variant: "outline", size: "sm", className: "h-auto min-h-8 max-w-full whitespace-normal" })}
+        href={directions}
+        target="_blank"
+        rel="noreferrer"
+      >
+        <Navigation aria-hidden="true" />
+        Directions to {store.storeName}
+      </a>
+    </div>
+  );
+}
+
+function BasketResultRow({ row, storeName, isDifferentMatch, isLoading, onExclude }) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-background p-3">
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-32 wrap-break-word">
         <Link className="text-sm font-medium hover:underline" to={getProductRoute(row.itemId)}>
           {row.itemName}
         </Link>
         <p className="mt-1 text-xs text-muted-foreground">{row.quantity} × {formatPrice(row.unitCost)}</p>
         {storeName && <p className="mt-1 text-xs font-medium">{storeName}</p>}
+        {isDifferentMatch && <Badge variant="outline" className="mt-1 mr-1">Different match</Badge>}
         {row.verdict === "Exaggerated" && <Badge variant="outline" className="mt-1">Exaggerated discount</Badge>}
         {row.verdict === "False" && <Badge variant="destructive" className="mt-1">False discount</Badge>}
       </div>
@@ -33,20 +74,30 @@ function BasketResultRow({ row, storeName, isLoading, onExclude }) {
           type="button"
           variant="outline"
           size="sm"
+          className="ml-auto h-auto min-h-8 max-w-full whitespace-normal text-left"
           disabled={isLoading}
           onClick={() => onExclude(row.itemId)}
-          aria-label={`Exclude ${row.itemName} and recalculate`}
+          aria-label={`Exclude and recalculate without ${row.itemName}`}
         >
           <Ban aria-hidden="true" />
-          Exclude
+          Exclude and recalculate
         </Button>
       )}
     </li>
   );
 }
 
-export default function BasketResultDetails({ result, isLoading, onExclude }) {
+export default function BasketResultDetails({ result, isLoading, onExclude, showStoreComparison, startingPoint }) {
+  const [selectedStoreId, setSelectedStoreId] = useState(result.storeId);
+  const detailsId = useId();
+  const hasStoreChoices = showStoreComparison && Array.isArray(result.alternatives) && result.alternatives.length > 0;
+  const selectedAlternative = hasStoreChoices
+    ? result.alternatives.find((store) => store.storeId === selectedStoreId)
+    : undefined;
+  const selectedStore = selectedAlternative ?? result;
+  const recommendedItemIds = selectedAlternative ? new Map(result.rows.map((row) => [row.position, row.itemId])) : null;
   const stops = result.stops ?? [];
+  const matchedStoreName = selectedAlternative || stops.length < 2 ? selectedStore.storeName : null;
   const stores = new Map(stops.map(({ storeId, storeName }) => [storeId, storeName]));
   const roundTripKm = getBasketRoundTripKm(result);
   const hasTravel = Number.isFinite(roundTripKm);
@@ -60,14 +111,10 @@ export default function BasketResultDetails({ result, isLoading, onExclude }) {
       )}
       <dl className="grid grid-cols-2 gap-4 rounded-xl border border-primary/20 bg-primary/[0.04] p-4 text-sm sm:grid-cols-3 sm:items-center">
         <div className="col-span-2 sm:col-span-1">
-          <dt className="text-muted-foreground">Basket total</dt>
+          <dt className="text-muted-foreground">{hasStoreChoices ? "Lowest basket total" : "Basket total"}</dt>
           <dd className="mt-1 text-2xl font-semibold tracking-tight text-primary tabular-nums">{formatPrice(result.grandTotal)}</dd>
         </div>
-        <SummaryAmount label="Groceries" value={formatPrice(result.groceriesTotal)} />
-        <SummaryAmount
-          label={hasTravel ? `Travel · ${roundTripKm.toFixed(1)} km round trip` : "Travel"}
-          value={hasTravel ? formatPrice(result.travelCost) : "Not included"}
-        />
+        {!hasStoreChoices && <BasketCostBreakdown basket={result} roundTripKm={roundTripKm} />}
       </dl>
       {stops.length > 0 ? (
         <ol className="grid gap-2 sm:grid-cols-2" aria-label="Basket stops">
@@ -83,21 +130,51 @@ export default function BasketResultDetails({ result, isLoading, onExclude }) {
             </li>
           ))}
         </ol>
-      ) : result.locationAddress && <p className="text-sm">{result.locationAddress}</p>}
-      <ul className="space-y-2">
-        {result.rows.map((row) => (
-          <BasketResultRow
-            key={row.position}
-            row={row}
-            storeName={stops.length > 1 ? stores.get(row.storeId) : undefined}
-            isLoading={isLoading}
-            onExclude={onExclude}
-          />
-        ))}
-      </ul>
-      <p className="text-xs text-muted-foreground">
-        Alternatives are matched by product name. Check sizes and brands before shopping.
-      </p>
+      ) : !showStoreComparison && result.locationAddress && <p className="text-sm">{result.locationAddress}</p>}
+      {showStoreComparison && (
+        <BasketStoreComparison
+          result={result}
+          hasTravel={hasTravel}
+          selectedStoreId={selectedStore.storeId}
+          onSelectStore={setSelectedStoreId}
+          detailsId={detailsId}
+        />
+      )}
+      <div id={detailsId} className="space-y-4">
+        {showStoreComparison && (
+          <h3 aria-live="polite" aria-atomic="true" className="text-sm font-semibold">
+            {matchedStoreName ? `Matched products at ${matchedStoreName}` : "Matched products"}
+          </h3>
+        )}
+        {hasStoreChoices && (
+          <dl className="grid grid-cols-2 gap-3 rounded-lg border border-border p-3 text-sm">
+            <BasketCostBreakdown basket={selectedStore} roundTripKm={getBasketRoundTripKm(selectedStore)} />
+          </dl>
+        )}
+        {showStoreComparison && (selectedAlternative || stops.length === 0) && (
+          <BasketBranchDetails store={selectedStore} startingPoint={startingPoint} />
+        )}
+        <ul className="space-y-2">
+          {selectedStore.rows.map((row) => {
+            const recommendedItemId = recommendedItemIds?.get(row.position);
+
+            return (
+              <BasketResultRow
+                key={row.position}
+                row={row}
+                storeName={stops.length > 1 ? stores.get(row.storeId) : undefined}
+                isDifferentMatch={recommendedItemId != null && row.itemId !== recommendedItemId}
+                isLoading={isLoading}
+                onExclude={selectedAlternative ? undefined : onExclude}
+              />
+            );
+          })}
+        </ul>
+        <p className="text-xs text-muted-foreground">
+          {hasStoreChoices ? "Product matches may vary by store." : "Alternatives are matched by product name."}
+          {" "}Check sizes and brands before shopping.
+        </p>
+      </div>
     </>
   );
 }
