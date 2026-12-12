@@ -6,6 +6,7 @@ import {
 } from "../components/ui/alert-dialog";
 import { Button, buttonVariants } from "../components/ui/button";
 import { Card, CardContent, CardHeader } from "../components/ui/card";
+import SaveBasketAction from "../features/account/SaveBasketAction";
 import { useBasketStore } from "../features/basket";
 import { getBasketResult } from "../features/basket/api/basketSnapshotApi";
 import BasketResultDetails from "../features/basket/ui/BasketResultDetails";
@@ -94,6 +95,7 @@ function SharedBasketResult({ basketId, onRetry }) {
         <BasketResultDetails result={basket} />
         <div className="flex flex-wrap items-center gap-2">
           <CopyBasketLink key={basket.id} basketId={basket.id} />
+          <SaveBasketAction basketId={basket.id} />
           <EditBasketCopy basket={basket} />
         </div>
       </CardContent>
