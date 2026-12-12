@@ -1,0 +1,83 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
+import { createServer } from "vite";
+
+const basket = {
+  storeId: 1,
+  storeName: "Rimi",
+  grandTotal: 22.97,
+  groceriesTotal: 22.97,
+  travelCost: 0,
+  rows: [{ position: 1, itemId: 10, itemName: "Apples", quantity: 1, unitCost: 22.97, rowTotal: 22.97 }],
+};
+
+let server;
+let BasketResultDetails;
+let BasketResultPanel;
+
+before(async () => {
+  server = await createServer({
+    root: fileURLToPath(new URL("../", import.meta.url)),
+    appType: "custom",
+    server: { middlewareMode: true, hmr: false, ws: false },
+  });
+  ({ default: BasketResultDetails } = await server.ssrLoadModule("/src/features/basket/ui/BasketResultDetails.jsx"));
+  ({ default: BasketResultPanel } = await server.ssrLoadModule("/src/features/basket/ui/BasketResultPanel.jsx"));
+});
+
+after(async () => server?.close());
+
+function renderResult(result, Component = BasketResultPanel) {
+  return renderToStaticMarkup(createElement(MemoryRouter, null, createElement(Component, { result })));
+}
+
+test("the basket shows all stores in API order with localized totals and price differences", () => {
+  const html = renderResult({
+    ...basket,
+    alternatives: [
+      { storeId: 2, storeName: "Maxima", grandTotal: 22.97 },
+      { storeId: 3, storeName: "Iki", grandTotal: 24.10 },
+    ],
+  });
+
+  assert.match(html, /Compare stores.*Rimi.*Maxima.*Iki.*Apples/);
+  assert.match(html, /Groceries only.*22,97\s€.*Lowest total/);
+  assert.match(html, /Maxima.*22,97\s€.*Same total/);
+  assert.match(html, /Iki.*24,10\s€.*1,13\s€ more/);
+});
+
+test("travel is included when a distance is available even if it costs nothing", () => {
+  const html = renderResult({
+    ...basket,
+    distanceKm: 2,
+    alternatives: [{ storeId: 2, storeName: "Maxima", grandTotal: 24.10 }],
+  });
+
+  assert.match(html, /Includes travel/);
+  assert.doesNotMatch(html, /Groceries only/);
+});
+
+test("a calculation with an empty alternatives list explains the single result", () => {
+  const html = renderResult({ ...basket, alternatives: [] });
+
+  assert.match(html, /Only one complete basket was found with these settings\./);
+  assert.doesNotMatch(html, /Compare stores/);
+});
+
+test("a response without alternatives still displays the basket", () => {
+  const html = renderResult(basket);
+
+  assert.match(html, /Apples/);
+  assert.doesNotMatch(html, /Compare stores|Only one complete basket/);
+});
+
+test("the shared result details only display the comparison when enabled", () => {
+  const html = renderResult({ ...basket, alternatives: [] }, BasketResultDetails);
+
+  assert.match(html, /Apples/);
+  assert.doesNotMatch(html, /Compare stores|Only one complete basket/);
+});

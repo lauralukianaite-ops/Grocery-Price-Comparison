@@ -4,6 +4,7 @@ import { Badge } from "../../../components/ui/badge";
 import { Button } from "../../../components/ui/button";
 import { getProductRoute } from "../../../router/routes";
 import { formatPrice } from "../../catalog/productFormatting";
+import BasketStoreComparison from "./BasketStoreComparison";
 
 function SummaryAmount({ label, value }) {
   return (
@@ -44,7 +45,7 @@ function BasketResultRow({ row, storeName, isLoading, onExclude }) {
   );
 }
 
-export default function BasketResultDetails({ result, isLoading, onExclude }) {
+export default function BasketResultDetails({ result, isLoading, onExclude, showStoreComparison }) {
   const stops = result.stops ?? [];
   const stores = new Map(stops.map(({ storeId, storeName }) => [storeId, storeName]));
   const roundTripKm = result.roundTripKm ?? (Number.isFinite(result.distanceKm) ? result.distanceKm * 2 : null);
@@ -68,6 +69,7 @@ export default function BasketResultDetails({ result, isLoading, onExclude }) {
           value={hasTravel ? formatPrice(result.travelCost) : "Not included"}
         />
       </dl>
+      {showStoreComparison && <BasketStoreComparison result={result} hasTravel={hasTravel} />}
       {stops.length > 0 ? (
         <ol className="grid gap-2 sm:grid-cols-2" aria-label="Basket stops">
           {stops.map((stop, index) => (
