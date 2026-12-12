@@ -6,6 +6,7 @@ using backend.Controllers;
 using backend.Data;
 using backend.DTOs;
 using backend.Entities;
+using backend.Enums;
 using backend.Repositories;
 using backend.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -103,7 +104,7 @@ public class BasketIntegrationTests
         return Assert.IsType<string>(unprocessable.Value);
     }
 
-    // No location: Rimi wins on groceries alone (19.00), nothing about the trip is filled in and Google is never asked.
+    // No location: Rimi wins on groceries alone (19.00), Maxima 20.00 and Iki 22.00 follow, Assorti has no bread so it is not there, and Google is never asked.
     [Fact]
     public async Task WithoutLocation_CheapestGroceriesWin_AndNoDistancesAreAsked()
     {
@@ -115,10 +116,12 @@ public class BasketIntegrationTests
         Assert.Equal(19.00m, basket.GrandTotal);
         Assert.Null(basket.DistanceKm);
         Assert.Null(basket.LocationAddress);
+        Assert.Equal(new List<string> { "Maxima", "Iki" }, basket.Alternatives.Select(a => a.StoreName));
+        Assert.Equal(new List<decimal> { 20.00m, 22.00m }, basket.Alternatives.Select(a => a.GrandTotal));
         Assert.Equal(0, _distances.Calls);
     }
 
-    // With a location: Rimi is 111 km away and out. Maxima 20.00 + 13.60 = 33.60, Iki 22.00 + 1.20 = 23.20, so Iki wins.
+    // With a location: Rimi is 111 km away and out. Iki 22.00 + 1.20 = 23.20 wins, Maxima 20.00 + 13.60 = 33.60 is the only alternative.
     [Fact]
     public async Task WithLocation_LowestGroceriesPlusTravelWins()
     {
@@ -130,10 +133,15 @@ public class BasketIntegrationTests
         Assert.Equal(23.20m, basket.GrandTotal);
         Assert.Equal(3.0, basket.DistanceKm);
         Assert.Equal("Iki street 3", basket.LocationAddress);
+        var maxima = Assert.Single(basket.Alternatives);
+        Assert.Equal("Maxima", maxima.StoreName);
+        Assert.Equal(13.60m, maxima.TravelCost);
+        Assert.Equal(33.60m, maxima.GrandTotal);
+        Assert.Equal("Maxima street 2", maxima.LocationAddress);
         Assert.Equal(1, _distances.Calls);
     }
 
-    // The created basket is saved once, and opening it by its id gives the same store, totals, trip and rows.
+    // The created basket is saved once with Maxima as its alternative, and opening it by its id gives the same stores, totals, trip and rows.
     [Fact]
     public async Task CreatedBasket_IsSaved_AndOpensTheSameById()
     {
@@ -143,6 +151,7 @@ public class BasketIntegrationTests
         var opened = Assert.IsType<BasketResponseDto>(Assert.IsType<OkObjectResult>(result).Value);
 
         Assert.Equal(1, _context.Baskets.Count());
+        Assert.Equal(1, _context.AlternativeBaskets.Count());
         Assert.Equal(created.StoreName, opened.StoreName);
         Assert.Equal(created.GrandTotal, opened.GrandTotal);
         Assert.Equal(created.DistanceKm, opened.DistanceKm);
@@ -150,6 +159,25 @@ public class BasketIntegrationTests
         Assert.Equal(new List<int> { Milk, Bread }, opened.Rows.Select(r => r.ItemId));
         Assert.Equal(new List<decimal> { 11.00m, 11.00m }, opened.Rows.Select(r => r.RowTotal));
         Assert.Equal(new List<int> { Milk, Bread }, opened.RequestItems.Select(r => r.ItemId));
+        var maxima = Assert.Single(opened.Alternatives);
+        Assert.Equal(created.Alternatives[0].GrandTotal, maxima.GrandTotal);
+        Assert.Equal(new List<decimal> { 10.00m, 10.00m }, maxima.Rows.Select(r => r.RowTotal));
+    }
+
+    // Iki sold milk for 10.00 yesterday and today "discounts" it from 15.00 to 11.00, so Iki's milk row in the alternatives is a false discount.
+    [Fact]
+    public async Task AlternativeRows_GetTheirOwnStoresVerdict()
+    {
+        var ikiMilk = _context.Prices.Single(p => p.StoreId == 3 && p.ItemId == Milk);
+        ikiMilk.RetailCost = 15.00m;
+        _context.Prices.Add(new Price { StoreId = 3, ItemId = Milk, Cost = 10.00m, RecordedAt = DateTime.UtcNow.AddDays(-1) });
+        _context.SaveChanges();
+
+        var basket = await CreateOk(MilkAndBread());
+
+        var iki = basket.Alternatives.Single(a => a.StoreName == "Iki");
+        Assert.Equal(DiscountVerdict.False, iki.Rows.Single(r => r.ItemId == Milk).Verdict);
+        Assert.Equal(DiscountVerdict.Real, iki.Rows.Single(r => r.ItemId == Bread).Verdict);
     }
 
     // An id that was never saved gives 404.

@@ -349,7 +349,17 @@ public class BasketService : IBasketService
             basket.Strictness,
             basket.Items.Select(i => new BasketRowDto(i.Position, i.ItemId, i.ItemName, i.Quantity, i.UnitCost, i.RowTotal, i.Verdict)).ToList(),
             basket.RequestItems.Select(r => new BasketRequestItemDto(r.ItemId, r.Quantity)).ToList(),
-            basket.BannedItems.Select(i => i.ItemId).ToList()
+            basket.BannedItems.Select(i => i.ItemId).ToList(),
+            basket.Alternatives.Select(a => new AlternativeBasketDto(
+                a.StoreId,
+                a.StoreName,
+                a.GroceriesTotal,
+                a.TravelCost,
+                a.DistanceKm,
+                a.LocationAddress,
+                a.GroceriesTotal + a.TravelCost,
+                a.Items.Select(i => new BasketRowDto(i.Position, i.ItemId, i.ItemName, i.Quantity, i.UnitCost, i.RowTotal, i.Verdict)).ToList()
+            )).ToList()
         );
     }
 }
