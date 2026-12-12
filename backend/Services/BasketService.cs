@@ -23,18 +23,16 @@ public class BasketService : IBasketService
     private readonly IBasketsRepository _basketsRepository;
     private readonly IFakeDiscountService _fakeDiscountService;
     private readonly IItemSimilarityIndex _similarityIndex;
-    private readonly IItemSimilarityIndexRefresher _similarityRefresher;
     private readonly IDistanceProvider _distanceProvider;
 
     public BasketService(IItemsRepository itemsRepository, IBasketsRepository basketsRepository,
         IFakeDiscountService fakeDiscountService, IItemSimilarityIndex similarityIndex,
-        IItemSimilarityIndexRefresher similarityRefresher, IDistanceProvider distanceProvider)
+        IDistanceProvider distanceProvider)
     {
         _itemsRepository = itemsRepository;
         _basketsRepository = basketsRepository;
         _fakeDiscountService = fakeDiscountService;
         _similarityIndex = similarityIndex;
-        _similarityRefresher = similarityRefresher;
         _distanceProvider = distanceProvider;
     }
 
@@ -51,21 +49,12 @@ public class BasketService : IBasketService
     // Builds, saves and returns the cheapest basket, or says why there is none.
     public async Task<BasketResult> CreateAsync(BasketRequestDto request)
     {
+        if (!_similarityIndex.IsReady)
+            return new BasketResult(BasketOutcome.CatalogUnavailable, null);
+
         var now = DateTime.UtcNow;
         var strictness = ParseStrictness(request.Strictness);
         var rows = MergeDuplicates(request.Items!);
-        if (!_similarityIndex.IsReady)
-        {
-            try
-            {
-                await _similarityRefresher.EnsureIndexReadyAsync(CancellationToken.None);
-            }
-            catch (Exception)
-            {
-                // The refresher logs build failures and permits a later retry.
-                return new BasketResult(BasketOutcome.CatalogUnavailable, null);
-            }
-        }
         var items = await _itemsRepository.GetItemNamesAsync(rows.Select(row => row.ItemId).ToArray(), CancellationToken.None);
         var scores = FindOfferScores(items, _similarityIndex, rows, ThresholdFor(strictness), request.BannedIds, CancellationToken.None);
         if (scores.Values.Any(row => row.Count == 0))

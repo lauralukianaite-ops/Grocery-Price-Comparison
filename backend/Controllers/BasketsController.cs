@@ -29,12 +29,18 @@ public class BasketsController : ControllerBase
         if (result.Outcome == BasketOutcome.NoStoreInRange)
             return UnprocessableEntity($"No store with all these items is within {request.MaxKm ?? BasketService.DefaultMaxKm} km.");
         if (result.Outcome == BasketOutcome.CatalogUnavailable)
-            return StatusCode(503, "Basket calculation is temporarily unavailable while the catalog loads. Please try again.");
+            return Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
+                type: SimilarityIndexStatusDto.UnavailableProblemType, title: SimilarityIndexStatusDto.UnavailableMessage);
         if (result.Outcome == BasketOutcome.DistanceUnavailable)
             return StatusCode(503, "Travel distance unavailable.");
 
         return Ok(result.Basket);
     }
+
+    [HttpGet("readiness")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public SimilarityIndexStatusDto GetReadiness([FromServices] IItemSimilarityIndexRefresher refresher) =>
+        refresher.GetStatus();
 
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Get(Guid id)

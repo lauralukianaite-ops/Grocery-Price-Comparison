@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
 using backend.Controllers;
 using backend.Data;
@@ -10,7 +9,6 @@ using backend.Entities;
 using backend.Repositories;
 using backend.Services;
 using backend.Services.Interfaces;
-using Moq;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -39,20 +37,21 @@ public class BasketIntegrationTests
         _context = new AppDbContext(options);
         Seed();
 
-        var itemsRepository = new ItemsRepository(_context);
-        var basketsRepository = new BasketsRepository(_context);
         var index = new ItemSimilarityIndex();
-        var refresher = new Mock<IItemSimilarityIndexRefresher>();
-        refresher.Setup(value => value.EnsureIndexReadyAsync(It.IsAny<CancellationToken>()))
-            .Callback(() => index.BuildOrUpdateIndex(_context.Items.AsNoTracking().ToList()))
-            .Returns(Task.CompletedTask);
+        index.BuildOrUpdateIndex(_context.Items.AsNoTracking().ToList());
+        _controller = CreateController(index);
+    }
+
+    private BasketsController CreateController(IItemSimilarityIndex index)
+    {
+        var itemsRepository = new ItemsRepository(_context);
         var service = new BasketService(
             itemsRepository,
-            basketsRepository,
+            new BasketsRepository(_context),
             new FakeDiscountService(itemsRepository),
-            index, refresher.Object,
+            index,
             _distances);
-        _controller = new BasketsController(service);
+        return new BasketsController(service);
     }
 
     // Milk + bread: Rimi 19.00 (shop 111 km away), Maxima 20.00 (road 34 km), Iki 22.00 (road 3 km); Assorti has no bread.
@@ -210,6 +209,19 @@ public class BasketIntegrationTests
         var unavailable = Assert.IsType<ObjectResult>(result);
         Assert.Equal(503, unavailable.StatusCode);
         Assert.Empty(_context.Baskets);
+    }
+
+    [Fact]
+    public async Task ColdIndex_ReturnsCatalogUnavailableAndSavesNothing()
+    {
+        var controller = CreateController(new ItemSimilarityIndex());
+
+        var result = Assert.IsType<ObjectResult>(await controller.Create(MilkAndBread()));
+
+        Assert.Equal(503, result.StatusCode);
+        Assert.Equal("urn:pricebasket:basket-catalog-unavailable", Assert.IsType<ProblemDetails>(result.Value).Type);
+        Assert.Empty(_context.Baskets);
+        Assert.Equal(0, _distances.Calls);
     }
 
     // Quantity 0 and an item id that is not in the database give 400 with both problems, before any basket is built.

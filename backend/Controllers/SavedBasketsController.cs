@@ -82,7 +82,8 @@ public class SavedBasketsController : ControllerBase
         if (result.Outcome == BasketOutcome.NoStoreInRange)
             return UnprocessableEntity("No store with all these items is available.");
         if (result.Outcome == BasketOutcome.CatalogUnavailable)
-            return StatusCode(503, "Basket calculation is temporarily unavailable while the catalog loads. Please try again.");
+            return Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
+                type: SimilarityIndexStatusDto.UnavailableProblemType, title: SimilarityIndexStatusDto.UnavailableMessage);
         if (result.Outcome == BasketOutcome.DistanceUnavailable)
             return StatusCode(503, "Travel distance unavailable.");
 

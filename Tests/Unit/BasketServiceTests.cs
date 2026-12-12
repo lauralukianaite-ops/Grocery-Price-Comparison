@@ -9,6 +9,7 @@ using backend.Enums;
 using backend.Services;
 using backend.Services.Interfaces;
 using backend.Repositories;
+using backend.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Moq;
 using Xunit;
@@ -24,7 +25,7 @@ public class BasketServiceTests
 
     private static readonly BasketService Service = 
         new BasketService(null, null, new FakeDiscountService(null),
-            new ItemSimilarityIndex(), Mock.Of<IItemSimilarityIndexRefresher>(), null);
+            new ItemSimilarityIndex(), null);
 
     private static Item I(int id, string name)
     {
@@ -75,8 +76,7 @@ public class BasketServiceTests
         index.BuildOrUpdateIndex(items);
         var itemsRepository = new ItemsRepository(context);
         var service = new BasketService(itemsRepository, new BasketsRepository(context),
-            new FakeDiscountService(itemsRepository), index,
-            Mock.Of<IItemSimilarityIndexRefresher>(MockBehavior.Strict), Mock.Of<IDistanceProvider>(MockBehavior.Strict));
+            new FakeDiscountService(itemsRepository), index, Mock.Of<IDistanceProvider>(MockBehavior.Strict));
         return await service.CreateAsync(request);
     }
 

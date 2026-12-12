@@ -1,7 +1,6 @@
 using System;
 using System.Linq;
 using System.Security.Claims;
-using System.Threading;
 using System.Threading.Tasks;
 using backend.Controllers;
 using backend.Data;
@@ -11,7 +10,6 @@ using backend.Enums;
 using backend.Repositories;
 using backend.Services;
 using backend.Services.Interfaces;
-using Moq;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -48,18 +46,19 @@ public class SavedBasketsIntegrationTests
         });
         _context.SaveChanges();
 
-        var itemsRepository = new ItemsRepository(_context);
-        var basketsRepository = new BasketsRepository(_context);
         var index = new ItemSimilarityIndex();
-        var refresher = new Mock<IItemSimilarityIndexRefresher>();
-        refresher.Setup(value => value.EnsureIndexReadyAsync(It.IsAny<CancellationToken>()))
-            .Callback(() => index.BuildOrUpdateIndex(_context.Items.AsNoTracking().ToList()))
-            .Returns(Task.CompletedTask);
+        index.BuildOrUpdateIndex(_context.Items.AsNoTracking().ToList());
+        _controller = CreateController(index);
+    }
+
+    private SavedBasketsController CreateController(IItemSimilarityIndex index)
+    {
+        var itemsRepository = new ItemsRepository(_context);
         var basketService = new BasketService(
             itemsRepository,
-            basketsRepository,
+            new BasketsRepository(_context),
             new FakeDiscountService(itemsRepository),
-            index, refresher.Object,
+            index,
             _distanceProvider);
         var savedBasketsRepository = new SavedBasketsRepository(_context);
         var userService = new UserService(new UsersRepository(_context));
@@ -68,13 +67,37 @@ public class SavedBasketsIntegrationTests
             basketService,
             userService);
 
-        _controller = new SavedBasketsController(savedBasketsService)
+        return new SavedBasketsController(savedBasketsService)
         {
             ControllerContext = new ControllerContext
             {
                 HttpContext = new DefaultHttpContext { User = CreatePrincipal() }
             }
         };
+    }
+
+    [Fact]
+    public async Task Recalculate_ColdIndexReturns503AndKeepsTheOriginalSnapshot()
+    {
+        _context.Items.Add(new Item { Id = 10, Name = "pienas" });
+        _context.BasketRequestItems.Add(new BasketRequestItem
+        {
+            BasketId = _basketId,
+            Position = 1,
+            ItemId = 10,
+            Quantity = 1,
+        });
+        await _context.SaveChangesAsync();
+        var controller = CreateController(new ItemSimilarityIndex());
+        await controller.Save(new SaveBasketRequestDto(_basketId, "Weekly shop"));
+        var savedEntry = await _context.SavedBaskets.SingleAsync();
+
+        var result = Assert.IsType<ObjectResult>(await controller.Recalculate(savedEntry.Id, new()));
+
+        Assert.Equal(503, result.StatusCode);
+        Assert.Equal("urn:pricebasket:basket-catalog-unavailable", Assert.IsType<ProblemDetails>(result.Value).Type);
+        Assert.Equal(_basketId, savedEntry.BasketId);
+        Assert.Single(_context.Baskets);
     }
 
     [Fact]

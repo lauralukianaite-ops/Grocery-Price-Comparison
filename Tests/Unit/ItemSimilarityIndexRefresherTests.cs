@@ -36,6 +36,7 @@ public class ItemSimilarityIndexRefresherTests
 
         var first = refresher.RebuildIndexAsync(firstCaller.Token);
         var second = refresher.RebuildIndexAsync(timeout.Token);
+        Assert.True(refresher.GetStatus().IsReady);
         Assert.Equal(1, Assert.Single(index.Find("Pienas", 0.3)).Item.Id);
 
         firstCaller.Cancel();
@@ -55,6 +56,44 @@ public class ItemSimilarityIndexRefresherTests
             .ThrowsAsync(new InvalidOperationException());
         await Assert.ThrowsAsync<InvalidOperationException>(() => refresher.RebuildIndexAsync(timeout.Token));
         Assert.Equal(2, Assert.Single(index.Find("Duona", 0.3)).Item.Id);
+    }
+
+    [Fact]
+    public async Task FirstBuildReportsMeasuredProgressAndClearsItOnFailure()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var lifetime = new Mock<IHostApplicationLifetime>();
+        var entered = new TaskCompletionSource<Action<SimilarityIndexLoadProgress>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var loaded = new TaskCompletionSource<List<Item>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var repository = new Mock<ISimilarityIndexRepository>(MockBehavior.Strict);
+        repository.Setup(repo => repo.LoadSnapshotAsync(
+                It.IsAny<Action<SimilarityIndexLoadProgress>>(), It.IsAny<CancellationToken>()))
+            .Returns((Action<SimilarityIndexLoadProgress> report, CancellationToken token) =>
+            {
+                entered.SetResult(report);
+                return loaded.Task.WaitAsync(token);
+            });
+
+        await using var services = new ServiceCollection().AddScoped(_ => repository.Object).BuildServiceProvider();
+        await using var refresher = new ItemSimilarityIndexRefresher(
+            services.GetRequiredService<IServiceScopeFactory>(), lifetime.Object,
+            new ItemSimilarityIndex(), NullLogger<ItemSimilarityIndexRefresher>.Instance);
+
+        var refresh = refresher.EnsureIndexReadyAsync(timeout.Token);
+        var reportProgress = await entered.Task.WaitAsync(timeout.Token);
+        Assert.Equal("loading", refresher.GetStatus().Phase);
+        Assert.Null(refresher.GetStatus().EstimatedSecondsRemaining);
+
+        reportProgress(new SimilarityIndexLoadProgress(1000, 2000));
+        var progress = refresher.GetStatus();
+        Assert.False(progress.IsReady);
+        Assert.True(progress.EstimatedSecondsRemaining > 0);
+
+        loaded.SetException(new InvalidOperationException());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => refresh);
+        Assert.False(refresher.GetStatus().IsReady);
+        Assert.Null(refresher.GetStatus().Phase);
+        Assert.Null(refresher.GetStatus().EstimatedSecondsRemaining);
     }
 
     [Fact]
