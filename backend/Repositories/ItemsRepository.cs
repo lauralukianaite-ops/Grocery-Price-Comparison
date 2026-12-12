@@ -42,11 +42,6 @@ public class ItemsRepository : IItemsRepository
             .ThenInclude(price => price.Store)
             .ToListAsync(cancellationToken);
 
-    public async Task<List<Item>> GetItemsAsync()
-    {
-        return await _context.Items.ToListAsync();
-    }
-
     public Task<HashSet<int>> GetExistingItemIdsAsync(int[] itemIds, CancellationToken cancellationToken) =>
         _context.Items.Where(item => itemIds.Contains(item.Id))
             .Select(item => item.Id)

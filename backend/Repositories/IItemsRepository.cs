@@ -9,7 +9,6 @@ public interface IItemsRepository
     Task<List<Price>> GetPriceWithStoreByItemIdAsync(int itemId);
     Task<List<Item>> GetItemsWithRecentPricesAsync(
         IReadOnlyCollection<int> itemIds, DateTime since, CancellationToken cancellationToken);
-    Task<List<Item>> GetItemsAsync();
     Task<HashSet<int>> GetExistingItemIdsAsync(int[] itemIds, CancellationToken cancellationToken);
     Task<List<Item>> GetItemNamesAsync(int[] itemIds, CancellationToken cancellationToken);
     Task<List<Price>> GetLatestOffersAsync(int[] itemIds, DateTime since, CancellationToken cancellationToken);
