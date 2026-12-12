@@ -14,10 +14,10 @@ const dateFormatter = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
 
 export default function SavedBasketsPage() {
   const { user } = useAuth0();
-  return <AccountRequired><SavedBaskets key={user?.sub} /></AccountRequired>;
+  return <AccountRequired><SavedBaskets key={user?.sub} accountSubject={user?.sub} /></AccountRequired>;
 }
 
-function SavedBaskets() {
+function SavedBaskets({ accountSubject }) {
   const request = useAccountApi();
   const load = useCallback((signal) => request(getSavedBaskets, signal), [request]);
   const { data: baskets, isLoading, error, retry } = useApiRead(load);
@@ -42,6 +42,7 @@ function SavedBaskets() {
             <li key={basket.id}>
               <Link
                 to={getSavedBasketRoute(basket.id)}
+                state={{ savedBasketId: String(basket.id), basketName: basket.name, accountSubject }}
                 aria-label={`View basket ${basket.name}`}
                 className="group block h-full rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
