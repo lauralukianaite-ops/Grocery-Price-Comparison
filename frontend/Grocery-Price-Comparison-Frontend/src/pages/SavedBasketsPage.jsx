@@ -47,7 +47,15 @@ function SavedBaskets({ accountSubject }) {
           <Button type="button" variant="outline" onClick={retry}>Retry</Button>
         </div>
       )}
-      {baskets?.length === 0 && <p className="text-sm text-muted-foreground">You have no saved baskets yet.</p>}
+      {baskets?.length === 0 && (
+        <Card className="py-8 text-center sm:py-12">
+          <CardContent className="space-y-3">
+            <h2 className="text-base font-semibold">No saved baskets yet</h2>
+            <p className="text-sm text-muted-foreground">Calculate a basket, then choose Save basket to keep it here.</p>
+            <Link to={APP_ROUTES.basket} className={buttonVariants()}>Go to basket</Link>
+          </CardContent>
+        </Card>
+      )}
       {baskets?.length > 0 && (
         <ul className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
           {baskets.map((basket) => (
