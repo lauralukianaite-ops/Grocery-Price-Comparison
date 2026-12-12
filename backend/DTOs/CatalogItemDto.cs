@@ -5,7 +5,8 @@ public record CatalogOfferDto(
     string StoreName,
     decimal Cost,
     decimal? RetailCost,
-    DateTime RecordedAt
+    DateTime RecordedAt,
+    int PriceReportCount
 );
 
 public record CatalogItemDto(

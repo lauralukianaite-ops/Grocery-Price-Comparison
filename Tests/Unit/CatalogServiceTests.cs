@@ -78,7 +78,8 @@ public class CatalogServiceTests
     [Fact]
     public async Task GetCatalogAsync_AddsRecentPriceReportCount()
     {
-        var store = new Store { Id = 1, Name = "Test store" };
+        var iki = new Store { Id = 1, Name = "Iki" };
+        var rimi = new Store { Id = 2, Name = "Rimi" };
         var item = new Item
         {
             Id = 7,
@@ -88,9 +89,17 @@ public class CatalogServiceTests
                 new Price
                 {
                     ItemId = 7,
-                    StoreId = store.Id,
-                    Store = store,
+                    StoreId = iki.Id,
+                    Store = iki,
                     Cost = 1m,
+                    RecordedAt = DateTime.UtcNow
+                },
+                new Price
+                {
+                    ItemId = 7,
+                    StoreId = rimi.Id,
+                    Store = rimi,
+                    Cost = 2m,
                     RecordedAt = DateTime.UtcNow
                 }
             ]
@@ -107,13 +116,17 @@ public class CatalogServiceTests
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<(int ItemId, int StoreId), int>
             {
-                [(item.Id, 1)] = 3
+                [(item.Id, 1)] = 3,
+                [(item.Id, 2)] = 5
             });
 
         var response = await _service.GetCatalogAsync(
             new CatalogQuery(1, 12, null, null, CatalogSort.Name, null));
 
-        Assert.Equal(3, Assert.Single(response.Items).PriceReportCount);
+        var dto = Assert.Single(response.Items);
+        Assert.Equal(3, dto.PriceReportCount);
+        Assert.Equal(3, dto.Offers.Single(offer => offer.StoreId == iki.Id).PriceReportCount);
+        Assert.Equal(5, dto.Offers.Single(offer => offer.StoreId == rimi.Id).PriceReportCount);
     }
 
     [Fact]

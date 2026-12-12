@@ -48,7 +48,8 @@ public class CatalogService : ICatalogService
                     price.Store!.Name,
                     price.Cost,
                     price.RetailCost,
-                    price.RecordedAt))
+                    price.RecordedAt,
+                    reportCounts.GetValueOrDefault((item.Id, price.StoreId))))
                 .ToList(),
             item.Prices
                 .Where(price => price.Store is not null)
