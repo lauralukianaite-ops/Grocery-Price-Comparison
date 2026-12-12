@@ -20,7 +20,7 @@ import { useAccountApi } from "../features/account/useAccountApi";
 import { useSavedBasketRequest } from "../features/account/useSavedBasketRequest";
 import { useSavedTravelSettings } from "../features/account/useSavedTravelSettings";
 import { readTripDefaults } from "../features/account/userTravelSettings";
-import { getTravelRequest } from "../features/basket/model/basketTravel";
+import { getBasketRoundTripKm, getTravelRequest } from "../features/basket/model/basketTravel";
 import BasketResultDetails from "../features/basket/ui/BasketResultDetails";
 import { APP_ROUTES } from "../router/routes";
 import { useApiRead } from "../shared/api/useApiRead";
@@ -53,6 +53,8 @@ function SavedBasket({ savedBasketId }) {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const isMissing = missingAfterAction || error?.status === 404;
   const currentBasket = isMissing ? null : updatedBasket ?? basket;
+  const { point, travel } = readTripDefaults(settings.data);
+  const needsTravelConfirmation = !point && Number.isFinite(getBasketRoundTripKm(currentBasket));
   const canRecalculate = !settings.isLoading && !settings.error && canChangeBasket("recalculate");
   const canDelete = canChangeBasket("delete");
   const actionStatus = pendingAction === "delete" ? "Deleting saved basket…"
@@ -103,7 +105,6 @@ function SavedBasket({ savedBasketId }) {
     if (!canRecalculate) return;
 
     return runBasketAction("recalculate", (signal) => {
-      const { point, travel } = readTripDefaults(settings.data);
       const travelRequest = getTravelRequest(travel, point);
       return request((options) => recalculateSavedBasket(savedBasketId, travelRequest, options), signal);
     }, setUpdatedBasket, getRecalculationErrorMessage);
@@ -140,9 +141,12 @@ function SavedBasket({ savedBasketId }) {
           <CardHeader className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-semibold">{currentBasket.storeName}</h2>
             <div className="flex flex-wrap items-center gap-2">
-              <Button type="button" variant="outline" disabled={!canRecalculate} onClick={recalculate}>
-                {pendingAction === "recalculate" ? "Recalculating…" : "Recalculate with current prices"}
-              </Button>
+              <RecalculateBasketAction
+                disabled={!canRecalculate}
+                isPending={pendingAction === "recalculate"}
+                needsTravelConfirmation={needsTravelConfirmation}
+                onRecalculate={recalculate}
+              />
               <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
                 <AlertDialogTrigger render={<Button type="button" variant="outline" disabled={!canDelete} />}>
                   {pendingAction === "delete" ? "Deleting…" : "Delete saved basket"}
@@ -189,6 +193,48 @@ function SavedBasket({ savedBasketId }) {
         </Card>
       )}
     </main>
+  );
+}
+
+function RecalculateBasketAction({ disabled, isPending, needsTravelConfirmation, onRecalculate }) {
+  const [open, setOpen] = useState(false);
+  const trigger = (
+    <Button
+      type="button"
+      variant="outline"
+      disabled={disabled}
+      onClick={needsTravelConfirmation ? undefined : onRecalculate}
+    >
+      {isPending ? "Recalculating…" : "Recalculate with current prices"}
+    </Button>
+  );
+
+  if (!needsTravelConfirmation) return trigger;
+
+  function continueWithoutTravel() {
+    setOpen(false);
+    onRecalculate();
+  }
+
+  return (
+    <AlertDialog open={open} onOpenChange={setOpen}>
+      <AlertDialogTrigger render={trigger} />
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Recalculate without travel?</AlertDialogTitle>
+          <AlertDialogDescription>
+            This basket includes travel, but your account has no saved starting point. The new total will cover groceries only.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter className="sm:flex-wrap">
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <Link to={APP_ROUTES.account} className={buttonVariants({ variant: "outline" })}>Travel settings</Link>
+          <AlertDialogAction type="button" disabled={disabled} onClick={continueWithoutTravel}>
+            Continue without travel
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 

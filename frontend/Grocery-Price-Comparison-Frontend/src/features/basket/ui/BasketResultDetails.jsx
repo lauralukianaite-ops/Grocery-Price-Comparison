@@ -4,6 +4,7 @@ import { Badge } from "../../../components/ui/badge";
 import { Button } from "../../../components/ui/button";
 import { getProductRoute } from "../../../router/routes";
 import { formatPrice } from "../../catalog/productFormatting";
+import { getBasketRoundTripKm } from "../model/basketTravel";
 
 function SummaryAmount({ label, value }) {
   return (
@@ -47,7 +48,7 @@ function BasketResultRow({ row, storeName, isLoading, onExclude }) {
 export default function BasketResultDetails({ result, isLoading, onExclude }) {
   const stops = result.stops ?? [];
   const stores = new Map(stops.map(({ storeId, storeName }) => [storeId, storeName]));
-  const roundTripKm = result.roundTripKm ?? (Number.isFinite(result.distanceKm) ? result.distanceKm * 2 : null);
+  const roundTripKm = getBasketRoundTripKm(result);
   const hasTravel = Number.isFinite(roundTripKm);
 
   return (
