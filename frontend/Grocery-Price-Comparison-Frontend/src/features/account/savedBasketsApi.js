@@ -1,5 +1,9 @@
 import { get, post } from "../../shared/api/apiClient";
 
-export const getSavedBaskets = (options) => get("/saved-baskets", options);
-export const getSavedBasket = (id, options) => get(`/saved-baskets/${encodeURIComponent(id)}`, options);
-export const saveBasket = (basketId, name, options) => post("/saved-baskets", { basketId, name }, options);
+const collectionPath = "/saved-baskets";
+const savedBasketPath = (id) => `${collectionPath}/${encodeURIComponent(id)}`;
+
+export const getSavedBaskets = (options) => get(collectionPath, options);
+export const getSavedBasket = (id, options) => get(savedBasketPath(id), options);
+export const saveBasket = (basketId, name, options) => post(collectionPath, { basketId, name }, options);
+export const recalculateSavedBasket = (id, travel, options) => post(`${savedBasketPath(id)}/recalculate`, travel, options);
