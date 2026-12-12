@@ -1,0 +1,190 @@
+import { useState } from "react";
+import { useAuth0 } from "@auth0/auth0-react";
+import { ArrowLeft, ArrowRight, Mail, ShoppingBasket } from "lucide-react";
+import { Link, Navigate } from "react-router-dom";
+import PageLoadingFallback from "../components/layout/PageLoadingFallback";
+import { Button, buttonVariants } from "../components/ui/button";
+import { Card, CardContent, CardHeader } from "../components/ui/card";
+import { Input } from "../components/ui/input";
+import { isAccountConfigured } from "../features/account/authConfig";
+import { createEmbeddedAuthClient, requestPasswordReset, signInWithPassword } from "../features/account/embeddedAuth";
+import { APP_ROUTES } from "../router/routes";
+
+function passwordErrorMessage(error) {
+  const code = error?.code ?? error?.error;
+  if (["invalid_user_password", "wrong_email_or_password"].includes(code)) {
+    return "The email or password is incorrect.";
+  }
+  if (code === "access_denied" || code === "invalid_grant") {
+    return "Sign-in was declined. Check your email and password or continue on Auth0.";
+  }
+  if (code === "too_many_attempts") return "Too many sign-in attempts. Please try again later.";
+  return "Could not sign in with email. Please try again or continue on Auth0.";
+}
+
+export default function SignInPage() {
+  const { error, isAuthenticated, isLoading, loginWithRedirect } = useAuth0();
+  const [pendingAction, setPendingAction] = useState(null);
+  const [feedback, setFeedback] = useState(null);
+  const [passwordVisible, setPasswordVisible] = useState(false);
+  const signInError = feedback?.error ?? (error && !feedback ? "Could not complete sign-in. Please try again." : null);
+
+  if (isAccountConfigured && isAuthenticated) return <Navigate to={APP_ROUTES.account} replace />;
+  if (isAccountConfigured && isLoading) return <PageLoadingFallback />;
+
+  async function submitCredentials(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    form.elements.password.value = "";
+    setPasswordVisible(false);
+    setPendingAction("Signing in…");
+    setFeedback({});
+
+    try {
+      const client = await createEmbeddedAuthClient();
+      await signInWithPassword({
+        client,
+        loginWithRedirect,
+        returnTo: APP_ROUTES.account,
+        email: data.get("email").trim(),
+        password: data.get("password"),
+      });
+    } catch (failure) {
+      setFeedback({ error: passwordErrorMessage(failure) });
+    } finally {
+      setPendingAction(null);
+    }
+  }
+
+  async function resetPassword(event) {
+    const email = event.currentTarget.form.elements.email;
+    if (!email.reportValidity()) return;
+
+    setPendingAction("Requesting a reset link…");
+    setFeedback({});
+    try {
+      const client = await createEmbeddedAuthClient();
+      await requestPasswordReset(client, email.value.trim());
+      setFeedback({ message: "If an account exists for that email, you’ll receive a reset link." });
+    } catch {
+      setFeedback({ error: "Could not request a reset link. Please try again or continue on Auth0." });
+    } finally {
+      setPendingAction(null);
+    }
+  }
+
+  async function startHostedSignIn(authorizationParams) {
+    setPendingAction("Opening sign-in…");
+    setFeedback({});
+    try {
+      await loginWithRedirect({ authorizationParams, appState: { returnTo: APP_ROUTES.account } });
+    } catch {
+      setFeedback({ error: "Could not open sign-in. Please try again." });
+    } finally {
+      setPendingAction(null);
+    }
+  }
+
+  return (
+    <main id="main-content" tabIndex={-1} className="bg-muted/40 px-4 py-10 sm:px-6 sm:py-16">
+      <div className="mx-auto max-w-md">
+        <Link
+          to={APP_ROUTES.products}
+          className={buttonVariants({ variant: "ghost", className: "mb-5 -ml-2" })}
+        >
+          <ArrowLeft aria-hidden="true" />
+          Back to products
+        </Link>
+        <Card className="gap-7 shadow-sm [--card-spacing:--spacing(6)] sm:[--card-spacing:--spacing(8)]">
+          <CardHeader className="gap-3">
+            <span className="mb-1 grid size-11 place-items-center rounded-xl bg-primary text-primary-foreground">
+              <ShoppingBasket className="size-5" aria-hidden="true" />
+            </span>
+            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Sign in to Pricebasket</h1>
+            <p className="leading-relaxed text-muted-foreground">Manage your account and saved travel preferences.</p>
+          </CardHeader>
+          <CardContent>
+            {isAccountConfigured ? (
+              <div className="space-y-3">
+                <form method="post" onSubmit={submitCredentials}>
+                  <fieldset disabled={Boolean(pendingAction)} className="space-y-3">
+                    <div className="space-y-1.5">
+                      <label className="font-medium" htmlFor="sign-in-email">Email address</label>
+                      <Input
+                        id="sign-in-email"
+                        name="email"
+                        type="email"
+                        autoComplete="username"
+                        autoCapitalize="none"
+                        required
+                        className="h-10"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="font-medium" htmlFor="sign-in-password">Password</label>
+                        <Button type="button" variant="link" className="h-auto p-0 text-xs" onClick={() => setPasswordVisible((visible) => !visible)}>
+                          {passwordVisible ? "Hide password" : "Show password"}
+                        </Button>
+                      </div>
+                      <Input
+                        id="sign-in-password"
+                        name="password"
+                        type={passwordVisible ? "text" : "password"}
+                        autoComplete="current-password"
+                        required
+                        className="h-10"
+                      />
+                    </div>
+                    <Button type="button" variant="link" className="h-auto p-0 text-xs" onClick={resetPassword}>
+                      Reset password
+                    </Button>
+                    <Button type="submit" className="h-11 w-full gap-2">
+                      <Mail aria-hidden="true" />
+                      Sign in
+                      <ArrowRight aria-hidden="true" />
+                    </Button>
+                  </fieldset>
+                </form>
+                {pendingAction && <p role="status" className="text-sm text-muted-foreground">{pendingAction}</p>}
+                {feedback?.message && <p role="status" className="text-sm text-muted-foreground">{feedback.message}</p>}
+                {signInError && (
+                  <div className="space-y-1">
+                    <p role="alert" className="text-sm text-destructive">{signInError}</p>
+                    <Button type="button" variant="link" className="h-auto p-0" onClick={() => startHostedSignIn({})}>
+                      Continue on Auth0
+                    </Button>
+                  </div>
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11 w-full"
+                  disabled={Boolean(pendingAction)}
+                  onClick={() => startHostedSignIn({ connection: "google-oauth2" })}
+                >
+                  Continue with Google
+                </Button>
+                <div className="flex flex-wrap items-baseline justify-center gap-1 border-t pt-3">
+                  <span>New to Pricebasket?</span>
+                  <Button
+                    type="button"
+                    variant="link"
+                    className="h-auto p-0"
+                    disabled={Boolean(pendingAction)}
+                    onClick={() => startHostedSignIn({ screen_hint: "signup" })}
+                  >
+                    Create an account
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <p role="status" className="text-muted-foreground">Sign-in is unavailable in this environment.</p>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </main>
+  );
+}
