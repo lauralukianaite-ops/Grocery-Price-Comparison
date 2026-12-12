@@ -7,7 +7,8 @@ import BasketResultDetails from "./BasketResultDetails";
 import CopyBasketLink from "./CopyBasketLink";
 
 export default function BasketResultPanel({
-  result, isLoading, error, calculationBlock, includeTravel, hasCalculated, needsRecalculation,
+  result, isLoading, isPreparing, catalog, catalogReady, error, calculationBlock, includeTravel,
+  hasCalculated, needsRecalculation,
   onCalculate, onDisableTravel, startingPoint, onExclude, bannedCount = 0, onResetExclusions,
   strictness, onStrictnessChange,
 }) {
@@ -17,8 +18,9 @@ export default function BasketResultPanel({
   const routeDirections = stopCount > 0 ? getBasketDirections(startingPoint, result) : null;
   const storeLabel = stopCount > 1 ? `${stopCount} stores` : result?.storeName;
   const firstCalculateLabel = includeTravel ? "Calculate basket" : "Calculate cheapest basket";
-  const calculateLabel = isLoading ? "Calculating…" : result || hasCalculated ? "Recalculate basket" : firstCalculateLabel;
-  const calculateDisabled = isLoading || Boolean(calculationBlock);
+  const idleLabel = result || hasCalculated ? "Recalculate basket" : firstCalculateLabel;
+  const calculateLabel = isLoading ? "Calculating…" : isPreparing ? "Preparing prices…" : idleLabel;
+  const calculateDisabled = isLoading || isPreparing || Boolean(calculationBlock);
 
   function turnOffTravel() {
     onDisableTravel();
@@ -63,17 +65,26 @@ export default function BasketResultPanel({
               aria-describedby={calculationBlock ? calculationBlockId : undefined}
               onClick={onCalculate}
             >
-              {isLoading && <LoaderCircle className="animate-spin" aria-hidden="true" />}
+              {(isLoading || isPreparing) && <LoaderCircle className="animate-spin" aria-hidden="true" />}
               {calculateLabel}
             </Button>
           </div>
         )}
       </CardHeader>
-      {(isLoading || error || result || calculationBlock || needsRecalculation || bannedCount > 0) && (
+      {(isLoading || isPreparing || catalogReady || error || result || calculationBlock || needsRecalculation || bannedCount > 0) && (
         <CardContent className="space-y-4 border-t py-4">
           {isLoading && (
             <p role="status" className="text-sm text-muted-foreground">Checking current prices{includeTravel ? " and routes" : ""}…</p>
           )}
+          {isPreparing && (
+            <p role="status" className="text-sm text-muted-foreground">
+              {getPreparationMessage(catalog)}
+              {catalog?.estimatedSecondsRemaining != null && (
+                <> Estimated {catalog.phase === "loading" ? "catalog load" : "index build"} time remaining: {formatWait(catalog.estimatedSecondsRemaining)}.</>
+              )}
+            </p>
+          )}
+          {catalogReady && <p role="status" className="text-sm text-muted-foreground">Basket prices are ready. Calculate your basket to continue.</p>}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           {needsRecalculation && (
             <p role="status" className="text-sm text-muted-foreground">
@@ -124,4 +135,16 @@ export default function BasketResultPanel({
       )}
     </Card>
   );
+}
+
+function getPreparationMessage(catalog) {
+  if (!catalog) return "Checking whether basket prices are ready…";
+  if (catalog.phase === "retrying") return "Preparing basket prices is taking longer. We’ll retry loading the catalog.";
+  return "Basket calculation is taking longer while we prepare current prices.";
+}
+
+function formatWait(seconds) {
+  const minutes = Math.round(seconds / 60);
+  if (seconds >= 60) return `about ${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+  return `about ${seconds} ${seconds === 1 ? "second" : "seconds"}`;
 }
