@@ -5,6 +5,7 @@ import { getTravelRequest } from "./basketTravel";
 const CALCULATION_TIMEOUT_MS = 30_000;
 const READINESS_TIMEOUT_MS = 60_000;
 const READINESS_POLL_INTERVAL_MS = 3_000;
+const RETRYABLE_READINESS_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
 const CATALOG_UNAVAILABLE_MESSAGE = "Basket calculation is temporarily unavailable. Please try again.";
 
 function toBasketRequest(items, excludedProductIds, maximumStores, travel, location) {
@@ -41,33 +42,50 @@ export function useBasketCalculation({ items, travel, location, maximumStores, o
     if (!isPreparing) return;
 
     const controller = new AbortController();
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(READINESS_TIMEOUT_MS)]);
-    let timer;
+    const { signal } = controller;
+    let pollTimer;
+    const deadline = setTimeout(showUnavailable, READINESS_TIMEOUT_MS);
+
+    function stopPolling() {
+      clearTimeout(pollTimer);
+      clearTimeout(deadline);
+      controller.abort();
+    }
+
+    function finish(nextState) {
+      stopPolling();
+      setState({ key, ...nextState });
+    }
+
+    function showUnavailable() {
+      finish({ status: "error", error: CATALOG_UNAVAILABLE_MESSAGE });
+    }
 
     async function checkReadiness() {
       try {
         const catalog = await getBasketReadiness(signal);
-        signal.throwIfAborted();
-        if (catalog.isReady) {
-          setState({ key, status: "catalogReady" });
-        } else if (catalog.phase) {
-          setState({ key, status: "preparing", catalog });
-          timer = setTimeout(checkReadiness, READINESS_POLL_INTERVAL_MS);
-        } else {
-          setState({ key, status: "error", error: CATALOG_UNAVAILABLE_MESSAGE });
+        if (signal.aborted) return;
+        if (catalog?.isReady) {
+          finish({ status: "catalogReady" });
+          return;
         }
-      } catch {
-        if (!controller.signal.aborted) {
-          setState({ key, status: "error", error: CATALOG_UNAVAILABLE_MESSAGE });
+        if (!catalog?.phase) {
+          showUnavailable();
+          return;
+        }
+        setState({ key, status: "preparing", catalog });
+      } catch (error) {
+        if (signal.aborted) return;
+        if (!(error instanceof TypeError) && !RETRYABLE_READINESS_STATUSES.has(error?.status)) {
+          showUnavailable();
+          return;
         }
       }
+      pollTimer = setTimeout(checkReadiness, READINESS_POLL_INTERVAL_MS);
     }
 
     checkReadiness();
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
+    return stopPolling;
   }, [isPreparing, key]);
 
   async function calculate(excludedProductIds) {

@@ -47,6 +47,7 @@ async function request(path, options) {
   if (!response.ok) {
     const message = response.status === 400 ? await readValidationMessage(response) : "";
     const error = new Error(message || `Request failed (${response.status}).`);
+    error.status = response.status;
     if (response.status === 503 && getMediaType(response) === "application/problem+json") {
       const problem = await readErrorBody(response);
       if (typeof problem?.type === "string") error.problemType = problem.type;
