@@ -13,8 +13,9 @@ import {
 } from "../../components/ui/dialog";
 import { Input } from "../../components/ui/input";
 import { APP_ROUTES } from "../../router/routes";
-import { saveBasket } from "./savedBasketsApi";
+import { getSavedBaskets, saveBasket } from "./savedBasketsApi";
 import { useAccountApi } from "./useAccountApi";
+import { useSavedBasketRequest } from "./useSavedBasketRequest";
 
 const MAX_NAME_LENGTH = 100;
 
@@ -30,28 +31,50 @@ function SaveBasketDialog({ basketId }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [status, setStatus] = useState({ kind: "idle" });
-  const pending = useRef(false);
+  const { pendingAction, run } = useSavedBasketRequest();
   const savedLink = useRef(null);
-  const trimmedName = name.trim();
-  const canSave = trimmedName.length > 0 && trimmedName.length <= MAX_NAME_LENGTH;
-  const isSaving = status.kind === "saving";
+  const isUnconfirmed = status.kind === "unconfirmed";
+  const submittedName = isUnconfirmed ? status.name : name.trim();
+  const canSave = !pendingAction && (!isUnconfirmed || status.checked)
+    && submittedName.length > 0 && submittedName.length <= MAX_NAME_LENGTH;
+  const isSaving = pendingAction === "save";
   const isSaved = status.kind === "saved";
 
-  async function submit(event) {
-    event.preventDefault();
-    if (!canSave || pending.current || isSaved) return;
+  function showSaved() {
+    setStatus({ kind: "saved" });
+    setOpen(false);
+  }
 
-    pending.current = true;
-    setStatus({ kind: "saving" });
-    try {
-      await request((options) => saveBasket(basketId, trimmedName, options));
-      setStatus({ kind: "saved" });
-      setOpen(false);
-    } catch (error) {
-      setStatus({ kind: "error", message: getSaveErrorMessage(error) });
-    } finally {
-      pending.current = false;
-    }
+  function submit(event) {
+    event.preventDefault();
+    if (!canSave || isSaved) return;
+
+    setStatus(isUnconfirmed ? { ...status, checked: false, message: null } : { kind: "idle" });
+    return run("save", (signal) => request((options) => saveBasket(basketId, submittedName, options), signal), showSaved, (error) => {
+      if (error?.name === "TimeoutError") {
+        setStatus({ kind: "unconfirmed", name: submittedName, checked: false });
+      } else {
+        setStatus((previous) => ({
+          ...(previous.kind === "unconfirmed" ? previous : { kind: "error" }),
+          message: getSaveErrorMessage(error),
+        }));
+      }
+    });
+  }
+
+  function checkSavedBaskets() {
+    if (!isUnconfirmed || pendingAction) return;
+
+    setStatus({ ...status, checked: false, message: null });
+    return run("check", (signal) => request(getSavedBaskets, signal), (baskets) => {
+      if (baskets.some((basket) => basket.basketId === basketId && basket.name === submittedName)) {
+        showSaved();
+      } else {
+        setStatus({ ...status, checked: true, message: null });
+      }
+    }, () => {
+      setStatus({ ...status, checked: false, message: "Could not check your saved baskets. Please try again." });
+    });
   }
 
   return (
@@ -76,17 +99,29 @@ function SaveBasketDialog({ basketId }) {
             <label className="grid gap-1 text-sm font-medium">
               Basket name
               <Input
-                value={name}
+                value={isUnconfirmed ? submittedName : name}
                 onChange={(event) => setName(event.target.value)}
                 maxLength={MAX_NAME_LENGTH}
                 required
-                disabled={isSaving}
+                disabled={Boolean(pendingAction) || isUnconfirmed}
               />
             </label>
-            {status.kind === "error" && <p role="alert" className="text-sm text-destructive">{status.message}</p>}
+            {isUnconfirmed && (
+              <p role="status" className="text-sm">
+                {status.checked
+                  ? "No matching basket was found. The earlier request may still finish, so trying again could save a duplicate."
+                  : "The save timed out. Check your saved baskets before trying again."}
+              </p>
+            )}
+            {status.message && <p role="alert" className="text-sm text-destructive">{status.message}</p>}
             <DialogFooter>
-              <Button type="submit" disabled={!canSave || isSaving || isSaved}>
-                {isSaving ? "Saving…" : "Save basket"}
+              {isUnconfirmed && (
+                <Button type="button" variant="outline" disabled={Boolean(pendingAction)} onClick={checkSavedBaskets}>
+                  {pendingAction === "check" ? "Checking…" : "Check saved baskets"}
+                </Button>
+              )}
+              <Button type="submit" disabled={!canSave || isSaved}>
+                {isSaving ? "Saving…" : isUnconfirmed && status.checked ? "Try saving again" : "Save basket"}
               </Button>
             </DialogFooter>
           </form>
