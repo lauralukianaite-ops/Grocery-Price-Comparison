@@ -238,15 +238,6 @@ public class BasketService : IBasketService
         return scores;
     }
 
-    public List<Basket> CompleteBaskets(List<Item> items, List<Price> freshPrices, List<BasketRequestItem> rows, double threshold)
-    {
-        var products = items.Concat(freshPrices.Select(price => price.Item!)).DistinctBy(item => item.Id).ToList();
-        var index = new ItemSimilarityIndex();
-        index.BuildOrUpdateIndex(products);
-        var scores = FindOfferScores(products, index, rows, threshold, null, CancellationToken.None);
-        return CompleteBaskets(freshPrices, rows, scores, CancellationToken.None);
-    }
-
     private static List<Basket> CompleteBaskets(
         List<Price> freshPrices, List<BasketRequestItem> rows,
         IReadOnlyDictionary<int, Dictionary<int, double>> scores, CancellationToken cancellationToken)
