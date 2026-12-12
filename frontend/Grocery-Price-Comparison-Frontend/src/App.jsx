@@ -11,6 +11,7 @@ import { APP_ROUTE_PATHS, BASKET_RESULT_ROUTE_PATH } from "./router/routes";
 
 const ProductDetailPage = lazy(() => import("./pages/ProductDetailPage"));
 const AccountPage = lazy(() => import("./pages/AccountPage"));
+const SavedBasketsPage = lazy(() => import("./pages/SavedBasketsPage"));
 const SignInPage = lazy(() => import("./pages/SignInPage"));
 const CrossOriginVerification = lazy(() => import("./features/account/CrossOriginVerification"));
 
@@ -39,6 +40,14 @@ export default function App() {
           element={
             <Suspense fallback={<PageLoadingFallback />}>
               <AccountPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path={APP_ROUTE_PATHS.savedBaskets}
+          element={
+            <Suspense fallback={<PageLoadingFallback />}>
+              <SavedBasketsPage />
             </Suspense>
           }
         />
