@@ -36,6 +36,7 @@ public class DiscountChecksEndpointTests
         builder.Services.AddSingleton(Mock.Of<IItemSimilarityService>());
         builder.Services.AddSingleton(Mock.Of<IItemPriceHistoryService>());
         builder.Services.AddSingleton(Mock.Of<ICatalogService>());
+        builder.Services.AddSingleton(Mock.Of<IPriceReportService>());
 
         await using var app = builder.Build();
         app.MapControllers();

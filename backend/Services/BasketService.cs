@@ -23,14 +23,22 @@ public class BasketService : IBasketService
     private readonly IFakeDiscountService _fakeDiscountService;
     private readonly IItemSimilarityService _similarityService;
     private readonly IDistanceProvider _distanceProvider;
+    private readonly IPriceReportsRepository _priceReportsRepository;
 
-    public BasketService(IItemsRepository itemsRepository, IBasketsRepository basketsRepository, IFakeDiscountService fakeDiscountService, IItemSimilarityService similarityService, IDistanceProvider distanceProvider)
+    public BasketService(
+        IItemsRepository itemsRepository,
+        IBasketsRepository basketsRepository,
+        IFakeDiscountService fakeDiscountService,
+        IItemSimilarityService similarityService,
+        IDistanceProvider distanceProvider,
+        IPriceReportsRepository priceReportsRepository)
     {
         _itemsRepository = itemsRepository;
         _basketsRepository = basketsRepository;
         _fakeDiscountService = fakeDiscountService;
         _similarityService = similarityService;
         _distanceProvider = distanceProvider;
+        _priceReportsRepository = priceReportsRepository;
     }
 
     // Called first; an empty list means the request can go on to CreateAsync.
@@ -108,7 +116,12 @@ public class BasketService : IBasketService
     {
         var basket = await _basketsRepository.GetByIdAsync(id);
         if (basket is null) return null;
-        return ToResponse(basket);
+
+        var reportCounts = await _priceReportsRepository.CountRecentForBasketAsync(
+            basket,
+            CancellationToken.None);
+
+        return ToResponse(basket, reportCounts);
     }
 
     // Every problem is collected into one answer.
@@ -305,6 +318,27 @@ public class BasketService : IBasketService
     // Both create and open answer from the stored basket, so the two can never differ.
     public BasketResponseDto ToResponse(Basket basket)
     {
+        return ToResponse(
+            basket,
+            new Dictionary<(int ItemId, int StoreId), int>());
+    }
+
+    private static BasketResponseDto ToResponse(
+        Basket basket,
+        IReadOnlyDictionary<(int ItemId, int StoreId), int> reportCounts)
+    {
+        var rows = basket.Items
+            .Select((BasketItem item) => new BasketRowDto(
+                item.Position,
+                item.ItemId,
+                item.ItemName,
+                item.Quantity,
+                item.UnitCost,
+                item.RowTotal,
+                item.Verdict,
+                reportCounts.GetValueOrDefault((item.ItemId, basket.StoreId))))
+            .ToList();
+
         return new BasketResponseDto(
             basket.Id,
             basket.StoreId,
@@ -316,7 +350,7 @@ public class BasketService : IBasketService
             basket.GroceriesTotal + basket.TravelCost,
             basket.CreatedAt,
             basket.Strictness,
-            basket.Items.Select(i => new BasketRowDto(i.Position, i.ItemId, i.ItemName, i.Quantity, i.UnitCost, i.RowTotal, i.Verdict)).ToList(),
+            rows,
             basket.RequestItems.Select(r => new BasketRequestItemDto(r.ItemId, r.Quantity)).ToList(),
             basket.BannedItems.Select(i => i.ItemId).ToList()
         );

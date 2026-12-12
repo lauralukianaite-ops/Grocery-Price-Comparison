@@ -54,7 +54,10 @@ public sealed class CatalogCurrentPricesTests
             await context.SaveChangesAsync(token);
             await context.Database.MigrateAsync(token);
 
-            var catalog = new CatalogService(new CatalogRepository(context), new StoresRepository(context));
+            var catalog = new CatalogService(
+                new CatalogRepository(context),
+                new StoresRepository(context),
+                new PriceReportsRepository(context));
             var query = new CatalogQuery(1, 12, null, null, CatalogSort.DiscountHigh, null);
             var offer = Assert.Single(Assert.Single((await catalog.GetCatalogAsync(query)).Items).Offers);
             Assert.Equal(1.5m, offer.Cost);

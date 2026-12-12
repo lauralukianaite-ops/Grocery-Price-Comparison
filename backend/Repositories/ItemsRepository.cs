@@ -26,6 +26,13 @@ public class ItemsRepository : IItemsRepository
         return await _context.Items.AnyAsync(i => i.Id == itemId);
     }
 
+    public async Task<bool> ExistsAsync(int itemId, int storeId)
+    {
+        return await _context.Prices.AnyAsync(price =>
+            price.ItemId == itemId &&
+            price.StoreId == storeId);
+    }
+
     public async Task<List<Price>> GetPriceWithStoreByItemIdAsync(int itemId)
     {
         return await _context.Prices

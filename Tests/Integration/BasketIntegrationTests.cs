@@ -43,7 +43,8 @@ public class BasketIntegrationTests
             basketsRepository,
             new FakeDiscountService(itemsRepository),
             new ItemSimilarityService(new ItemSimilarityIndex(), new CatalogRepository(_context)),
-            _distances);
+            _distances,
+            new PriceReportsRepository(_context));
         _controller = new BasketsController(service);
     }
 

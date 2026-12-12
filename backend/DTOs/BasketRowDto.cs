@@ -9,5 +9,6 @@ public record BasketRowDto(
     int Quantity,
     decimal UnitCost,
     decimal RowTotal,
-    DiscountVerdict Verdict
+    DiscountVerdict Verdict,
+    int PriceReportCount
 );

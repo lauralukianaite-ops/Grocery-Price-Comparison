@@ -17,11 +17,21 @@ public class CatalogServiceTests
 {
     private readonly Mock<ICatalogRepository> _catalog = new();
     private readonly Mock<IStoresRepository> _stores = new();
+    private readonly Mock<IPriceReportsRepository> _priceReports = new();
     private readonly CatalogService _service;
 
     public CatalogServiceTests()
     {
-        _service = new CatalogService(_catalog.Object, _stores.Object);
+        _priceReports
+            .Setup(repository => repository.CountRecentAsync(
+                It.IsAny<IReadOnlyCollection<Item>>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<(int ItemId, int StoreId), int>());
+
+        _service = new CatalogService(
+            _catalog.Object,
+            _stores.Object,
+            _priceReports.Object);
     }
 
     [Fact]
@@ -63,6 +73,60 @@ public class CatalogServiceTests
         var dto = Assert.Single(response.Items);
         Assert.Equal(["Iki", "Rimi"], dto.Offers.Select(o => o.StoreName));
         Assert.Equal(1, response.TotalCount);
+    }
+
+    [Fact]
+    public async Task GetCatalogAsync_AddsRecentPriceReportCount()
+    {
+        var iki = new Store { Id = 1, Name = "Iki" };
+        var rimi = new Store { Id = 2, Name = "Rimi" };
+        var item = new Item
+        {
+            Id = 7,
+            Name = "Milk",
+            Prices =
+            [
+                new Price
+                {
+                    ItemId = 7,
+                    StoreId = iki.Id,
+                    Store = iki,
+                    Cost = 1m,
+                    RecordedAt = DateTime.UtcNow
+                },
+                new Price
+                {
+                    ItemId = 7,
+                    StoreId = rimi.Id,
+                    Store = rimi,
+                    Cost = 2m,
+                    RecordedAt = DateTime.UtcNow
+                }
+            ]
+        };
+
+        _catalog.Setup(repository => repository.GetCatalogPageAsync(
+                It.IsAny<CatalogQuery>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PageResult<Item>([item], 1));
+
+        _priceReports.Setup(repository => repository.CountRecentAsync(
+                It.Is<IReadOnlyCollection<Item>>(items =>
+                    items.Any(catalogItem => catalogItem.Id == item.Id)),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<(int ItemId, int StoreId), int>
+            {
+                [(item.Id, 1)] = 3,
+                [(item.Id, 2)] = 5
+            });
+
+        var response = await _service.GetCatalogAsync(
+            new CatalogQuery(1, 12, null, null, CatalogSort.Name, null));
+
+        var dto = Assert.Single(response.Items);
+        Assert.Equal(3, dto.PriceReportCount);
+        Assert.Equal(3, dto.Offers.Single(offer => offer.StoreId == iki.Id).PriceReportCount);
+        Assert.Equal(5, dto.Offers.Single(offer => offer.StoreId == rimi.Id).PriceReportCount);
     }
 
     [Fact]

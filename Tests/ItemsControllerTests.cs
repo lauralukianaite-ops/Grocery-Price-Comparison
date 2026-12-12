@@ -20,7 +20,7 @@ public class ItemsControllerTests
     [InlineData(10, 1)]
     public async Task GetItems_RejectsInvalidPriceRanges(int minPrice, int maxPrice)
     {
-        var controller = new ItemsController(null!, null!, null!, null!);
+        var controller = new ItemsController(null!, null!, null!, null!, null!);
 
         var result = await controller.GetItems(minPrice: minPrice, maxPrice: maxPrice);
 
@@ -30,7 +30,7 @@ public class ItemsControllerTests
     [Fact]
     public async Task GetItems_RejectsInvalidStoreIds()
     {
-        var controller = new ItemsController(null!, null!, null!, null!);
+        var controller = new ItemsController(null!, null!, null!, null!, null!);
 
         var result = await controller.GetItems(storeIds: "invalid");
 
@@ -109,9 +109,10 @@ public class ItemsControllerTests
 
         var catalogService = new CatalogService(
             new CatalogRepository(context),
-            new StoresRepository(context));
+            new StoresRepository(context),
+            new PriceReportsRepository(context));
 
-        var controller = new ItemsController(null!, null!, null!, catalogService);
+        var controller = new ItemsController(null!, null!, null!, catalogService, null!);
 
         var actionResult = await controller.GetItems(page: 2, pageSize: 1, sort: "price-high");
 
