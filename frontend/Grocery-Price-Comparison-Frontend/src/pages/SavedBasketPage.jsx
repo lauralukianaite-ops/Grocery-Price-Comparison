@@ -1,10 +1,21 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth0 } from "@auth0/auth0-react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "../components/ui/alert-dialog";
 import { Button, buttonVariants } from "../components/ui/button";
 import { Card, CardContent, CardHeader } from "../components/ui/card";
 import { AccountRequired } from "../features/account/AccountAccess";
-import { getSavedBasket, recalculateSavedBasket } from "../features/account/savedBasketsApi";
+import { deleteSavedBasket, getSavedBasket, recalculateSavedBasket } from "../features/account/savedBasketsApi";
 import { useAccountApi } from "../features/account/useAccountApi";
 import { useSavedTravelSettings } from "../features/account/useSavedTravelSettings";
 import { readTripDefaults } from "../features/account/userTravelSettings";
@@ -25,6 +36,7 @@ export default function SavedBasketPage() {
 }
 
 function SavedBasket({ savedBasketId }) {
+  const navigate = useNavigate();
   const request = useAccountApi();
   const load = useCallback(
     (signal) => request((options) => getSavedBasket(savedBasketId, options), signal),
@@ -32,31 +44,56 @@ function SavedBasket({ savedBasketId }) {
   );
   const { data: basket, isLoading, error, retry } = useApiRead(load);
   const settings = useSavedTravelSettings();
-  const [recalculation, setRecalculation] = useState({ basket: null, isPending: false, error: null });
-  const pendingRequest = useRef(false);
+  const [recalculatedBasket, setRecalculatedBasket] = useState(null);
+  const [pendingAction, setPendingAction] = useState(null);
+  const [actionError, setActionError] = useState(null);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const pendingRequest = useRef(null);
   const isMissing = error?.status === 404;
-  const currentBasket = recalculation.basket ?? basket;
-  const canRecalculate = !settings.isLoading && !settings.error && !recalculation.isPending;
+  const currentBasket = recalculatedBasket ?? basket;
+  const canRecalculate = !settings.isLoading && !settings.error && !pendingAction;
+  const actionStatus = pendingAction === "delete" ? "Deleting saved basket…"
+    : pendingAction === "recalculate" ? "Recalculating basket…"
+      : recalculatedBasket && !actionError ? "Basket recalculated." : "";
 
-  async function recalculate() {
-    if (!canRecalculate || pendingRequest.current) return;
+  useEffect(() => () => pendingRequest.current?.abort(), []);
 
-    pendingRequest.current = true;
-    setRecalculation((previous) => ({ ...previous, isPending: true, error: null }));
+  async function runBasketAction(action, execute, getErrorMessage) {
+    if (pendingRequest.current) return;
+
+    const controller = new AbortController();
+    pendingRequest.current = controller;
+    setPendingAction(action);
+    setActionError(null);
     try {
+      await execute(controller.signal);
+    } catch (failure) {
+      if (!controller.signal.aborted) setActionError(getErrorMessage(failure));
+    } finally {
+      pendingRequest.current = null;
+      if (!controller.signal.aborted) setPendingAction(null);
+    }
+  }
+
+  function recalculate() {
+    if (!canRecalculate) return;
+
+    return runBasketAction("recalculate", async (signal) => {
       const { point, travel } = readTripDefaults(settings.data);
       const travelRequest = getTravelRequest(travel, point);
-      const result = await request((options) => recalculateSavedBasket(savedBasketId, travelRequest, options));
-      setRecalculation({ basket: result, isPending: false, error: null });
-    } catch (failure) {
-      setRecalculation((previous) => ({
-        ...previous,
-        isPending: false,
-        error: getRecalculationErrorMessage(failure),
-      }));
-    } finally {
-      pendingRequest.current = false;
-    }
+      const result = await request((options) => recalculateSavedBasket(savedBasketId, travelRequest, options), signal);
+      signal.throwIfAborted();
+      setRecalculatedBasket(result);
+    }, getRecalculationErrorMessage);
+  }
+
+  function deleteBasket() {
+    setDeleteDialogOpen(false);
+    return runBasketAction("delete", async (signal) => {
+      await request((options) => deleteSavedBasket(savedBasketId, options), signal);
+      signal.throwIfAborted();
+      navigate(APP_ROUTES.savedBaskets, { replace: true });
+    }, getDeletionErrorMessage);
   }
 
   return (
@@ -77,9 +114,28 @@ function SavedBasket({ savedBasketId }) {
         <Card>
           <CardHeader className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-semibold">{currentBasket.storeName}</h2>
-            <Button type="button" variant="outline" disabled={!canRecalculate} onClick={recalculate}>
-              {recalculation.isPending ? "Recalculating…" : "Recalculate with current prices"}
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" variant="outline" disabled={!canRecalculate} onClick={recalculate}>
+                {pendingAction === "recalculate" ? "Recalculating…" : "Recalculate with current prices"}
+              </Button>
+              <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+                <AlertDialogTrigger render={<Button type="button" variant="outline" disabled={Boolean(pendingAction)} />}>
+                  {pendingAction === "delete" ? "Deleting…" : "Delete saved basket"}
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Delete this saved basket?</AlertDialogTitle>
+                    <AlertDialogDescription>This removes the basket from your account’s saved list.</AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction type="button" variant="destructive" onClick={deleteBasket}>
+                      Delete saved basket
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            </div>
           </CardHeader>
           <CardContent className="space-y-4">
             {settings.isLoading && <p role="status" className="text-sm">Loading saved travel settings…</p>}
@@ -89,10 +145,8 @@ function SavedBasket({ savedBasketId }) {
                 <Button type="button" variant="outline" onClick={settings.retry}>Retry loading travel settings</Button>
               </div>
             )}
-            <div aria-live="polite" className="sr-only">
-              {recalculation.isPending ? "Recalculating basket…" : recalculation.basket && !recalculation.error && "Basket recalculated."}
-            </div>
-            {recalculation.error && <p role="alert" className="text-sm text-destructive">{recalculation.error}</p>}
+            <div aria-live="polite" className="sr-only">{actionStatus}</div>
+            {actionError && <p role="alert" className="text-sm text-destructive">{actionError}</p>}
             <BasketResultDetails result={currentBasket} />
           </CardContent>
         </Card>
@@ -114,4 +168,10 @@ function getRecalculationErrorMessage(error) {
     default:
       return "Could not recalculate this basket. Please try again.";
   }
+}
+
+function getDeletionErrorMessage(error) {
+  return error?.status === 404
+    ? "This saved basket is unavailable."
+    : "Could not delete this saved basket. Please try again.";
 }

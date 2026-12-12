@@ -62,6 +62,10 @@ export function post(path, body, options = {}) {
   return sendJson(path, "POST", body, options);
 }
 
+export function remove(path, options = {}) {
+  return request(path, { ...options, method: "DELETE" });
+}
+
 function sendJson(path, method, body, options) {
   return request(path, {
     ...options,
