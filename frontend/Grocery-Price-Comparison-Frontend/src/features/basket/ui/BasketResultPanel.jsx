@@ -5,7 +5,7 @@ import BasketResultDetails from "./BasketResultDetails";
 import CopyBasketLink from "./CopyBasketLink";
 
 export default function BasketResultPanel({
-  result, isLoading, isPreparing, catalog, catalogReady, error, calculationBlock, includeTravel,
+  result, resultActions, isLoading, isPreparing, catalog, catalogReady, error, calculationBlock, includeTravel,
   onCalculate, directions, onExclude, bannedCount = 0, onResetExclusions,
   strictness, onStrictnessChange,
 }) {
@@ -71,6 +71,7 @@ export default function BasketResultPanel({
           {(bannedCount > 0 || directions || result?.id) && (
             <div className="flex flex-wrap items-center gap-3">
               {result?.id && <CopyBasketLink key={result.id} basketId={result.id} />}
+              {resultActions}
               {bannedCount > 0 && (
                 <Button type="button" variant="outline" disabled={calculateDisabled} onClick={onResetExclusions}>
                   Reset exclusions ({bannedCount})

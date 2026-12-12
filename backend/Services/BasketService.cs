@@ -36,7 +36,7 @@ public class BasketService : IBasketService
         _distanceProvider = distanceProvider;
     }
 
-    // Builds, saves and returns the cheapest basket, or says why there is none.
+    // Builds and saves the cheapest basket with alternatives, or returns why none could be calculated.
     public async Task<BasketResult> CreateAsync(BasketRequestDto request)
     {
         var catalogReady = _similarityIndex.IsReady;
@@ -92,28 +92,33 @@ public class BasketService : IBasketService
             }
         }
 
-        // 5. The lowest groceries + travel wins.
-        var winner = WinnerBasket(baskets);
+        // 5. Every store ranked, the lowest groceries + travel first.
+        var ranked = RankBaskets(baskets);
         // Complete baskets existed, so an empty list here means the road distance cut removed them all.
-        if (winner is null) return new BasketResult(BasketOutcome.NoStoreInRange, null);
-        
-        // 6. Check discounts for the winning basket and save it.
-        var winnerIds = winner.Items.Select(item => item.ItemId).Distinct().ToArray();
+        if (ranked.Count == 0) return new BasketResult(BasketOutcome.NoStoreInRange, null);
+
+        // 6. Reuse each item's discount history across the ranked stores.
+        var itemIds = ranked.SelectMany(basket => basket.Items).Select(item => item.ItemId).Distinct().ToArray();
         var itemsWithHistory = await _itemsRepository.GetItemsWithRecentPricesAsync(
-            winnerIds, now.Date.AddDays(-DiscountHistoryPolicy.LookbackDays), CancellationToken.None);
+            itemIds, now.Date.AddDays(-DiscountHistoryPolicy.LookbackDays), CancellationToken.None);
         var verdicts = itemsWithHistory.ToDictionary(
             item => item.Id, item => _fakeDiscountService.FindDiscountFlags(item.Prices, now.Date));
-        foreach (var item in winner.Items)
+        foreach (var basket in ranked)
         {
-            item.Verdict = VerdictFor(verdicts.GetValueOrDefault(item.ItemId), winner.StoreId);
+            foreach (var item in basket.Items)
+                item.Verdict = VerdictFor(verdicts.GetValueOrDefault(item.ItemId), basket.StoreId);
         }
+
+        // 7. The cheapest is saved, with every other store as its alternatives.
+        var winner = ranked.First();
+        winner.Alternatives = ranked.Skip(1).Select(ToAlternative).ToList();
         winner.CreatedAt = now;
         winner.Strictness = strictness;
         winner.RequestItems = rows;
         winner.BannedItems = ToBannedItems(request.BannedIds);
         await _basketsRepository.SaveAsync(winner);
 
-        // 7. Answer from the stored row, so create and open can never differ (the database keeps microseconds, .NET keeps more).
+        // 8. Answer from the stored row, so create and open can never differ (the database keeps microseconds, .NET keeps more).
         return new BasketResult(BasketOutcome.Created, await GetAsync(winner.Id));
     }
 
@@ -326,13 +331,37 @@ public class BasketService : IBasketService
         return res;
     }
 
-    // Lowest groceries + travel; on equal totals the store whose name sorts first, so the winner never flips between runs.
-    public Basket? WinnerBasket(List<Basket> baskets)
+    // Lowest groceries + travel first; on equal totals the store whose name sorts first, so the order never flips between runs.
+    public List<Basket> RankBaskets(List<Basket> baskets)
     {
         return baskets
             .OrderBy(b => b.TravelCost + b.GroceriesTotal)
             .ThenBy(b => b.StoreName)
-            .FirstOrDefault();
+            .ToList();
+    }
+
+    // Another store's basket kept under the cheapest one, with its rows and their verdicts.
+    public AlternativeBasket ToAlternative(Basket basket)
+    {
+        return new AlternativeBasket
+        {
+            StoreId = basket.StoreId,
+            StoreName = basket.StoreName,
+            GroceriesTotal = basket.GroceriesTotal,
+            TravelCost = basket.TravelCost,
+            DistanceKm = basket.DistanceKm,
+            LocationAddress = basket.LocationAddress,
+            Items = basket.Items.Select(i => new AlternativeBasketItem
+            {
+                Position = i.Position,
+                ItemId = i.ItemId,
+                ItemName = i.ItemName,
+                Quantity = i.Quantity,
+                UnitCost = i.UnitCost,
+                RowTotal = i.RowTotal,
+                Verdict = i.Verdict
+            }).ToList()
+        };
     }
 
     // A discount that cannot be proven bad counts as real, so the frontend only shows a badge for exaggerated or false.
@@ -358,7 +387,17 @@ public class BasketService : IBasketService
             basket.Strictness,
             basket.Items.Select(i => new BasketRowDto(i.Position, i.ItemId, i.ItemName, i.Quantity, i.UnitCost, i.RowTotal, i.Verdict)).ToList(),
             basket.RequestItems.Select(r => new BasketRequestItemDto(r.ItemId, r.Quantity)).ToList(),
-            basket.BannedItems.Select(i => i.ItemId).ToList()
+            basket.BannedItems.Select(i => i.ItemId).ToList(),
+            basket.Alternatives.Select(a => new AlternativeBasketDto(
+                a.StoreId,
+                a.StoreName,
+                a.GroceriesTotal,
+                a.TravelCost,
+                a.DistanceKm,
+                a.LocationAddress,
+                a.GroceriesTotal + a.TravelCost,
+                a.Items.Select(i => new BasketRowDto(i.Position, i.ItemId, i.ItemName, i.Quantity, i.UnitCost, i.RowTotal, i.Verdict)).ToList()
+            )).ToList()
         );
     }
 }
