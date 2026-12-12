@@ -31,6 +31,10 @@ export function getBasketStops(result) {
   return address ? [{ storeId: result.storeId, storeName: result.storeName, address }] : [];
 }
 
+export function getBasketRoundTripKm(result) {
+  return result.roundTripKm ?? (Number.isFinite(result.distanceKm) ? result.distanceKm * 2 : null);
+}
+
 export function getBasketDirections(location, result) {
   const origin = getStartingPointQuery(location);
   const stops = getBasketStops(result).map(getStartingPointQuery);
@@ -43,4 +47,12 @@ export function getBasketDirections(location, result) {
     waypoints: stops.join("|"),
   });
   return `https://www.google.com/maps/dir/?${params}`;
+}
+
+export function getBasketBranchDirections(location, address) {
+  const destination = address?.trim();
+  if (!destination) return null;
+
+  return getBasketDirections(location, { locationAddress: destination })
+    ?? `https://www.google.com/maps/dir/?${new URLSearchParams({ api: "1", destination })}`;
 }

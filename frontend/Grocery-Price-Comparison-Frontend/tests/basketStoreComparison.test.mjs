@@ -19,6 +19,8 @@ const alternative = {
   storeId: 2,
   storeName: "Maxima",
   grandTotal: 22.97,
+  groceriesTotal: 22.97,
+  travelCost: 0,
   rows: [{ ...basket.rows[0], itemId: 11, itemName: "Granny Smith apples" }],
 };
 
@@ -77,7 +79,18 @@ test("travel is included when a distance is available even if it costs nothing",
   });
 
   assert.match(html, /Includes travel/);
+  assert.match(html, /Matched products at Rimi.*Travel · 4\.0 km round trip.*0,00\s€/);
   assert.doesNotMatch(html, /Groceries only/);
+  assert.doesNotMatch(html, /Suggested branch|Directions to Rimi/);
+});
+
+test("a suggested branch has a directions link for its own address", () => {
+  const address = "Žirmūnų g. 10, Vilnius";
+  const html = renderResult({ ...basket, locationAddress: address, alternatives: [] });
+
+  assert.match(html, /Suggested branch.*Žirmūnų g\. 10, Vilnius.*Directions to Rimi/);
+  const [, href] = html.match(/href="(https:\/\/www\.google\.com\/maps\/dir\/[^\"]+)"/);
+  assert.equal(new URL(href.replaceAll("&amp;", "&")).searchParams.get("destination"), address);
 });
 
 test("a calculation with an empty alternatives list explains the single result", () => {

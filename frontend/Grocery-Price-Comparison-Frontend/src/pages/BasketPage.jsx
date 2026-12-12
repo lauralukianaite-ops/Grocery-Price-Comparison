@@ -4,7 +4,7 @@ import { readSavedTravelOverrides } from "../features/account/userTravelSettings
 import BasketResultPanel from "../features/basket/ui/BasketResultPanel";
 import BasketRoutePanel from "../features/basket/ui/BasketRoutePanel";
 import BasketTravelSettings from "../features/basket/ui/BasketTravelSettings";
-import { getBasketDirections, getBasketStops, initialTravelSettings } from "../features/basket/model/basketTravel";
+import { getBasketStops, initialTravelSettings } from "../features/basket/model/basketTravel";
 import { useBasketCalculation } from "../features/basket/model/useBasketCalculation";
 import { useLocationStore } from "../features/location";
 import {
@@ -86,7 +86,7 @@ function BasketDraft({ items }) {
             includeTravel={travel.enabled}
             isLoading={isLoading}
             error={error}
-            directions={getBasketDirections(travelOrigin, result)}
+            startingPoint={travelOrigin}
             onCalculate={() => calculate(excludedProductIds)}
             onExclude={(itemId) => calculate([...new Set([...excludedProductIds, itemId])])}
             bannedCount={excludedProductIds.length}
