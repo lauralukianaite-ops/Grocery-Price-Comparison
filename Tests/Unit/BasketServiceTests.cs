@@ -315,16 +315,16 @@ public class BasketServiceTests
         Assert.Equal(13.60m, maxima.TravelCost);
     }
 
-    // Maxima: 20.00 groceries + 13.60 travel = 33.60. Iki: 22.00 + 1.20 = 23.20, so Iki wins although its groceries cost more.
+    // Maxima: 20.00 groceries + 13.60 travel = 33.60. Iki: 22.00 + 1.20 = 23.20, so Iki comes first although its groceries cost more, and Maxima stays second.
     [Fact]
-    public void WinnerBasket_CountsTravel_NotGroceriesAlone()
+    public void RankBaskets_CountsTravel_NotGroceriesAlone()
     {
         var maxima = new Basket { StoreName = "Maxima", GroceriesTotal = 20.00m, TravelCost = 13.60m };
         var iki = new Basket { StoreName = "Iki", GroceriesTotal = 22.00m, TravelCost = 1.20m };
 
-        var winner = Service.WinnerBasket(new List<Basket> { maxima, iki });
+        var ranked = Service.RankBaskets(new List<Basket> { maxima, iki });
 
-        Assert.Equal("Iki", winner.StoreName);
+        Assert.Equal(new List<string> { "Iki", "Maxima" }, ranked.Select(b => b.StoreName));
     }
 
     // null (field left out of the JSON) and [] both give zero rows, so a first basket never fails on the missing list.

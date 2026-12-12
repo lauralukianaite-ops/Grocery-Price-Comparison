@@ -36,6 +36,19 @@ export async function resolvePlacePrediction(prediction) {
   };
 }
 
+export async function geocodeAddress(geocoder, address) {
+  const { results } = await geocoder.geocode({ address, region: "lt" });
+  const result = results[0];
+  const location = result?.geometry?.location;
+  if (!location) throw new Error("Address not found");
+
+  return {
+    address: result.formatted_address || address,
+    latitude: location.lat(),
+    longitude: location.lng(),
+  };
+}
+
 export async function reverseGeocodePoint(geocoder, coordinates) {
   let address = `${coordinates.lat.toFixed(6)}, ${coordinates.lng.toFixed(6)}`;
 

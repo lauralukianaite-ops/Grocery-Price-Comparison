@@ -1,4 +1,5 @@
 import { SlidersHorizontal } from "lucide-react";
+import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
 import { Card, CardContent, CardHeader } from "../../../components/ui/card";
 
@@ -12,28 +13,21 @@ function TravelNumber({ label, value, onChange, min = 0 }) {
   );
 }
 
-export default function BasketTravelSettings({
-  settings, maximumStores, onSettingsChange, onMaximumStoresChange,
-}) {
+export default function BasketTravelSettings({ settings, onSettingsChange, onUseSavedSettings }) {
   return (
     <Card className="gap-0 py-0 shadow-sm">
-      <CardHeader className="rounded-t-xl border-b bg-muted/25 py-4">
+      <CardHeader className="flex flex-wrap items-center justify-between gap-2 rounded-t-xl border-b bg-muted/25 py-4">
         <div className="flex items-center gap-2">
           <SlidersHorizontal className="size-4 text-primary" aria-hidden="true" />
             <h2 className="font-semibold">Trip settings</h2>
         </div>
+        {onUseSavedSettings && (
+          <Button type="button" size="sm" variant="outline" onClick={onUseSavedSettings}>
+            Use my saved settings
+          </Button>
+        )}
       </CardHeader>
       <CardContent className="space-y-4 py-4">
-        <label className="grid gap-1.5 text-sm font-medium">
-          <span>Maximum stores to visit</span>
-          <select
-            className="h-9 max-w-28 rounded-md border bg-background px-2"
-            value={maximumStores}
-            onChange={(event) => onMaximumStoresChange(Number(event.target.value))}
-          >
-            {[1, 2, 3].map((limit) => <option key={limit} value={limit}>{limit}</option>)}
-          </select>
-        </label>
         <label className="flex items-center gap-2 rounded-lg border bg-muted/30 p-3 text-sm font-medium">
           <input type="checkbox" checked={settings.enabled}
             className="size-4 accent-primary"
