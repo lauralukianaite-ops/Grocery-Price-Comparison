@@ -15,6 +15,13 @@ const basket = {
   rows: [{ position: 1, itemId: 10, itemName: "Apples", quantity: 1, unitCost: 22.97, rowTotal: 22.97 }],
 };
 
+const alternative = {
+  storeId: 2,
+  storeName: "Maxima",
+  grandTotal: 22.97,
+  rows: [{ ...basket.rows[0], itemId: 11, itemName: "Granny Smith apples" }],
+};
+
 let server;
 let BasketResultDetails;
 let BasketResultPanel;
@@ -39,8 +46,8 @@ test("the basket shows all stores in API order with localized totals and price d
   const html = renderResult({
     ...basket,
     alternatives: [
-      { storeId: 2, storeName: "Maxima", grandTotal: 22.97 },
-      { storeId: 3, storeName: "Iki", grandTotal: 24.10 },
+      alternative,
+      { storeId: 3, storeName: "Iki", grandTotal: 24.10, rows: basket.rows },
     ],
   });
 
@@ -50,11 +57,23 @@ test("the basket shows all stores in API order with localized totals and price d
   assert.match(html, /Iki.*24,10\s€.*1,13\s€ more/);
 });
 
+test("the lowest-total store is selected and its products are shown in the shared details panel", () => {
+  const html = renderResult({ ...basket, alternatives: [alternative] });
+  const buttons = Array.from(html.matchAll(/<button[^>]*aria-controls="([^"]+)" aria-pressed="(true|false)"/g));
+
+  assert.deepEqual(buttons.map(([, , pressed]) => pressed), ["true", "false"]);
+  const detailsId = buttons[0][1];
+  assert.equal(buttons[1][1], detailsId);
+  assert.ok(html.includes(`id="${detailsId}"`));
+  assert.match(html, /Matched products at Rimi.*Apples/);
+  assert.doesNotMatch(html, /Granny Smith apples/);
+});
+
 test("travel is included when a distance is available even if it costs nothing", () => {
   const html = renderResult({
     ...basket,
     distanceKm: 2,
-    alternatives: [{ storeId: 2, storeName: "Maxima", grandTotal: 24.10 }],
+    alternatives: [{ ...alternative, grandTotal: 24.10 }],
   });
 
   assert.match(html, /Includes travel/);

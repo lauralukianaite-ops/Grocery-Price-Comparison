@@ -60,7 +60,7 @@ export default function BasketResultPanel({
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           {calculationBlock && <p role="status" className="text-sm text-muted-foreground">{calculationBlock}</p>}
           {result && (
-            <BasketResultDetails result={result} isLoading={calculateDisabled} onExclude={onExclude} showStoreComparison />
+            <BasketResultDetails key={result.id} result={result} isLoading={calculateDisabled} onExclude={onExclude} showStoreComparison />
           )}
           {(bannedCount > 0 || directions || result?.id) && (
             <div className="flex flex-wrap items-center gap-3">
