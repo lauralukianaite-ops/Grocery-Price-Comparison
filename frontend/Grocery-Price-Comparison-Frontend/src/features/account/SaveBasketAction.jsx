@@ -12,7 +12,8 @@ import {
   DialogTrigger,
 } from "../../components/ui/dialog";
 import { Input } from "../../components/ui/input";
-import { APP_ROUTES } from "../../router/routes";
+import { APP_ROUTES, getBasketResultRoute } from "../../router/routes";
+import { isAccountConfigured } from "./authConfig";
 import { getSavedBaskets, saveBasket } from "./savedBasketsApi";
 import { useAccountApi } from "./useAccountApi";
 import { useSavedBasketRequest } from "./useSavedBasketRequest";
@@ -20,8 +21,20 @@ import { useSavedBasketRequest } from "./useSavedBasketRequest";
 const MAX_NAME_LENGTH = 100;
 
 export default function SaveBasketAction({ basketId }) {
-  const { isAuthenticated, user } = useAuth0();
-  if (!isAuthenticated) return null;
+  const { isAuthenticated, isLoading, user } = useAuth0();
+  if (!isAccountConfigured || isLoading) return null;
+
+  if (!isAuthenticated) {
+    return (
+      <Link
+        to={APP_ROUTES.signIn}
+        state={{ returnTo: getBasketResultRoute(basketId) }}
+        className={buttonVariants({ variant: "outline" })}
+      >
+        Sign in to save
+      </Link>
+    );
+  }
 
   return <SaveBasketDialog key={`${user?.sub}:${basketId}`} basketId={basketId} />;
 }

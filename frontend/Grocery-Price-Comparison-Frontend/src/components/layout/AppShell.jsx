@@ -1,6 +1,6 @@
 import { useEffect } from "react";
-import { Outlet, useLocation } from "react-router-dom";
-import { APP_ROUTES } from "../../router/routes";
+import { matchPath, Outlet, useLocation } from "react-router-dom";
+import { APP_ROUTE_PATHS, APP_ROUTES } from "../../router/routes";
 import NavigationBar from "./NavigationBar";
 import WebsiteFooter from "./WebsiteFooter";
 
@@ -19,6 +19,14 @@ function getPageTitle(pathname) {
 
   if (pathname.startsWith(`${APP_ROUTES.basket}/`)) {
     return "Shared basket — Pricebasket";
+  }
+
+  if (matchPath(APP_ROUTES.savedBaskets, pathname)) {
+    return "Saved baskets — Pricebasket";
+  }
+
+  if (matchPath(`/${APP_ROUTE_PATHS.savedBasket}`, pathname)) {
+    return "Saved basket — Pricebasket";
   }
 
   return PAGE_TITLES[pathname] ?? "Page not found — Pricebasket";
