@@ -11,6 +11,7 @@ using backend.Services;
 using backend.Services.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Moq;
 using Xunit;
 
 namespace backend.Tests.Integration;
@@ -42,9 +43,9 @@ public class BasketIntegrationTests
         _controller = CreateController(index);
     }
 
-    private BasketsController CreateController(IItemSimilarityIndex index)
+    private BasketsController CreateController(IItemSimilarityIndex index, IItemsRepository? itemsRepository = null)
     {
-        var itemsRepository = new ItemsRepository(_context);
+        itemsRepository ??= new ItemsRepository(_context);
         var service = new BasketService(
             itemsRepository,
             new BasketsRepository(_context),
@@ -212,9 +213,9 @@ public class BasketIntegrationTests
     }
 
     [Fact]
-    public async Task ColdIndex_ReturnsCatalogUnavailableAndSavesNothing()
+    public async Task ColdIndex_ReturnsCatalogUnavailableWithoutLookingUpProducts()
     {
-        var controller = CreateController(new ItemSimilarityIndex());
+        var controller = CreateController(new ItemSimilarityIndex(), Mock.Of<IItemsRepository>(MockBehavior.Strict));
 
         var result = Assert.IsType<ObjectResult>(await controller.Create(MilkAndBread()));
 
@@ -222,6 +223,17 @@ public class BasketIntegrationTests
         Assert.Equal("urn:pricebasket:basket-catalog-unavailable", Assert.IsType<ProblemDetails>(result.Value).Type);
         Assert.Empty(_context.Baskets);
         Assert.Equal(0, _distances.Calls);
+    }
+
+    [Fact]
+    public async Task ColdIndex_InvalidRequestReturns400WithoutLookingUpProducts()
+    {
+        var controller = CreateController(new ItemSimilarityIndex(), Mock.Of<IItemsRepository>(MockBehavior.Strict));
+        var request = new BasketRequestDto([new(Milk, 0)], "normal");
+
+        var result = Assert.IsType<BadRequestObjectResult>(await controller.Create(request));
+
+        Assert.Equal(new[] { "Item 1: quantity must be at least 1." }, Assert.IsType<List<string>>(result.Value));
     }
 
     // Quantity 0 and an item id that is not in the database give 400 with both problems, before any basket is built.

@@ -13,6 +13,7 @@ using backend.Services.Interfaces;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Moq;
 using Xunit;
 
 namespace backend.Tests.Integration;
@@ -51,9 +52,9 @@ public class SavedBasketsIntegrationTests
         _controller = CreateController(index);
     }
 
-    private SavedBasketsController CreateController(IItemSimilarityIndex index)
+    private SavedBasketsController CreateController(IItemSimilarityIndex index, IItemsRepository? itemsRepository = null)
     {
-        var itemsRepository = new ItemsRepository(_context);
+        itemsRepository ??= new ItemsRepository(_context);
         var basketService = new BasketService(
             itemsRepository,
             new BasketsRepository(_context),
@@ -77,7 +78,7 @@ public class SavedBasketsIntegrationTests
     }
 
     [Fact]
-    public async Task Recalculate_ColdIndexReturns503AndKeepsTheOriginalSnapshot()
+    public async Task Recalculate_ColdIndexSkipsProductLookupAndKeepsTheOriginalSnapshot()
     {
         _context.Items.Add(new Item { Id = 10, Name = "pienas" });
         _context.BasketRequestItems.Add(new BasketRequestItem
@@ -88,7 +89,7 @@ public class SavedBasketsIntegrationTests
             Quantity = 1,
         });
         await _context.SaveChangesAsync();
-        var controller = CreateController(new ItemSimilarityIndex());
+        var controller = CreateController(new ItemSimilarityIndex(), Mock.Of<IItemsRepository>(MockBehavior.Strict));
         await controller.Save(new SaveBasketRequestDto(_basketId, "Weekly shop"));
         var savedEntry = await _context.SavedBaskets.SingleAsync();
 

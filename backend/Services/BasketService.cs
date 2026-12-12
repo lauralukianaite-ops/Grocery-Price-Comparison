@@ -36,20 +36,15 @@ public class BasketService : IBasketService
         _distanceProvider = distanceProvider;
     }
 
-    // Called first; an empty list means the request can go on to CreateAsync.
-    public async Task<List<string>> FindProblemsAsync(BasketRequestDto request)
-    {
-        var itemIds = request.Items?.Select(item => item.ItemId).Distinct().ToArray() ?? [];
-        var existingItemIds = itemIds.Length == 0
-            ? []
-            : await _itemsRepository.GetExistingItemIdsAsync(itemIds, CancellationToken.None);
-        return FindProblems(request, existingItemIds.ToList());
-    }
-
     // Builds, saves and returns the cheapest basket, or says why there is none.
     public async Task<BasketResult> CreateAsync(BasketRequestDto request)
     {
-        if (!_similarityIndex.IsReady)
+        var catalogReady = _similarityIndex.IsReady;
+        var problems = await FindProblemsAsync(request, catalogReady);
+        if (problems.Count > 0)
+            return new BasketResult(BasketOutcome.InvalidRequest, null, problems);
+
+        if (!catalogReady)
             return new BasketResult(BasketOutcome.CatalogUnavailable, null);
 
         var now = DateTime.UtcNow;
@@ -126,8 +121,18 @@ public class BasketService : IBasketService
         return ToResponse(basket);
     }
 
+    private async Task<List<string>> FindProblemsAsync(BasketRequestDto request, bool catalogReady)
+    {
+        if (!catalogReady || request.Items is not { Count: > 0 } items)
+            return FindProblems(request, existingItemIds: null);
+
+        var itemIds = items.Select(item => item.ItemId).Distinct().ToArray();
+        var existingItemIds = await _itemsRepository.GetExistingItemIdsAsync(itemIds, CancellationToken.None);
+        return FindProblems(request, existingItemIds);
+    }
+
     // Every problem is collected into one answer.
-    public List<string> FindProblems(BasketRequestDto request, List<int> existingItemIds)
+    public List<string> FindProblems(BasketRequestDto request, IReadOnlyCollection<int>? existingItemIds)
     {
         if (request.Items is null || request.Items.Count == 0)
             return new List<string> { "The list is empty." };
@@ -156,7 +161,7 @@ public class BasketService : IBasketService
             if (item.Quantity > MaxItemQuantity)
                 problems.Add($"Item {item.ItemId}: quantity must be at most {MaxItemQuantity}.");
 
-            if (!existingItemIds.Contains(item.ItemId))
+            if (existingItemIds is not null && !existingItemIds.Contains(item.ItemId))
                 problems.Add($"Item {item.ItemId} does not exist.");
         }
 

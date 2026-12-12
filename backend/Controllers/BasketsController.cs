@@ -20,10 +20,9 @@ public class BasketsController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] BasketRequestDto request)
     {
-        var problems = await _basketService.FindProblemsAsync(request);
-        if (problems.Count > 0) return BadRequest(problems);
-
         var result = await _basketService.CreateAsync(request);
+        if (result.Outcome == BasketOutcome.InvalidRequest)
+            return BadRequest(result.Problems);
         if (result.Outcome == BasketOutcome.NoCompleteBasket)
             return UnprocessableEntity("No store has all these items. Try a broader search or a smaller basket.");
         if (result.Outcome == BasketOutcome.NoStoreInRange)
