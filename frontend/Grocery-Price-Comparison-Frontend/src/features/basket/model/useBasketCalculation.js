@@ -22,10 +22,11 @@ function toBasketRequest({ items, excludedProductIds, travel, location, strictne
 
 export function useBasketCalculation({ items, travel, location, maximumStores, strictness = "normal", onExclusionsChange }) {
   const key = JSON.stringify([items, travel, location, maximumStores, strictness]);
-  const [state, setState] = useState({ key, status: "idle" });
+  const [state, setState] = useState({ key, status: "idle", hasCalculated: false });
   const pendingRequest = useRef(null);
 
-  const current = state.key === key ? state : { key, status: "idle" };
+  const { hasCalculated } = state;
+  const current = state.key === key ? state : { key, status: "idle", hasCalculated };
   if (state !== current) setState(current);
 
   useEffect(() => () => {
@@ -42,7 +43,7 @@ export function useBasketCalculation({ items, travel, location, maximumStores, s
     try {
       request = toBasketRequest({ items, excludedProductIds, travel, location, strictness });
     } catch (error) {
-      setState({ key, status: "error", error: error.message });
+      setState({ key, status: "error", error: error.message, hasCalculated });
       return;
     }
 
@@ -50,23 +51,34 @@ export function useBasketCalculation({ items, travel, location, maximumStores, s
     const timeout = AbortSignal.timeout(CALCULATION_TIMEOUT_MS);
     const signal = AbortSignal.any([controller.signal, timeout]);
     pendingRequest.current = { controller, key };
-    setState({ key, status: "loading" });
+    setState({ key, status: "loading", hasCalculated });
     onExclusionsChange(excludedProductIds);
     try {
       const result = await calculateBasket(request, signal);
       signal.throwIfAborted();
-      setState({ key, status: "ready", result });
+      setState((previous) => previous.key === key
+        ? { key, status: "ready", result, hasCalculated: true }
+        : previous);
     } catch (error) {
       if (!controller.signal.aborted) {
         const message = timeout.aborted
           ? "Basket calculation took too long. Please try again."
           : error.message || "Could not calculate the basket.";
-        setState({ key, status: "error", error: message });
+        setState((previous) => previous.key === key
+          ? { key, status: "error", error: message, hasCalculated: previous.hasCalculated }
+          : previous);
       }
     } finally {
       if (pendingRequest.current?.controller === controller) pendingRequest.current = null;
     }
   }
 
-  return { calculate, result: current.result, error: current.error, isLoading: current.status === "loading" };
+  return {
+    calculate,
+    result: current.result,
+    error: current.error,
+    isLoading: current.status === "loading",
+    hasCalculated,
+    needsRecalculation: hasCalculated && current.status === "idle",
+  };
 }

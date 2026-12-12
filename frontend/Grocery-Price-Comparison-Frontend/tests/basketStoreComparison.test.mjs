@@ -137,6 +137,29 @@ test("a blocked travel calculation links to the starting point and offers grocer
   assert.match(html, /Turn off travel<\/button>/);
 });
 
+test("an edited basket prompts recalculation while a new draft offers its first calculation", () => {
+  const draft = { onCalculate() {} };
+  const newDraft = renderInRouter(BasketResultPanel, draft);
+  const editedDraft = renderInRouter(BasketResultPanel, { ...draft, hasCalculated: true, needsRecalculation: true });
+
+  assert.match(newDraft, /Calculate cheapest basket/);
+  assert.doesNotMatch(newDraft, /Basket changed/);
+  assert.match(editedDraft, /Recalculate basket/);
+  assert.match(editedDraft, /role="status"[^>]*>Basket changed\. Recalculate to compare stores again\./);
+});
+
+test("a failed recalculation shows the error and keeps the recalculate action available", () => {
+  const html = renderInRouter(BasketResultPanel, {
+    hasCalculated: true,
+    error: "Basket calculation took too long. Please try again.",
+    onCalculate() {},
+  });
+
+  assert.match(html, /Recalculate basket/);
+  assert.match(html, /role="alert"[^>]*>Basket calculation took too long\. Please try again\./);
+  assert.doesNotMatch(html, /Basket changed/);
+});
+
 test("a response without alternatives still displays the basket", () => {
   const html = renderResult(basket);
 

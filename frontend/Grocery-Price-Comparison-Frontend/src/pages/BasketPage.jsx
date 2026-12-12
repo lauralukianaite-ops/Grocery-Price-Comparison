@@ -46,7 +46,7 @@ function BasketDraft({ items }) {
   const origin = startingPoint ?? location;
   const calculationBlock = getTravelStartingPointProblem(travel, origin, addressDraft);
   const travelOrigin = travel.enabled && !calculationBlock ? origin : null;
-  const { calculate, result, error, isLoading } = useBasketCalculation({
+  const { calculate, result, error, isLoading, hasCalculated, needsRecalculation } = useBasketCalculation({
     items, travel, location: travelOrigin, maximumStores, onExclusionsChange: setExcludedProductIds,
     strictness,
   });
@@ -83,6 +83,8 @@ function BasketDraft({ items }) {
             includeTravel={travel.enabled}
             isLoading={isLoading}
             error={error}
+            hasCalculated={hasCalculated}
+            needsRecalculation={needsRecalculation}
             startingPoint={travelOrigin}
             onCalculate={() => calculate(excludedProductIds)}
             onDisableTravel={() => setTravel((previous) => ({ ...previous, enabled: false }))}

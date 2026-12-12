@@ -7,7 +7,7 @@ import BasketResultDetails from "./BasketResultDetails";
 import CopyBasketLink from "./CopyBasketLink";
 
 export default function BasketResultPanel({
-  result, isLoading, error, calculationBlock, includeTravel,
+  result, isLoading, error, calculationBlock, includeTravel, hasCalculated, needsRecalculation,
   onCalculate, onDisableTravel, startingPoint, onExclude, bannedCount = 0, onResetExclusions,
   strictness, onStrictnessChange,
 }) {
@@ -16,9 +16,8 @@ export default function BasketResultPanel({
   const stopCount = result?.stops?.length ?? 0;
   const routeDirections = stopCount > 0 ? getBasketDirections(startingPoint, result) : null;
   const storeLabel = stopCount > 1 ? `${stopCount} stores` : result?.storeName;
-  const calculateLabel = isLoading
-    ? "Calculating…"
-    : result ? "Recalculate basket" : includeTravel ? "Calculate basket" : "Calculate cheapest basket";
+  const firstCalculateLabel = includeTravel ? "Calculate basket" : "Calculate cheapest basket";
+  const calculateLabel = isLoading ? "Calculating…" : result || hasCalculated ? "Recalculate basket" : firstCalculateLabel;
   const calculateDisabled = isLoading || Boolean(calculationBlock);
 
   function turnOffTravel() {
@@ -70,12 +69,17 @@ export default function BasketResultPanel({
           </div>
         )}
       </CardHeader>
-      {(isLoading || error || result || calculationBlock || bannedCount > 0) && (
+      {(isLoading || error || result || calculationBlock || needsRecalculation || bannedCount > 0) && (
         <CardContent className="space-y-4 border-t py-4">
           {isLoading && (
             <p role="status" className="text-sm text-muted-foreground">Checking current prices{includeTravel ? " and routes" : ""}…</p>
           )}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          {needsRecalculation && (
+            <p role="status" className="text-sm text-muted-foreground">
+              Basket changed. Recalculate to compare stores again.
+            </p>
+          )}
           {calculationBlock && (
             <div className="space-y-2">
               <p id={calculationBlockId} role="status" className="text-sm text-muted-foreground">{calculationBlock}</p>
