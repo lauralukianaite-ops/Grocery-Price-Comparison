@@ -58,7 +58,7 @@ function BasketBranchDetails({ store, startingPoint }) {
 function BasketResultRow({ row, storeName, isDifferentMatch, isLoading, onExclude }) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-background p-3">
-      <div className="min-w-0 flex-1 wrap-break-word">
+      <div className="min-w-0 flex-1 basis-32 wrap-break-word">
         <Link className="text-sm font-medium hover:underline" to={getProductRoute(row.itemId)}>
           {row.itemName}
         </Link>
@@ -74,12 +74,13 @@ function BasketResultRow({ row, storeName, isDifferentMatch, isLoading, onExclud
           type="button"
           variant="outline"
           size="sm"
+          className="ml-auto h-auto min-h-8 max-w-full whitespace-normal text-left"
           disabled={isLoading}
           onClick={() => onExclude(row.itemId)}
-          aria-label={`Exclude ${row.itemName} and recalculate`}
+          aria-label={`Exclude and recalculate without ${row.itemName}`}
         >
           <Ban aria-hidden="true" />
-          Exclude
+          Exclude and recalculate
         </Button>
       )}
     </li>
@@ -96,6 +97,7 @@ export default function BasketResultDetails({ result, isLoading, onExclude, show
   const selectedStore = selectedAlternative ?? result;
   const recommendedItemIds = selectedAlternative ? new Map(result.rows.map((row) => [row.position, row.itemId])) : null;
   const stops = result.stops ?? [];
+  const matchedStoreName = selectedAlternative || stops.length < 2 ? selectedStore.storeName : null;
   const stores = new Map(stops.map(({ storeId, storeName }) => [storeId, storeName]));
   const roundTripKm = getBasketRoundTripKm(result);
   const hasTravel = Number.isFinite(roundTripKm);
@@ -139,9 +141,9 @@ export default function BasketResultDetails({ result, isLoading, onExclude, show
         />
       )}
       <div id={detailsId} className="space-y-4">
-        {hasStoreChoices && (
+        {showStoreComparison && (
           <h3 aria-live="polite" aria-atomic="true" className="text-sm font-semibold">
-            Matched products at {selectedStore.storeName}
+            {matchedStoreName ? `Matched products at ${matchedStoreName}` : "Matched products"}
           </h3>
         )}
         {hasStoreChoices && (

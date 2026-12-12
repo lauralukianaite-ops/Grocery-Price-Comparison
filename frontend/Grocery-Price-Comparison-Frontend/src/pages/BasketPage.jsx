@@ -95,7 +95,7 @@ function BasketDraft({ items }) {
             onStrictnessChange={setStrictness}
           />
           <div className="space-y-3">
-            <h2 className="text-lg font-semibold">Basket items</h2>
+            <h2 className="text-lg font-semibold">Your basket items</h2>
             <BasketItemsList
               {...basketProducts}
               unavailableItems={items.filter(({ productId }) => !visibleIds.has(productId))}

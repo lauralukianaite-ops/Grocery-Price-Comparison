@@ -27,6 +27,7 @@ const alternative = {
 let server;
 let BasketResultDetails;
 let BasketResultPanel;
+let BasketSummary;
 
 before(async () => {
   server = await createServer({
@@ -36,12 +37,17 @@ before(async () => {
   });
   ({ default: BasketResultDetails } = await server.ssrLoadModule("/src/features/basket/ui/BasketResultDetails.jsx"));
   ({ default: BasketResultPanel } = await server.ssrLoadModule("/src/features/basket/ui/BasketResultPanel.jsx"));
+  ({ default: BasketSummary } = await server.ssrLoadModule("/src/features/basket/ui/BasketSummary.jsx"));
 });
 
 after(async () => server?.close());
 
+function renderInRouter(Component, props) {
+  return renderToStaticMarkup(createElement(MemoryRouter, null, createElement(Component, props)));
+}
+
 function renderResult(result, Component = BasketResultPanel) {
-  return renderToStaticMarkup(createElement(MemoryRouter, null, createElement(Component, { result })));
+  return renderInRouter(Component, { result });
 }
 
 test("the basket shows all stores in API order with localized totals and price differences", () => {
@@ -97,7 +103,22 @@ test("a calculation with an empty alternatives list explains the single result",
   const html = renderResult({ ...basket, alternatives: [] });
 
   assert.match(html, /Only one complete basket was found with these settings\./);
+  assert.match(html, /Matched products at Rimi/);
   assert.doesNotMatch(html, /Compare stores/);
+});
+
+test("the exclusion button describes the recalculation it triggers", () => {
+  const html = renderInRouter(BasketResultPanel, { result: basket, onExclude() {} });
+
+  assert.match(html, /aria-label="Exclude and recalculate without Apples"/);
+  assert.match(html, /Exclude and recalculate<\/button>/);
+});
+
+test("the draft estimate explains that grocery prices can come from different stores", () => {
+  const html = renderInRouter(BasketSummary, { itemCount: 1, estimatedTotal: 1.39 });
+
+  assert.match(html, /<h2[^>]*>Draft estimate<\/h2>/);
+  assert.match(html, /Groceries.*1,39\s€.*Prices can come from different stores\./);
 });
 
 test("a response without alternatives still displays the basket", () => {
