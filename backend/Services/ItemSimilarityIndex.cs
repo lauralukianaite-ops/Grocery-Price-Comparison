@@ -7,6 +7,7 @@ namespace backend.Services;
 
 public class ItemSimilarityIndex : IItemSimilarityIndex
 {
+    private const int ProgressInterval = 1000;
     private static readonly char[] Separators = { ' ', ',', '-' };
     private volatile IndexSnapshot? _snapshot;
 
@@ -18,7 +19,8 @@ public class ItemSimilarityIndex : IItemSimilarityIndex
 
     public bool IsReady => _snapshot is not null;
 
-    public void BuildOrUpdateIndex(IEnumerable<Item> items, CancellationToken cancellationToken = default)
+    public void BuildOrUpdateIndex(IEnumerable<Item> items, CancellationToken cancellationToken = default,
+        Action<int>? reportProgress = null)
     {
         var indexedItems = new List<IndexedItem>();
         var itemsByTrigram = new Dictionary<string, List<int>>(StringComparer.Ordinal);
@@ -40,6 +42,9 @@ public class ItemSimilarityIndex : IItemSimilarityIndex
 
                 positions.Add(position);
             }
+
+            if (reportProgress is not null && indexedItems.Count % ProgressInterval == 0)
+                reportProgress(indexedItems.Count);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
