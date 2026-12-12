@@ -18,6 +18,8 @@ public class AppDbContext : DbContext
     public DbSet<BasketItem> BasketItems { get; set; }
     public DbSet<BasketRequestItem> BasketRequestItems { get; set; }
     public DbSet<BannedItem> BannedItems { get; set; }
+    public DbSet<AlternativeBasket> AlternativeBaskets { get; set; }
+    public DbSet<AlternativeBasketItem> AlternativeBasketItems { get; set; }
     public DbSet<AppUser> AppUsers { get; set; }
     public DbSet<WatchlistItem> WatchlistItems { get; set; }
     public DbSet<Alert> Alerts { get; set; }
@@ -97,6 +99,28 @@ public class AppDbContext : DbContext
             entity.HasOne(i => i.Basket)
                 .WithMany(b => b.BannedItems)
                 .HasForeignKey(i => i.BasketId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<AlternativeBasket>(entity =>
+        {
+            entity.Property(a => a.StoreName).HasMaxLength(100);
+            entity.Property(a => a.LocationAddress).HasMaxLength(300);
+            entity.Property(a => a.GroceriesTotal).HasPrecision(10, 2);
+            entity.Property(a => a.TravelCost).HasPrecision(10, 2);
+            entity.HasOne(a => a.Basket)
+                .WithMany(b => b.Alternatives)
+                .HasForeignKey(a => a.BasketId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<AlternativeBasketItem>(entity =>
+        {
+            entity.Property(i => i.UnitCost).HasPrecision(10, 2);
+            entity.Property(i => i.RowTotal).HasPrecision(10, 2);
+            entity.HasOne(i => i.AlternativeBasket)
+                .WithMany(a => a.Items)
+                .HasForeignKey(i => i.AlternativeBasketId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
         

@@ -15,5 +15,6 @@ public record BasketResponseDto(
     BasketStrictness Strictness,
     List<BasketRowDto> Rows,
     List<BasketRequestItemDto> RequestItems,
-    List<int> BannedIds
+    List<int> BannedIds,
+    List<AlternativeBasketDto> Alternatives
 );

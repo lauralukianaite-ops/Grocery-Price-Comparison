@@ -130,7 +130,7 @@ public class BasketServiceTests
         var prices = new List<Price> { P(gamma, milk, 0.50m), P(beta, milk, 1.20m), P(beta, bread, 0.50m) };
         var rows = new List<BasketRequestItem> { Row(1, 1, 1), Row(2, 2, 1) };
 
-        var basket = Service.WinnerBasket(Service.CompleteBaskets(new List<Item> { milk, bread }, prices, rows, Normal));
+        var basket = Service.RankBaskets(Service.CompleteBaskets(new List<Item> { milk, bread }, prices, rows, Normal)).First();
 
         Assert.Equal("Beta", basket.StoreName);
         Assert.Equal(1.70m, basket.GroceriesTotal);
@@ -145,7 +145,7 @@ public class BasketServiceTests
         var alpha = S(1, "Alpha");
         var prices = new List<Price> { P(alpha, milk, 1.50m), P(alpha, cheaper, 1.10m) };
 
-        var basket = Service.WinnerBasket(Service.CompleteBaskets(new List<Item> { milk, cheaper }, prices, new List<BasketRequestItem> { Row(1, 1, 1) }, Normal));
+        var basket = Service.RankBaskets(Service.CompleteBaskets(new List<Item> { milk, cheaper }, prices, new List<BasketRequestItem> { Row(1, 1, 1) }, Normal)).First();
 
         var row = Assert.Single(basket.Items);
         Assert.Equal(2, row.ItemId);
@@ -162,7 +162,7 @@ public class BasketServiceTests
         var alpha = S(1, "Alpha");
         var prices = new List<Price> { P(alpha, similar, 1.00m), P(alpha, clicked, 1.00m) };
 
-        var basket = Service.WinnerBasket(Service.CompleteBaskets(new List<Item> { clicked, similar }, prices, new List<BasketRequestItem> { Row(1, 9, 1) }, Normal));
+        var basket = Service.RankBaskets(Service.CompleteBaskets(new List<Item> { clicked, similar }, prices, new List<BasketRequestItem> { Row(1, 9, 1) }, Normal)).First();
 
         Assert.Equal(9, Assert.Single(basket.Items).ItemId);
 
@@ -170,7 +170,7 @@ public class BasketServiceTests
         var twinEarlier = I(2, "pienas 1l");
         prices = new List<Price> { P(alpha, clicked, 2.00m), P(alpha, twinLater, 1.00m), P(alpha, twinEarlier, 1.00m) };
 
-        basket = Service.WinnerBasket(Service.CompleteBaskets(new List<Item> { clicked, twinLater, twinEarlier }, prices, new List<BasketRequestItem> { Row(1, 9, 1) }, Normal));
+        basket = Service.RankBaskets(Service.CompleteBaskets(new List<Item> { clicked, twinLater, twinEarlier }, prices, new List<BasketRequestItem> { Row(1, 9, 1) }, Normal)).First();
 
         Assert.Equal(2, Assert.Single(basket.Items).ItemId);
     }
@@ -184,7 +184,7 @@ public class BasketServiceTests
         var tieA = S(2, "Tie-A");
         var prices = new List<Price> { P(tieB, kefir, 2.00m), P(tieA, kefir, 2.00m) };
 
-        var basket = Service.WinnerBasket(Service.CompleteBaskets(new List<Item> { kefir }, prices, new List<BasketRequestItem> { Row(1, 1, 1) }, Normal));
+        var basket = Service.RankBaskets(Service.CompleteBaskets(new List<Item> { kefir }, prices, new List<BasketRequestItem> { Row(1, 1, 1) }, Normal)).First();
 
         Assert.Equal("Tie-A", basket.StoreName);
     }
@@ -203,9 +203,9 @@ public class BasketServiceTests
         var prices = new List<Price> { P(epsilon, closeMatch, 3.00m), P(zeta, farMatch, 2.00m) };
         var rows = new List<BasketRequestItem> { Row(1, 1, 1) };
 
-        Assert.Equal("Zeta", Service.WinnerBasket(Service.CompleteBaskets(items, prices, rows, 0.2)).StoreName);
-        Assert.Equal("Epsilon", Service.WinnerBasket(Service.CompleteBaskets(items, prices, rows, 0.3)).StoreName);
-        Assert.Null(Service.WinnerBasket(Service.CompleteBaskets(items, prices, rows, 0.5)));
+        Assert.Equal("Zeta", Service.RankBaskets(Service.CompleteBaskets(items, prices, rows, 0.2)).First().StoreName);
+        Assert.Equal("Epsilon", Service.RankBaskets(Service.CompleteBaskets(items, prices, rows, 0.3)).First().StoreName);
+        Assert.Empty(Service.RankBaskets(Service.CompleteBaskets(items, prices, rows, 0.5)));
     }
 
     // Milk 1.20 x2 and bread 0.50 x1 give row totals 2.40 and 0.50 and a basket total of 2.90.
@@ -218,7 +218,7 @@ public class BasketServiceTests
         var prices = new List<Price> { P(beta, milk, 1.20m), P(beta, bread, 0.50m) };
         var rows = new List<BasketRequestItem> { Row(1, 1, 2), Row(2, 2, 1) };
 
-        var basket = Service.WinnerBasket(Service.CompleteBaskets(new List<Item> { milk, bread }, prices, rows, Normal));
+        var basket = Service.RankBaskets(Service.CompleteBaskets(new List<Item> { milk, bread }, prices, rows, Normal)).First();
 
         Assert.Equal(new List<decimal> { 2.40m, 0.50m }, basket.Items.Select(i => i.RowTotal));
         Assert.Equal(2.90m, basket.GroceriesTotal);
@@ -281,16 +281,16 @@ public class BasketServiceTests
         Assert.Equal(13.60m, maxima.TravelCost);
     }
 
-    // Maxima: 20.00 groceries + 13.60 travel = 33.60. Iki: 22.00 + 1.20 = 23.20, so Iki wins although its groceries cost more.
+    // Maxima: 20.00 groceries + 13.60 travel = 33.60. Iki: 22.00 + 1.20 = 23.20, so Iki comes first although its groceries cost more, and Maxima stays second.
     [Fact]
-    public void WinnerBasket_CountsTravel_NotGroceriesAlone()
+    public void RankBaskets_CountsTravel_NotGroceriesAlone()
     {
         var maxima = new Basket { StoreName = "Maxima", GroceriesTotal = 20.00m, TravelCost = 13.60m };
         var iki = new Basket { StoreName = "Iki", GroceriesTotal = 22.00m, TravelCost = 1.20m };
 
-        var winner = Service.WinnerBasket(new List<Basket> { maxima, iki });
+        var ranked = Service.RankBaskets(new List<Basket> { maxima, iki });
 
-        Assert.Equal("Iki", winner.StoreName);
+        Assert.Equal(new List<string> { "Iki", "Maxima" }, ranked.Select(b => b.StoreName));
     }
 
     // null (field left out of the JSON) and [] both give zero rows, so a first basket never fails on the missing list.
