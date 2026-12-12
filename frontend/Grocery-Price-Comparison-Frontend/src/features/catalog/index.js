@@ -4,7 +4,6 @@ export { default as CatalogPagination } from "./ui/CatalogPagination";
 export { default as CatalogResults } from "./ui/CatalogResults";
 export { default as CatalogToolbar } from "./ui/CatalogToolbar";
 export { default as ItemSearchDropdown } from "./ui/ItemSearchDropdown";
-export { default as ProductPriceHistoryChart } from "./ui/ProductPriceHistoryChart";
 export { default as ProductVisual } from "./ui/ProductVisual";
 export { formatPrice, formatUpdatedAt } from "./productFormatting";
 export { getSeededProduct } from "./seededProducts";

@@ -2,16 +2,27 @@ export const APP_ROUTE_PATHS = Object.freeze({
   products: "products",
   productDetail: "products/:productId",
   basket: "basket",
+  account: "account",
+  signIn: "sign-in",
+  crossOriginVerification: "auth/cross-origin-verification",
 });
 
 export const APP_ROUTES = Object.freeze({
   home: "/",
   products: `/${APP_ROUTE_PATHS.products}`,
   basket: `/${APP_ROUTE_PATHS.basket}`,
+  account: `/${APP_ROUTE_PATHS.account}`,
+  signIn: `/${APP_ROUTE_PATHS.signIn}`,
 });
 
 export function getProductRoute(productId) {
   return `${APP_ROUTES.products}/${encodeURIComponent(String(productId))}`;
+}
+
+export const BASKET_RESULT_ROUTE_PATH = `${APP_ROUTE_PATHS.basket}/:basketId`;
+
+export function getBasketResultRoute(basketId) {
+  return `${APP_ROUTES.basket}/${encodeURIComponent(basketId)}`;
 }
 
 export const PRIMARY_NAVIGATION = Object.freeze([

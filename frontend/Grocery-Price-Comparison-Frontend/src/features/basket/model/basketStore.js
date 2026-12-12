@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { normalizeBasketQuantity } from "./basketQuantity";
+import { normalizeBasketQuantity } from "./basketQuantity.js";
 
 function getProductId(productOrId) {
   const productId =
@@ -52,7 +52,7 @@ export const useBasketStore = create(
   persist(
     (set) => ({
       items: [],
-      addProduct: (productOrId, quantity = 1) =>
+      addProduct: (productOrId, quantity) =>
         set((state) => {
           const productId = getProductId(productOrId);
 
@@ -60,9 +60,12 @@ export const useBasketStore = create(
             return state;
           }
 
-          const normalizedQuantity = normalizeBasketQuantity(quantity);
           const existingItemIndex = state.items.findIndex(
             (item) => item.productId === productId,
+          );
+          const currentQuantity = state.items[existingItemIndex]?.quantity ?? 0;
+          const normalizedQuantity = normalizeBasketQuantity(
+            quantity === undefined ? currentQuantity + 1 : quantity,
           );
 
           if (existingItemIndex === -1) {

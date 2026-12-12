@@ -7,7 +7,6 @@ import {
   parseCatalogSearchParams,
 } from "../catalogSearchParams";
 import { CATALOG_PAGE_SIZE } from "../catalogConstants";
-import { getSeededProducts, getSeededStores } from "../seededProducts";
 import { useProducts } from "./useProducts";
 import { useStores } from "./useStores";
 
@@ -21,15 +20,8 @@ export function useCatalogPage() {
     pageSize: CATALOG_PAGE_SIZE,
   });
 
-  // Sample products remain a development-only fallback for failed requests.
-  const canUseSeededProducts = import.meta.env.DEV && Boolean(error);
-  const isUsingSeededProducts = !isLoading && canUseSeededProducts;
-  const availableStores = canUseSeededProducts ? getSeededStores() : storeRequest.stores;
-  const visibleItems = isUsingSeededProducts ? getSeededProducts(catalogState) : items;
-  const visibleTotalCount = isUsingSeededProducts ? visibleItems.length : totalCount;
-  const pageCount = isUsingSeededProducts
-    ? 1
-    : Math.max(1, Math.ceil(totalCount / CATALOG_PAGE_SIZE));
+  const availableStores = storeRequest.stores;
+  const pageCount = Math.max(1, Math.ceil(totalCount / CATALOG_PAGE_SIZE));
 
   // Existing store-name bookmarks still show their selected checkbox.
   const legacyStore = availableStores.find((option) =>
@@ -48,7 +40,7 @@ export function useCatalogPage() {
   }, [searchParams, setSearchParams]);
 
   useEffect(() => {
-    if (!isLoading && page > pageCount) {
+    if (!isLoading && !error && page > pageCount) {
       setSearchParams(
         (currentSearchParams) => buildCatalogSearchParams(currentSearchParams, {
           ...parseCatalogSearchParams(currentSearchParams),
@@ -57,7 +49,7 @@ export function useCatalogPage() {
         { replace: true },
       );
     }
-  }, [isLoading, page, pageCount, setSearchParams]);
+  }, [isLoading, error, page, pageCount, setSearchParams]);
 
   function updateCatalogState(updates, navigationOptions) {
     setSearchParams(
@@ -106,14 +98,13 @@ export function useCatalogPage() {
     availableStores,
     selectedStoreIds,
     isLoadingStores: storeRequest.isLoading && availableStores.length === 0,
-    storesError: canUseSeededProducts ? "" : storeRequest.error,
+    storesError: storeRequest.error,
     retryStores: storeRequest.retry,
     hasActiveFilters: Boolean(store || storeIds || minPrice || maxPrice || discountedOnly),
-    items: visibleItems,
-    totalCount: visibleTotalCount,
+    items,
+    totalCount,
     isLoading,
     error,
-    isUsingSeededProducts,
     retry: retryCatalog,
     updateQuery,
     updateSort,

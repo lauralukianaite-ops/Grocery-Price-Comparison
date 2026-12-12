@@ -1,5 +1,6 @@
 using backend.DTOs;
 using backend.Entities;
+using backend.ValueObjects;
 
 namespace backend.Services.Interfaces;
 

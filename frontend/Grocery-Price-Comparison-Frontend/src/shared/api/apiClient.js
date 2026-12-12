@@ -1,20 +1,44 @@
-const apiBaseUrl = import.meta.env.VITE_TESTING_MODE
-  ? import.meta.env.VITE_LOCAL_API_URL
-  : import.meta.env.VITE_PRODUCTION_API_URL;
+const env = import.meta.env ?? {};
+const apiBaseUrl = env.VITE_TESTING_MODE === "true"
+  ? env.VITE_LOCAL_API_URL
+  : env.VITE_PRODUCTION_API_URL;
 
 function getApiUrl(path) {
-  if (!apiBaseUrl) {
+  const baseUrl = apiBaseUrl?.trim();
+  if (!baseUrl) {
     throw new Error("The API URL is not configured.");
   }
 
-  return `${apiBaseUrl.replace(/\/$/, "")}${path}`;
+  return `${baseUrl.replace(/\/$/, "")}${path}`;
 }
 
-export async function get(path, options = {}) {
+async function readValidationMessage(response) {
+  const mediaType = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
+  if (mediaType !== "application/json" && mediaType !== "application/problem+json") {
+    return "";
+  }
+
+  const body = await response.json().catch((error) => {
+    if (error.name === "AbortError") throw error;
+    return null;
+  });
+  const messages = Array.isArray(body)
+    ? body
+    : Object.values(body?.errors ?? {}).filter(Array.isArray).flat();
+
+  return messages
+    .filter((message) => typeof message === "string")
+    .map((message) => message.trim())
+    .filter(Boolean)
+    .join(" ");
+}
+
+async function request(path, options) {
   const response = await fetch(getApiUrl(path), options);
 
   if (!response.ok) {
-    throw new Error("Unable to load item data.");
+    const message = response.status === 400 ? await readValidationMessage(response) : "";
+    throw new Error(message || `Request failed (${response.status}).`);
   }
 
   if (response.status === 204) {
@@ -22,4 +46,17 @@ export async function get(path, options = {}) {
   }
 
   return response.json();
+}
+
+export function get(path, options = {}) {
+  return request(path, options);
+}
+
+export function put(path, body, options = {}) {
+  return request(path, {
+    ...options,
+    method: "PUT",
+    headers: { ...options.headers, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
 }
