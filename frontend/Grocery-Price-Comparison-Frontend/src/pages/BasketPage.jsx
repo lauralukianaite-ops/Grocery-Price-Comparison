@@ -1,8 +1,8 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import BasketResultPanel from "../features/basket/ui/BasketResultPanel";
 import BasketRoutePanel from "../features/basket/ui/BasketRoutePanel";
 import BasketTravelSettings from "../features/basket/ui/BasketTravelSettings";
-import { getBasketDirections, initialTravelSettings } from "../features/basket/model/basketTravel";
+import { getBasketDirections, getBasketStops, initialTravelSettings } from "../features/basket/model/basketTravel";
 import { useBasketCalculation } from "../features/basket/model/useBasketCalculation";
 import { useLocationStore } from "../features/location";
 import {
@@ -47,6 +47,7 @@ function BasketDraft({ items }) {
     items, travel, location: travelOrigin, maximumStores, onExclusionsChange: setExcludedProductIds,
     strictness,
   });
+  const routeStops = useMemo(() => getBasketStops(result), [result]);
 
   const selectOrigin = useCallback((point) => {
     setStartingPoint(point);
@@ -97,7 +98,7 @@ function BasketDraft({ items }) {
         <aside aria-label="Shopping trip" className="min-w-0 space-y-5">
           <BasketRoutePanel
             point={origin}
-            stops={result?.stops}
+            stops={routeStops}
             addressDraft={addressDraft}
             onAddressDraftChange={setAddressDraft}
             onOriginChange={selectOrigin}
