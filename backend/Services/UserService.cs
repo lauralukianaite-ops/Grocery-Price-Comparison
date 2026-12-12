@@ -10,7 +10,7 @@ namespace backend.Services;
 public class UserService : IUserService
 {
     private readonly IUsersRepository _usersRepository;
-
+    
     public UserService(IUsersRepository usersRepository)
     {
         _usersRepository = usersRepository;

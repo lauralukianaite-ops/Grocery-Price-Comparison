@@ -124,10 +124,10 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
-// A crash answers a JSON 500 without the stack trace; development keeps its detailed error page.
+// A crash answers a JSON 500 without the stack trace; in development the answer keeps the stack trace.
 if (!app.Environment.IsDevelopment())
     app.UseExceptionHandler();
-// Answers that have no body of their own, such as the 401 and 403 from the token check, get the same JSON shape.
+// Error answers without a body (401, 403, unknown route) get the same JSON shape.
 app.UseStatusCodePages();
 
 app.UseHttpsRedirection();
