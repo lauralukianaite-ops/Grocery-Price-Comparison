@@ -47,6 +47,7 @@ public class BasketService : IBasketService
         if (!catalogReady)
             return new BasketResult(BasketOutcome.CatalogUnavailable, null);
 
+        // 1. Find matching products and load their latest offers.
         var now = DateTime.UtcNow;
         var strictness = ParseStrictness(request.Strictness);
         var rows = MergeDuplicates(request.Items!);
@@ -58,6 +59,8 @@ public class BasketService : IBasketService
         var candidateIds = scores.Values.SelectMany(row => row.Keys).Distinct().ToArray();
         var freshPrices = await _itemsRepository.GetLatestOffersAsync(
             candidateIds, now.Date.AddDays(-FreshnessDays), CancellationToken.None);
+
+        // 2. Build one basket for each store that can fill every row.
         var baskets = CompleteBaskets(freshPrices, rows, scores, CancellationToken.None);
         if (baskets.Count == 0) return new BasketResult(BasketOutcome.NoCompleteBasket, null);
 
@@ -94,6 +97,7 @@ public class BasketService : IBasketService
         // Complete baskets existed, so an empty list here means the road distance cut removed them all.
         if (winner is null) return new BasketResult(BasketOutcome.NoStoreInRange, null);
         
+        // 6. Check discounts for the winning basket and save it.
         var winnerIds = winner.Items.Select(item => item.ItemId).Distinct().ToArray();
         var itemsWithHistory = await _itemsRepository.GetItemsWithRecentPricesAsync(
             winnerIds, now.Date.AddDays(-DiscountHistoryPolicy.LookbackDays), CancellationToken.None);
