@@ -23,6 +23,7 @@ import { useSavedTravelSettings } from "../features/account/useSavedTravelSettin
 import { readTripDefaults } from "../features/account/userTravelSettings";
 import { getBasketRoundTripKm, getTravelRequest } from "../features/basket/model/basketTravel";
 import BasketResultDetails from "../features/basket/ui/BasketResultDetails";
+import EditBasketCopy from "../features/basket/ui/EditBasketCopy";
 import { APP_ROUTES } from "../router/routes";
 import { useApiRead } from "../shared/api/useApiRead";
 
@@ -189,6 +190,7 @@ function SavedBasket({ savedBasketId, initialBasketName }) {
                 : actionStatus}
             </p>
             {actionError && <p role="alert" className="text-sm text-destructive">{actionError}</p>}
+            <EditBasketCopy key={currentBasket.id} basket={currentBasket} disabled={Boolean(pendingAction)} />
             <BasketResultDetails result={currentBasket} />
           </CardContent>
           <CardFooter className="justify-end">
