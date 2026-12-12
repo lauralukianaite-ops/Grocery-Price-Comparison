@@ -42,7 +42,7 @@ function BasketDraft({ items }) {
   const calculationBlock = travel.enabled && hasUnconfirmedAddress
     ? "Confirm the starting address before calculating travel."
     : null;
-  const { calculate, result, error, isLoading } = useBasketCalculation({
+  const { calculate, result, error, isLoading, isPreparing, catalog, catalogReady } = useBasketCalculation({
     items, travel, location: travelOrigin, maximumStores, onExclusionsChange: setExcludedProductIds,
   });
 
@@ -71,6 +71,9 @@ function BasketDraft({ items }) {
             calculationBlock={calculationBlock}
             includeTravel={travel.enabled}
             isLoading={isLoading}
+            isPreparing={isPreparing}
+            catalog={catalog}
+            catalogReady={catalogReady}
             error={error}
             directions={getBasketDirections(travelOrigin, result)}
             onCalculate={() => calculate(excludedProductIds)}

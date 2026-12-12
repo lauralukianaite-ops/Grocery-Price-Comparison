@@ -42,27 +42,41 @@ public class ItemsRepository : IItemsRepository
             .ThenInclude(price => price.Store)
             .ToListAsync(cancellationToken);
 
-    public async Task<List<Item>> GetItemsAsync()
+    public Task<HashSet<int>> GetExistingItemIdsAsync(int[] itemIds, CancellationToken cancellationToken) =>
+        _context.Items.Where(item => itemIds.Contains(item.Id))
+            .Select(item => item.Id)
+            .ToHashSetAsync(cancellationToken);
+
+    public Task<List<Item>> GetItemNamesAsync(int[] itemIds, CancellationToken cancellationToken) =>
+        _context.Items.AsNoTracking()
+            .Where(item => itemIds.Contains(item.Id))
+            .Select(item => new Item { Id = item.Id, Name = item.Name })
+            .ToListAsync(cancellationToken);
+
+    public Task<List<Price>> GetLatestOffersAsync(int[] itemIds, DateTime since, CancellationToken cancellationToken)
     {
-        return await _context.Items.ToListAsync();
-    }
+        var offers = _context.Prices.AsNoTracking()
+            .Where(price => itemIds.Contains(price.ItemId) && price.RecordedAt >= since);
+        var latestDates = offers
+            .GroupBy(price => new { price.ItemId, price.StoreId })
+            .Select(prices => new
+            {
+                prices.Key.ItemId,
+                prices.Key.StoreId,
+                RecordedAt = prices.Max(price => price.RecordedAt)
+            });
 
-    public async Task<List<Price>> GetNewestPricesWithStoreAndItemSinceAsync(DateTime since,
-        List<int>? bannedIds = null)
-    {
-        var query = _context.Prices.Where(p => p.RecordedAt >= since);
+        var latestOffers = from price in offers
+                           join latest in latestDates
+                               on new { price.ItemId, price.StoreId, price.RecordedAt } equals latest
+                           where !offers.Any(other => other.ItemId == price.ItemId &&
+                               other.StoreId == price.StoreId && other.RecordedAt == price.RecordedAt &&
+                               other.Id > price.Id)
+                           select price;
 
-        if (bannedIds != null)
-            query = query.Where(p => !bannedIds.Contains(p.ItemId));
-
-        var freshPrices = await query
-            .Include(p => p.Store)
-            .Include(p => p.Item)
-            .ToListAsync();
-
-        return freshPrices
-            .GroupBy(p => new { p.ItemId, p.StoreId })
-            .Select(g => g.OrderByDescending(p => p.RecordedAt).First())
-            .ToList();
+        return latestOffers
+            .Include(price => price.Store)
+            .Include(price => price.Item)
+            .ToListAsync(cancellationToken);
     }
 }

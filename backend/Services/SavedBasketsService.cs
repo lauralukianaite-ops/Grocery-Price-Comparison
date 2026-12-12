@@ -131,10 +131,6 @@ public class SavedBasketsService : ISavedBasketsService
             options?.CostPerKm,
             options?.MaxKm);
 
-        var problems = await _basketService.FindProblemsAsync(request);
-        if (problems.Count > 0)
-            return new BasketResult(BasketOutcome.InvalidRequest, null, problems);
-
         var result = await _basketService.CreateAsync(request);
         if (result.Outcome != BasketOutcome.Created)
             return result;
