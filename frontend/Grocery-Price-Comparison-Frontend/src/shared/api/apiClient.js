@@ -12,16 +12,24 @@ function getApiUrl(path) {
   return `${baseUrl.replace(/\/$/, "")}${path}`;
 }
 
+function getMediaType(response) {
+  return response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
+}
+
+function readErrorBody(response) {
+  return response.json().catch((error) => {
+    if (error.name === "AbortError" || error.name === "TimeoutError") throw error;
+    return null;
+  });
+}
+
 async function readValidationMessage(response) {
-  const mediaType = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
+  const mediaType = getMediaType(response);
   if (mediaType !== "application/json" && mediaType !== "application/problem+json") {
     return "";
   }
 
-  const body = await response.json().catch((error) => {
-    if (error.name === "AbortError") throw error;
-    return null;
-  });
+  const body = await readErrorBody(response);
   const messages = Array.isArray(body)
     ? body
     : Object.values(body?.errors ?? {}).filter(Array.isArray).flat();
@@ -38,7 +46,13 @@ async function request(path, options) {
 
   if (!response.ok) {
     const message = response.status === 400 ? await readValidationMessage(response) : "";
-    throw new Error(message || `Request failed (${response.status}).`);
+    const error = new Error(message || `Request failed (${response.status}).`);
+    error.status = response.status;
+    if (response.status === 503 && getMediaType(response) === "application/problem+json") {
+      const problem = await readErrorBody(response);
+      if (typeof problem?.type === "string") error.problemType = problem.type;
+    }
+    throw error;
   }
 
   if (response.status === 204) {
