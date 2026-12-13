@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { getCoordinates, getStartingPointQuery, resolvePlacePrediction, reverseGeocodePoint } from "../src/features/location/api/googleMaps.js";
-import { getBasketDirections, getBasketStops } from "../src/features/basket/model/basketTravel.js";
+import { getBasketDirections, getBasketRoundTripKm, getBasketStops } from "../src/features/basket/model/basketTravel.js";
+
+test("basket round-trip distance distinguishes zero-distance travel from a basket without travel", () => {
+  assert.equal(getBasketRoundTripKm({ distanceKm: 4 }), 8);
+  assert.equal(getBasketRoundTripKm({ roundTripKm: 7, distanceKm: 4 }), 7);
+  assert.equal(getBasketRoundTripKm({ distanceKm: 0 }), 0);
+  assert.equal(getBasketRoundTripKm({ roundTripKm: 0, distanceKm: 4 }), 0);
+  assert.equal(getBasketRoundTripKm({ distanceKm: null }), null);
+  assert.equal(getBasketRoundTripKm(null), null);
+});
 
 test("basket directions return to the starting point for single and multi-store trips", () => {
   const start = { latitude: 54.68, longitude: 25.27 };

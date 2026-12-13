@@ -2,6 +2,7 @@ import { Auth0Provider, useAuth0 } from "@auth0/auth0-react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { APP_ROUTES } from "../../router/routes";
 import { authConfig, isAccountConfigured } from "./authConfig";
+import { getSignInDestination } from "./signInDestination";
 
 function FailedSignInRedirect() {
   const { error, isLoading } = useAuth0();
@@ -10,7 +11,8 @@ function FailedSignInRedirect() {
 
   const params = new URLSearchParams(search);
   if (!params.has("state") || !(params.has("error") || params.has("code"))) return null;
-  return <Navigate to={APP_ROUTES.signIn} replace />;
+  const returnTo = getSignInDestination(error.appState?.returnTo, window.location.origin);
+  return <Navigate to={APP_ROUTES.signIn} state={{ returnTo }} replace />;
 }
 
 export default function AccountProvider({ children }) {
@@ -18,16 +20,8 @@ export default function AccountProvider({ children }) {
   if (!isAccountConfigured) return children;
 
   function finishSignIn(state) {
-    let path = "/";
-    try {
-      const destination = new URL(state?.returnTo || "/", window.location.origin);
-      if (destination.origin === window.location.origin && !destination.pathname.startsWith("//")) {
-        path = destination.pathname + destination.search + destination.hash;
-      }
-    } catch {
-      // An invalid destination falls back to the home page.
-    }
-    navigate(path, { replace: true });
+    const returnTo = getSignInDestination(state?.returnTo, window.location.origin, APP_ROUTES.home);
+    navigate(returnTo, { replace: true });
   }
 
   return (

@@ -15,6 +15,7 @@ authorizationUrl.search = new URLSearchParams({
 });
 
 test("embedded sign-in resumes the existing PKCE transaction", async () => {
+  const returnTo = "/account/saved-baskets/42?from=account#result";
   let continued = false;
   const client = {
     login({ onRedirecting, ...options }) {
@@ -38,10 +39,10 @@ test("embedded sign-in resumes the existing PKCE transaction", async () => {
   await signInWithPassword({
     client,
     loginWithRedirect({ openUrl, ...options }) {
-      assert.deepEqual(options, { appState: { returnTo: "/account" } });
+      assert.deepEqual(options, { appState: { returnTo } });
       return openUrl(authorizationUrl);
     },
-    returnTo: "/account",
+    returnTo,
     email: "account@example.test",
     password: "password-for-test",
   });
