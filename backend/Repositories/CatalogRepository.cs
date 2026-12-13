@@ -25,7 +25,8 @@ public class CatalogRepository : ICatalogRepository, ISimilarityFallbackReposito
         if (!string.IsNullOrWhiteSpace(query.Search))
             items = FindMatchingNames(items, TextSimilarity.Normalize(query.Search)).Select(match => match.Item);
 
-        var matchingPrices = _context.CatalogCurrentPrices.AsNoTracking();
+        var freshSince = DateTime.UtcNow.Date.AddDays(-PriceFreshness.Days);
+        var matchingPrices = _context.CatalogCurrentPrices.AsNoTracking().Where(price => price.RecordedAt >= freshSince);
         if (!string.IsNullOrWhiteSpace(query.Store))
         {
             var storeName = query.Store.Trim().ToLower();
