@@ -51,10 +51,10 @@ public class BasketIntegrationTests
             itemsRepository,
             new BasketsRepository(_context),
             new FakeDiscountService(itemsRepository),
-            new ItemSimilarityService(new ItemSimilarityIndex(), new CatalogRepository(_context)),
+            index,
             _distances,
             new PriceReportsRepository(_context));
-        _controller = new BasketsController(service);
+        return new BasketsController(service);
     }
 
     // Milk + bread: Rimi 19.00 (shop 111 km away), Maxima 20.00 (road 34 km), Iki 22.00 (road 3 km); Assorti has no bread.

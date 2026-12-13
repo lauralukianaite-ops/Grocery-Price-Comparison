@@ -30,7 +30,7 @@ public class BasketService : IBasketService
         IItemsRepository itemsRepository,
         IBasketsRepository basketsRepository,
         IFakeDiscountService fakeDiscountService,
-        IItemSimilarityService similarityService,
+        IItemSimilarityIndex similarityIndex,
         IDistanceProvider distanceProvider,
         IPriceReportsRepository priceReportsRepository)
     {
@@ -136,7 +136,8 @@ public class BasketService : IBasketService
 
         var reportCounts = await _priceReportsRepository.CountRecentForBasketAsync(
             basket,
-            CancellationToken.None);
+            CancellationToken.None)
+            ?? new Dictionary<(int ItemId, int StoreId), int>();
 
         return ToResponse(basket, reportCounts);
     }
@@ -428,7 +429,15 @@ public class BasketService : IBasketService
                 a.DistanceKm,
                 a.LocationAddress,
                 a.GroceriesTotal + a.TravelCost,
-                a.Items.Select(i => new BasketRowDto(i.Position, i.ItemId, i.ItemName, i.Quantity, i.UnitCost, i.RowTotal, i.Verdict)).ToList()
+                a.Items.Select(i => new BasketRowDto(
+                    i.Position,
+                    i.ItemId,
+                    i.ItemName,
+                    i.Quantity,
+                    i.UnitCost,
+                    i.RowTotal,
+                    i.Verdict,
+                    reportCounts.GetValueOrDefault((i.ItemId, a.StoreId)))).ToList()
             )).ToList()
         );
     }

@@ -25,7 +25,7 @@ public class BasketServiceTests
 
     private static readonly BasketService Service = 
         new BasketService(null, null, new FakeDiscountService(null),
-            new ItemSimilarityService(new ItemSimilarityIndex(), Mock.Of<ISimilarityFallbackRepository>()),
+            new ItemSimilarityIndex(),
             null,
             Mock.Of<IPriceReportsRepository>());
 
@@ -78,7 +78,9 @@ public class BasketServiceTests
         index.BuildOrUpdateIndex(items);
         var itemsRepository = new ItemsRepository(context);
         var service = new BasketService(itemsRepository, new BasketsRepository(context),
-            new FakeDiscountService(itemsRepository), index, Mock.Of<IDistanceProvider>(MockBehavior.Strict));
+            new FakeDiscountService(itemsRepository), index,
+            Mock.Of<IDistanceProvider>(MockBehavior.Strict),
+            Mock.Of<IPriceReportsRepository>());
         return await service.CreateAsync(request);
     }
 
