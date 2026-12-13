@@ -2,12 +2,17 @@ export const APP_ROUTE_PATHS = Object.freeze({
   products: "products",
   productDetail: "products/:productId",
   basket: "basket",
+  account: "account",
+  signIn: "sign-in",
+  crossOriginVerification: "auth/cross-origin-verification",
 });
 
 export const APP_ROUTES = Object.freeze({
   home: "/",
   products: `/${APP_ROUTE_PATHS.products}`,
   basket: `/${APP_ROUTE_PATHS.basket}`,
+  account: `/${APP_ROUTE_PATHS.account}`,
+  signIn: `/${APP_ROUTE_PATHS.signIn}`,
 });
 
 export function getProductRoute(productId) {

@@ -8,6 +8,8 @@ const PAGE_TITLES = {
   [APP_ROUTES.home]: "Pricebasket — Grocery price comparison",
   [APP_ROUTES.products]: "All products — Pricebasket",
   [APP_ROUTES.basket]: "Your basket — Pricebasket",
+  [APP_ROUTES.account]: "Your account — Pricebasket",
+  [APP_ROUTES.signIn]: "Sign in — Pricebasket",
 };
 
 function getPageTitle(pathname) {

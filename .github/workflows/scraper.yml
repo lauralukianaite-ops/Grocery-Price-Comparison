@@ -8,13 +8,23 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: grocery-scraper
-  cancel-in-progress: false
-
 jobs:
   scrape:
+    name: Scrape ${{ matrix.name }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Barbora
+            scraper: barbora
+          - name: LastMile
+            scraper: lastmile
+          - name: Rimi
+            scraper: rimi
+    concurrency:
+      group: grocery-scraper-${{ matrix.scraper }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
 
@@ -38,6 +48,7 @@ jobs:
         run: xvfb-run -a dotnet run --configuration Release --no-build
         working-directory: scraper
         env:
+          SCRAPER: ${{ matrix.scraper }}
           GlobalSettings__DatabaseHost: ${{ secrets.DB_HOST }}
           GlobalSettings__DatabasePort: ${{ secrets.DB_PORT }}
           GlobalSettings__DatabaseName: ${{ secrets.DB_NAME }}
