@@ -66,7 +66,10 @@ public class CatalogServiceIntegrationTests
                 ]
             });
         await SaveWithCurrentPricesAsync(context);
-        return (context, new CatalogService(new CatalogRepository(context), new StoresRepository(context)));
+        return (context, new CatalogService(
+            new CatalogRepository(context),
+            new StoresRepository(context),
+            new PriceReportsRepository(context)));
     }
 
     private static async Task SaveWithCurrentPricesAsync(AppDbContext context)
