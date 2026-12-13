@@ -1,3 +1,4 @@
+using backend.Common;
 using backend.DTOs;
 using backend.Entities;
 using backend.Enums;
@@ -12,7 +13,6 @@ public class BasketService : IBasketService
 {
     public const int MaxRows = 100;
     public const int MaxItemQuantity = 1000;
-    public const int FreshnessDays = 14;
     public const decimal DefaultCostPerKm = 0.2m;
     public const double DefaultMaxKm = 100;
     
@@ -46,7 +46,7 @@ public class BasketService : IBasketService
         // 1. Read the items and the fresh prices.
         var now = DateTime.UtcNow;
         var items = await _itemsRepository.GetItemsAsync();
-        var freshPrices = await _itemsRepository.GetNewestPricesWithStoreAndItemSinceAsync(now.Date.AddDays(-FreshnessDays), request.BannedIds);
+        var freshPrices = await _itemsRepository.GetNewestPricesWithStoreAndItemSinceAsync(now.Date.AddDays(-PriceFreshness.Days), request.BannedIds);
 
         // 2. One basket per store that has every row.
         var strictness = ParseStrictness(request.Strictness);
