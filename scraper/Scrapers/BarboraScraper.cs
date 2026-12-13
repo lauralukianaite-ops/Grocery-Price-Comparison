@@ -61,9 +61,9 @@ public class BarboraScraper : IScraper
                             $"{url}?page={pageUrl}",
                             new() { WaitUntil = WaitUntilState.DOMContentLoaded });
                     }
-                    catch (TimeoutException ex)
+                    catch (Exception ex) when (ex is TimeoutException or PlaywrightException)
                     {
-                        _logger.LogWarning(ex, "Timed out navigating to Barbora page {Page} at {Url}; moving to the next category", pageUrl, url);
+                        _logger.LogWarning(ex, "Browser request failed for Barbora page {Page} at {Url}; moving to the next category", pageUrl, url);
                         break;
                     }
 
@@ -89,7 +89,7 @@ public class BarboraScraper : IScraper
                     }
                     
                     pageUrl++;
-                    await Task.Delay(rand.Next(500, 1000), cancellationToken);
+                    await Task.Delay(rand.Next(1000, 2500), cancellationToken);
                 }
             }
         }
