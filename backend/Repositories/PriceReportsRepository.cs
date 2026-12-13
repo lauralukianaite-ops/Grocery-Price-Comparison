@@ -121,6 +121,8 @@ public class PriceReportsRepository : IPriceReportsRepository
     {
         var pairs = basket.Items
             .Select(item => (item.ItemId, basket.StoreId))
+            .Concat(basket.Alternatives.SelectMany(alternative =>
+                alternative.Items.Select(item => (item.ItemId, alternative.StoreId))))
             .Distinct()
             .ToList();
 
