@@ -52,7 +52,8 @@ public class BasketIntegrationTests
             new BasketsRepository(_context),
             new FakeDiscountService(itemsRepository),
             index,
-            _distances);
+            _distances,
+            new PriceReportsRepository(_context));
         return new BasketsController(service);
     }
 
