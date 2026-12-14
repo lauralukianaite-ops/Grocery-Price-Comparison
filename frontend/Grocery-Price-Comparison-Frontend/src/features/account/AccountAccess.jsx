@@ -4,6 +4,7 @@ import { Link, Navigate, useLocation } from "react-router-dom";
 import PageLoadingFallback from "../../components/layout/PageLoadingFallback";
 import { Button, buttonVariants } from "../../components/ui/button";
 import { APP_ROUTES } from "../../router/routes";
+import ApiErrorState from "../../shared/ui/ApiErrorState";
 import { isAccountConfigured } from "./authConfig";
 import { signInRecovery } from "./signInRecovery";
 
@@ -32,16 +33,16 @@ export function AccountVerificationError() {
   }
 
   return (
-    <main id="main-content" className="mx-auto max-w-md space-y-4 p-6">
-      <h1 className="text-2xl font-semibold">We couldn't verify your account</h1>
-      <p role="alert">Please sign out and try again later.</p>
-      <div className="flex gap-2">
-        <Button type="button" disabled={status === "pending"} onClick={signOut}>Sign out</Button>
+    <main id="main-content" tabIndex={-1}>
+      <ApiErrorState kind="verification-failed" variant="page">
+        <Button type="button" disabled={status === "pending"} onClick={signOut}>
+          {status === "pending" ? "Signing out…" : "Sign out"}
+        </Button>
         <Link to={APP_ROUTES.home} replace onClick={signInRecovery.clear} className={buttonVariants({ variant: "outline" })}>
           Go home
         </Link>
-      </div>
-      {status === "error" && <p role="alert">Could not sign out. Please try again.</p>}
+        {status === "error" && <p role="alert" className="w-full text-sm">Could not sign out. Please try again.</p>}
+      </ApiErrorState>
     </main>
   );
 }
