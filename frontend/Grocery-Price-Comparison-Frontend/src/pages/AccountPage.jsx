@@ -10,6 +10,7 @@ import { useAccountApi } from "../features/account/useAccountApi";
 import { useSavedTravelSettings } from "../features/account/useSavedTravelSettings";
 import { APP_ROUTES } from "../router/routes";
 import { useApiRead } from "../shared/api/useApiRead";
+import ApiErrorState from "../shared/ui/ApiErrorState";
 
 export default function AccountPage() {
   const { user } = useAuth0();
@@ -22,15 +23,15 @@ function AccountSettings() {
   const load = useCallback((signal) => request(getAccount, signal), [request]);
   const account = useApiRead(load);
   const settings = useSavedTravelSettings();
-  const [logoutError, setLogoutError] = useState(false);
+  const [logoutError, setLogoutError] = useState(null);
 
   async function signOut() {
-    setLogoutError(false);
+    setLogoutError(null);
     signInRecovery.clear();
     try {
       await logout({ logoutParams: { returnTo: window.location.origin } });
-    } catch {
-      setLogoutError(true);
+    } catch (error) {
+      setLogoutError(error);
     }
   }
 
@@ -46,15 +47,14 @@ function AccountSettings() {
           <Button type="button" variant="outline" onClick={signOut}>Sign out</Button>
         </div>
       </header>
-      {logoutError && <p role="alert" className="text-sm text-destructive">Could not sign out. Please try again.</p>}
-      {(account.isLoading || settings.isLoading) && <p role="status">Loading your settings…</p>}
-      {(account.error || settings.error) && (
-        <div className="space-y-2">
-          <p role="alert" className="text-sm text-destructive">Could not load your account settings.</p>
-          <Button type="button" variant="outline" onClick={() => { account.retry(); settings.retry(); }}>Retry</Button>
-        </div>
-      )}
-      {account.data && settings.data && <TravelDefaultsForm settings={settings.data} />}
+      <ApiErrorState error={logoutError} message="Could not sign out. Please try again." />
+      {account.isLoading && <p role="status">Loading your profile…</p>}
+      <ApiErrorState error={account.error} message="Could not load your profile."
+        onRetry={account.retry} retryLabel="Retry profile" />
+      {settings.isLoading && <p role="status">Loading your travel settings…</p>}
+      <ApiErrorState error={settings.error} message="Could not load your travel settings."
+        onRetry={settings.retry} retryLabel="Retry travel settings" />
+      {settings.data && <TravelDefaultsForm settings={settings.data} />}
     </main>
   );
 }

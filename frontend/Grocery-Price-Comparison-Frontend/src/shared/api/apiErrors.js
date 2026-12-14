@@ -23,3 +23,7 @@ export function classifyApiError(error, source = "api") {
   }
   return "unknown";
 }
+
+export function isTransientApiError(kind) {
+  return kind === "server" || kind === "network" || kind === "timeout";
+}

@@ -1,7 +1,7 @@
 import { ArrowLeft, CircleAlert, Clock3, CloudOff, LockKeyhole, RotateCw, ShieldAlert } from "lucide-react";
 import { Alert } from "../../components/ui/alert";
 import { Button } from "../../components/ui/button";
-import { classifyApiError } from "../api/apiErrors";
+import { classifyApiError, isTransientApiError } from "../api/apiErrors";
 
 const signIn = {
   icon: LockKeyhole,
@@ -15,19 +15,16 @@ const feedback = {
     icon: CircleAlert,
     title: "Something went wrong",
     message: "We couldn't complete your request. Please try again.",
-    action: "retry",
   },
   network: {
     icon: CloudOff,
     title: "Couldn't connect to the server",
     message: "Check your connection or try again in a moment.",
-    action: "retry",
   },
   timeout: {
     icon: Clock3,
     title: "The request took too long",
     message: "We didn't receive a response in time.",
-    action: "retry",
   },
   forbidden: {
     icon: LockKeyhole,
@@ -78,7 +75,7 @@ export default function ApiErrorState({
   );
 
   let controls = children;
-  if (action === "retry" && onRetry) {
+  if (isTransientApiError(kind) && onRetry) {
     controls = (
       <Button type="button" variant={page ? "default" : "outline"} onClick={onRetry}
         disabled={isRetrying} aria-busy={isRetrying}>

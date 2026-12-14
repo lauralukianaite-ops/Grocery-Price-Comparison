@@ -25,7 +25,9 @@ import { getBasketRoundTripKm, getTravelRequest } from "../features/basket/model
 import BasketResultDetails from "../features/basket/ui/BasketResultDetails";
 import EditBasketCopy from "../features/basket/ui/EditBasketCopy";
 import { APP_ROUTES } from "../router/routes";
+import { classifyApiError, isTransientApiError } from "../shared/api/apiErrors";
 import { useApiRead } from "../shared/api/useApiRead";
+import ApiErrorState from "../shared/ui/ApiErrorState";
 
 export default function SavedBasketPage() {
   const { savedBasketId } = useParams();
@@ -57,7 +59,7 @@ function SavedBasket({ savedBasketId, initialBasketName }) {
   );
   const { data: basket, isLoading, error, retry } = useApiRead(load);
   const settings = useSavedTravelSettings();
-  const { pendingAction, run } = useSavedBasketRequest();
+  const { pendingAction, forbidden, run } = useSavedBasketRequest(request);
   const [updatedBasket, setUpdatedBasket] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [unconfirmedAction, setUnconfirmedAction] = useState(null);
@@ -75,56 +77,56 @@ function SavedBasket({ savedBasketId, initialBasketName }) {
   const needsTravelConfirmation = !point && Number.isFinite(getBasketRoundTripKm(currentBasket));
   const canRecalculate = !settings.isLoading && !settings.error && canChangeBasket("recalculate");
   const canDelete = canChangeBasket("delete");
+  const retryAction = unconfirmedAction?.checked ? unconfirmedAction.kind
+    : isTransientApiError(classifyApiError(actionError?.error)) ? actionError?.action : null;
   const hasCheckedPrices = updatedBasket && !pendingAction && !actionError && !unconfirmedAction;
   const actionStatus = pendingAction === "delete" ? "Deleting saved basket…"
     : pendingAction === "recalculate" ? "Recalculating basket…" : "";
 
   function canChangeBasket(action) {
-    return Boolean(currentBasket) && !pendingAction
+    return Boolean(currentBasket) && !pendingAction && !forbidden[action]
       && (!unconfirmedAction || (unconfirmedAction.checked && unconfirmedAction.kind === action));
   }
 
-  function showActionFailure(failure, message) {
+  function showActionFailure(action, failure, message) {
     if (failure?.status === 404) setMissingAfterAction(true);
-    else setActionError(message);
+    else setActionError({ action, error: failure, message });
   }
 
   function runBasketAction(action, execute, onSuccess, getErrorMessage) {
     setActionError(null);
-    if (unconfirmedAction) setUnconfirmedAction({ ...unconfirmedAction, checked: false });
-    return run(action, execute, (result) => {
-      setUnconfirmedAction(null);
-      onSuccess(result);
-    }, (failure) => {
-      if (failure?.name === "TimeoutError") {
+    setUnconfirmedAction(null);
+    return run(action, execute, onSuccess, (failure, uncertain) => {
+      if (uncertain) {
         setUnconfirmedAction({ kind: action, basketId: currentBasket.id, checked: false });
+        showActionFailure(action, failure, "We couldn't confirm the change. Check the saved basket before trying again.");
       } else {
-        showActionFailure(failure, getErrorMessage(failure));
+        showActionFailure(action, failure, getErrorMessage(failure));
       }
     });
   }
 
   function checkSavedBasket() {
-    if (!unconfirmedAction || pendingAction) return;
+    if (!unconfirmedAction || pendingAction || forbidden.check) return;
 
     setActionError(null);
     setUnconfirmedAction({ ...unconfirmedAction, checked: false });
-    return run("check", load, (result) => {
+    return run("check", (options) => getSavedBasket(savedBasketId, options), (result) => {
       setUpdatedBasket(result);
       if (unconfirmedAction.kind === "recalculate" && result.id !== unconfirmedAction.basketId) {
         setUnconfirmedAction(null);
       } else {
         setUnconfirmedAction({ ...unconfirmedAction, checked: true });
       }
-    }, (failure) => showActionFailure(failure, "Could not check the saved basket. Please try again."));
+    }, (failure) => showActionFailure("check", failure, "Could not check the saved basket."));
   }
 
   function recalculate() {
     if (!canRecalculate) return;
 
-    return runBasketAction("recalculate", (signal) => {
+    return runBasketAction("recalculate", (options) => {
       const travelRequest = getTravelRequest(travel, point);
-      return request((options) => recalculateSavedBasket(savedBasketId, travelRequest, options), signal, "recalculate");
+      return recalculateSavedBasket(savedBasketId, travelRequest, options);
     }, setUpdatedBasket, getRecalculationErrorMessage);
   }
 
@@ -134,9 +136,9 @@ function SavedBasket({ savedBasketId, initialBasketName }) {
 
     return runBasketAction(
       "delete",
-      (signal) => request((options) => deleteSavedBasket(savedBasketId, options), signal, "delete"),
+      (options) => deleteSavedBasket(savedBasketId, options),
       () => navigate(APP_ROUTES.savedBaskets, { replace: true, state: { basketDeleted: true } }),
-      () => "Could not delete this saved basket. Please try again.",
+      () => "Could not delete this saved basket.",
     );
   }
 
@@ -148,18 +150,14 @@ function SavedBasket({ savedBasketId, initialBasketName }) {
       </header>
       {isLoading && !isMissing && <p role="status">Loading saved basket…</p>}
       {isMissing && <p role="alert">This saved basket is unavailable.</p>}
-      {error && !isMissing && (
-        <div className="space-y-2">
-          <p role="alert" className="text-sm text-destructive">Could not load this saved basket.</p>
-          <Button type="button" variant="outline" onClick={retry}>Retry</Button>
-        </div>
-      )}
+      {!isMissing && <ApiErrorState error={error} message="Could not load this saved basket." onRetry={retry} />}
       {currentBasket && (
         <Card>
           <CardHeader className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-semibold">{currentBasket.storeName}</h2>
             <RecalculateBasketAction
               disabled={!canRecalculate}
+              retry={canRecalculate && retryAction === "recalculate"}
               isPending={pendingAction === "recalculate"}
               needsTravelConfirmation={needsTravelConfirmation}
               onRecalculate={recalculate}
@@ -167,19 +165,16 @@ function SavedBasket({ savedBasketId, initialBasketName }) {
           </CardHeader>
           <CardContent className="space-y-4">
             {settings.isLoading && <p role="status" className="text-sm">Loading saved travel settings…</p>}
-            {settings.error && (
+            <ApiErrorState error={settings.error} message="Could not load your saved travel settings."
+              onRetry={settings.retry} retryLabel="Retry loading travel settings" />
+            {actionError && <ApiErrorState error={actionError.error} message={actionError.message} />}
+            {unconfirmedAction && !forbidden.check && (
               <div className="space-y-2">
-                <p role="alert" className="text-sm text-destructive">Could not load your saved travel settings.</p>
-                <Button type="button" variant="outline" onClick={settings.retry}>Retry loading travel settings</Button>
-              </div>
-            )}
-            {unconfirmedAction && (
-              <div className="space-y-2">
-                <p role="status" className="text-sm">
-                  {unconfirmedAction.checked
-                    ? "The latest check did not confirm the change. The earlier request may still finish."
-                    : "The request timed out. Check the saved basket before trying again."}
-                </p>
+                {unconfirmedAction.checked && (
+                  <p role="status" className="text-sm">
+                    The latest check did not confirm the change. The earlier request may still finish.
+                  </p>
+                )}
                 <Button type="button" variant="outline" disabled={Boolean(pendingAction)} onClick={checkSavedBasket}>
                   {pendingAction === "check" ? "Checking…" : "Check saved basket"}
                 </Button>
@@ -190,14 +185,14 @@ function SavedBasket({ savedBasketId, initialBasketName }) {
                 ? <SavedBasketPriceCheck timestamp={updatedBasket.createdAt} showTime />
                 : actionStatus}
             </p>
-            {actionError && <p role="alert" className="text-sm text-destructive">{actionError}</p>}
             <EditBasketCopy key={currentBasket.id} basket={currentBasket} disabled={Boolean(pendingAction)} />
             <BasketResultDetails result={currentBasket} />
           </CardContent>
           <CardFooter className="justify-end">
             <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
               <AlertDialogTrigger render={<Button type="button" variant="ghost" disabled={!canDelete} />}>
-                {pendingAction === "delete" ? "Deleting…" : "Delete saved basket"}
+                {pendingAction === "delete" ? "Deleting…"
+                  : canDelete && retryAction === "delete" ? "Retry deletion" : "Delete saved basket"}
               </AlertDialogTrigger>
               <AlertDialogContent>
                 <AlertDialogHeader>
@@ -221,7 +216,7 @@ function SavedBasket({ savedBasketId, initialBasketName }) {
   );
 }
 
-function RecalculateBasketAction({ disabled, isPending, needsTravelConfirmation, onRecalculate }) {
+function RecalculateBasketAction({ disabled, isPending, retry, needsTravelConfirmation, onRecalculate }) {
   const [open, setOpen] = useState(false);
   const trigger = (
     <Button
@@ -230,7 +225,7 @@ function RecalculateBasketAction({ disabled, isPending, needsTravelConfirmation,
       disabled={disabled}
       onClick={needsTravelConfirmation ? undefined : onRecalculate}
     >
-      {isPending ? "Recalculating…" : "Recalculate with current prices"}
+      {isPending ? "Recalculating…" : retry ? "Retry recalculation" : "Recalculate with current prices"}
     </Button>
   );
 
@@ -271,7 +266,9 @@ function getRecalculationErrorMessage(error) {
       return "No store could complete this basket with the current settings.";
     case 503:
       return "Recalculation is temporarily unavailable. Please try again.";
+    case 403:
+      return "You don't have permission to recalculate this basket.";
     default:
-      return "Could not recalculate this basket. Please try again.";
+      return "Could not recalculate this basket.";
   }
 }
