@@ -78,3 +78,31 @@ Always branch off from **`integration`**. Every branch must focus on a **single 
       git pull origin integration
       git branch -d feature/your-feature-name
       git fetch --prune
+
+## Monitoring
+
+Backend exposes metrics through OpenTelemetry. Prometheus collects them every 15 s and Grafana shows them.
+
+### How to run
+
+Docker Desktop needs to be running.
+
+1. Start the backend as usual (`dotnet run` in `backend/`).
+2. Start Prometheus and Grafana:
+   ```bash
+   cd monitoring
+   docker compose up -d
+   ```
+3. Open:
+   - Health check: http://localhost:5062/health
+   - Metrics: http://localhost:5062/metrics
+   - Grafana: http://localhost:3000
+
+The data source and the ASP.NET Core dashboard load automatically.
+
+To stop: `docker compose down` in `monitoring/`.
+
+### Things to know
+
+- The slowest latency bucket is 10 s, so anything slower also shows as 10 s. Use `curl -w "%{time_total}"` if you need the exact time.
+- A spike in 4XX can be cancelled requests (499), e.g. when someone types a new search before the old one finishes. That's expected.
