@@ -11,12 +11,17 @@ import {
 } from "../../../components/ui/card";
 import { formatPrice, formatUpdatedAt } from "../productFormatting";
 import { getDiscountPercentage, getProductDiscountPercentage } from "../catalogProducts";
+import { getDiscountFlagLabel } from "../model/useDiscountChecks";
 import ProductVisual from "./ProductVisual";
 
-export default function ProductCard({ product, actions }) {
+export default function ProductCard({ product, actions, discountCheck }) {
   const { bestOffer } = product;
   const hasDiscount = getDiscountPercentage(bestOffer) > 0;
   const discountPercentage = getProductDiscountPercentage(product);
+  const flags = discountCheck.flags;
+  const discountFlag = flags.find(({ storeId }) => storeId === bestOffer?.storeId)
+    ?? flags.find(({ verdict }) => verdict === "False")
+    ?? flags[0];
 
   return (
     <Card className="flex h-full flex-col gap-0 p-2 transition-shadow hover:shadow-md">
@@ -38,12 +43,17 @@ export default function ProductCard({ product, actions }) {
                 {formatUpdatedAt(product.lastUpdated)}
               </p>
             </div>
-            {discountPercentage > 0 && (
-              <Badge className="shrink-0 bg-emerald-100 text-emerald-800">
-                {product.offers.length > 1 ? "Up to " : ""}−{Math.round(discountPercentage)}%
+            {discountPercentage > 0 && !discountFlag && (
+              <Badge variant="outline" className="shrink-0">
+                Advertised {product.offers.length > 1 ? "up to " : ""}−{Math.round(discountPercentage)}%
               </Badge>
             )}
           </div>
+          {discountFlag && (
+            <p className="text-xs font-medium text-destructive">
+              {getDiscountFlagLabel(discountFlag)} at {discountFlag.storeName}
+            </p>
+          )}
         </CardHeader>
         <CardContent className="px-3 pb-4">
           <div className="flex items-end justify-between gap-3">

@@ -7,6 +7,19 @@ export function getProductDiscountPercentage(product) {
   return Math.max(0, ...product.offers.map(getDiscountPercentage));
 }
 
+export function getVisibleDiscountFlags(product, flags) {
+  return flags.filter(
+    (flag) =>
+      (flag?.verdict === "False" || flag?.verdict === "Exaggerated") &&
+      product.offers.some(
+        (offer) =>
+          offer.storeId === flag.storeId &&
+          offer.cost === flag.cost &&
+          offer.retailCost === flag.retailCost,
+      ),
+  );
+}
+
 export function getBestOffer(offers) {
   return offers.reduce((bestOffer, offer) => {
     if (!bestOffer || offer.cost < bestOffer.cost) return offer;

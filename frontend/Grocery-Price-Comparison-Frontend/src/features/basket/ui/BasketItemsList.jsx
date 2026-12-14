@@ -13,6 +13,7 @@ export default function BasketItemsList({
   isLoading,
   error,
   unavailableProductCount,
+  unavailableItems = [],
   onRetry,
   onQuantityChange,
   onRemove,
@@ -64,6 +65,21 @@ export default function BasketItemsList({
           }
           onRemove={() => onRemove(productId)}
         />
+      ))}
+
+      {!isLoading && unavailableItems.map(({ productId, quantity }) => (
+        <div key={productId} className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
+          <span>Product #{productId} · {quantity} items</span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => onRemove(productId)}
+            aria-label={`Remove unavailable product ${productId} from basket`}
+          >
+            Remove
+          </Button>
+        </div>
       ))}
     </section>
   );

@@ -30,24 +30,12 @@ function normalizeProduct(item) {
     .map(normalizeOffer)
     .filter((offer) => Number.isFinite(offer.cost));
   const bestOffer = getBestOffer(offers);
-  const explicitPriceHistory =
-    item.priceHistory ?? item.priceHistoryPoints ?? item.history ?? [];
-  const priceHistory = explicitPriceHistory
-    .map(normalizePriceHistoryPoint)
-    .filter(
-      (point) => Number.isFinite(point.cost) && Boolean(point.recordedAt),
-    );
-
   return {
     id: item.id,
     name: item.name,
     imageUrl: item.imageUrl ?? null,
     offers,
     bestOffer,
-    priceHistory:
-      priceHistory.length > 0
-        ? priceHistory
-        : offers.filter((offer) => Boolean(offer.recordedAt)),
     lastUpdated: offers.reduce((latest, offer) => {
       if (!offer.recordedAt) return latest;
       return !latest || offer.recordedAt > latest ? offer.recordedAt : latest;
@@ -154,10 +142,14 @@ export async function searchItems(itemName, threshold, signal) {
   return response.similarItems;
 }
 
-export function getItemPriceHistory(itemId) {
-  return get(`/items/${encodeURIComponent(String(itemId))}/price-history`);
+export async function getItemPriceHistory(itemId, signal) {
+  const points = await get(`/items/${encodeURIComponent(String(itemId))}/price-history`, { signal });
+  return points.map(normalizePriceHistoryPoint)
+    .filter((point) => Number.isFinite(point.cost) && Boolean(point.recordedAt));
 }
 
-export function getItemDiscountCheck(itemId) {
-  return get(`/items/${encodeURIComponent(String(itemId))}/discount-check`);
+export function getItemDiscountChecks(itemIds, signal) {
+  const params = new URLSearchParams();
+  itemIds.forEach((id) => params.append("ids", id));
+  return get(`/items/discount-check?${params}`, { signal });
 }

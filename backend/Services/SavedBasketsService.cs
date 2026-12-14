@@ -4,6 +4,7 @@ using backend.Entities;
 using backend.Enums;
 using backend.Repositories;
 using backend.Services.Interfaces;
+using backend.ValueObjects;
 
 namespace backend.Services;
 
@@ -129,10 +130,6 @@ public class SavedBasketsService : ISavedBasketsService
             options?.Longitude,
             options?.CostPerKm,
             options?.MaxKm);
-
-        var problems = await _basketService.FindProblemsAsync(request);
-        if (problems.Count > 0)
-            return new BasketResult(BasketOutcome.InvalidRequest, null, problems);
 
         var result = await _basketService.CreateAsync(request);
         if (result.Outcome != BasketOutcome.Created)

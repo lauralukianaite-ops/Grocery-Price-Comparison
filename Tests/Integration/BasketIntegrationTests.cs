@@ -6,10 +6,13 @@ using backend.Controllers;
 using backend.Data;
 using backend.DTOs;
 using backend.Entities;
+using backend.Enums;
 using backend.Repositories;
 using backend.Services;
+using backend.Services.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Moq;
 using Xunit;
 
 namespace backend.Tests.Integration;
@@ -36,15 +39,22 @@ public class BasketIntegrationTests
         _context = new AppDbContext(options);
         Seed();
 
-        var itemsRepository = new ItemsRepository(_context);
-        var basketsRepository = new BasketsRepository(_context);
+        var index = new ItemSimilarityIndex();
+        index.BuildOrUpdateIndex(_context.Items.AsNoTracking().ToList());
+        _controller = CreateController(index);
+    }
+
+    private BasketsController CreateController(IItemSimilarityIndex index, IItemsRepository? itemsRepository = null)
+    {
+        itemsRepository ??= new ItemsRepository(_context);
         var service = new BasketService(
             itemsRepository,
-            basketsRepository,
+            new BasketsRepository(_context),
             new FakeDiscountService(itemsRepository),
-            new ItemSimilarityService(new ItemSimilarityIndex(), new CatalogRepository(_context)),
-            _distances);
-        _controller = new BasketsController(service);
+            index,
+            _distances,
+            new PriceReportsRepository(_context));
+        return new BasketsController(service);
     }
 
     // Milk + bread: Rimi 19.00 (shop 111 km away), Maxima 20.00 (road 34 km), Iki 22.00 (road 3 km); Assorti has no bread.
@@ -103,7 +113,7 @@ public class BasketIntegrationTests
         return Assert.IsType<string>(unprocessable.Value);
     }
 
-    // No location: Rimi wins on groceries alone (19.00), nothing about the trip is filled in and Google is never asked.
+    // No location: Rimi wins on groceries alone (19.00), Maxima 20.00 and Iki 22.00 follow, Assorti has no bread so it is not there, and Google is never asked.
     [Fact]
     public async Task WithoutLocation_CheapestGroceriesWin_AndNoDistancesAreAsked()
     {
@@ -115,10 +125,12 @@ public class BasketIntegrationTests
         Assert.Equal(19.00m, basket.GrandTotal);
         Assert.Null(basket.DistanceKm);
         Assert.Null(basket.LocationAddress);
+        Assert.Equal(new List<string> { "Maxima", "Iki" }, basket.Alternatives.Select(a => a.StoreName));
+        Assert.Equal(new List<decimal> { 20.00m, 22.00m }, basket.Alternatives.Select(a => a.GrandTotal));
         Assert.Equal(0, _distances.Calls);
     }
 
-    // With a location: Rimi is 111 km away and out. Maxima 20.00 + 13.60 = 33.60, Iki 22.00 + 1.20 = 23.20, so Iki wins.
+    // With a location: Rimi is 111 km away and out. Iki 22.00 + 1.20 = 23.20 wins, Maxima 20.00 + 13.60 = 33.60 is the only alternative.
     [Fact]
     public async Task WithLocation_LowestGroceriesPlusTravelWins()
     {
@@ -130,26 +142,52 @@ public class BasketIntegrationTests
         Assert.Equal(23.20m, basket.GrandTotal);
         Assert.Equal(3.0, basket.DistanceKm);
         Assert.Equal("Iki street 3", basket.LocationAddress);
+        var maxima = Assert.Single(basket.Alternatives);
+        Assert.Equal("Maxima", maxima.StoreName);
+        Assert.Equal(13.60m, maxima.TravelCost);
+        Assert.Equal(33.60m, maxima.GrandTotal);
+        Assert.Equal("Maxima street 2", maxima.LocationAddress);
         Assert.Equal(1, _distances.Calls);
     }
 
-    // The created basket is saved once, and opening it by its id gives the same store, totals, trip and rows.
+    // Rimi is saved once with Maxima and Iki as its alternatives; opened from the database by its id, it gives the same stores, order, totals and rows.
     [Fact]
     public async Task CreatedBasket_IsSaved_AndOpensTheSameById()
     {
-        var created = await CreateOk(MilkAndBread(UserLatitude, UserLongitude));
+        var created = await CreateOk(MilkAndBread());
+        // Forget what create left in memory, so opening has to read everything back from the database.
+        _context.ChangeTracker.Clear();
 
         var result = await _controller.Get(created.Id);
         var opened = Assert.IsType<BasketResponseDto>(Assert.IsType<OkObjectResult>(result).Value);
 
         Assert.Equal(1, _context.Baskets.Count());
-        Assert.Equal(created.StoreName, opened.StoreName);
+        Assert.Equal(2, _context.AlternativeBaskets.Count());
+        Assert.Equal("Rimi", opened.StoreName);
         Assert.Equal(created.GrandTotal, opened.GrandTotal);
-        Assert.Equal(created.DistanceKm, opened.DistanceKm);
-        Assert.Equal(created.LocationAddress, opened.LocationAddress);
         Assert.Equal(new List<int> { Milk, Bread }, opened.Rows.Select(r => r.ItemId));
-        Assert.Equal(new List<decimal> { 11.00m, 11.00m }, opened.Rows.Select(r => r.RowTotal));
+        Assert.Equal(new List<decimal> { 9.00m, 10.00m }, opened.Rows.Select(r => r.RowTotal));
         Assert.Equal(new List<int> { Milk, Bread }, opened.RequestItems.Select(r => r.ItemId));
+        Assert.Equal(new List<string> { "Maxima", "Iki" }, opened.Alternatives.Select(a => a.StoreName));
+        Assert.Equal(new List<decimal> { 20.00m, 22.00m }, opened.Alternatives.Select(a => a.GrandTotal));
+        Assert.Equal(new List<decimal> { 11.00m, 11.00m }, opened.Alternatives[1].Rows.Select(r => r.RowTotal));
+    }
+
+    // Iki sold milk for 10.00 yesterday and today "discounts" it from 15.00 to 11.00, so Iki's milk row in the alternatives is a false discount and Rimi's milk is not.
+    [Fact]
+    public async Task AlternativeRows_GetTheirOwnStoresVerdict()
+    {
+        var ikiMilk = _context.Prices.Single(p => p.StoreId == 3 && p.ItemId == Milk);
+        ikiMilk.RetailCost = 15.00m;
+        _context.Prices.Add(new Price { StoreId = 3, ItemId = Milk, Cost = 10.00m, RecordedAt = DateTime.UtcNow.AddDays(-1) });
+        _context.SaveChanges();
+
+        var basket = await CreateOk(MilkAndBread());
+
+        var iki = basket.Alternatives.Single(a => a.StoreName == "Iki");
+        Assert.Equal(DiscountVerdict.False, iki.Rows.Single(r => r.ItemId == Milk).Verdict);
+        Assert.Equal(DiscountVerdict.Real, iki.Rows.Single(r => r.ItemId == Bread).Verdict);
+        Assert.Equal(DiscountVerdict.Real, basket.Rows.Single(r => r.ItemId == Milk).Verdict);
     }
 
     // An id that was never saved gives 404.
@@ -204,6 +242,30 @@ public class BasketIntegrationTests
         Assert.Empty(_context.Baskets);
     }
 
+    [Fact]
+    public async Task ColdIndex_ReturnsCatalogUnavailableWithoutLookingUpProducts()
+    {
+        var controller = CreateController(new ItemSimilarityIndex(), Mock.Of<IItemsRepository>(MockBehavior.Strict));
+
+        var result = Assert.IsType<ObjectResult>(await controller.Create(MilkAndBread()));
+
+        Assert.Equal(503, result.StatusCode);
+        Assert.Equal("urn:pricebasket:basket-catalog-unavailable", Assert.IsType<ProblemDetails>(result.Value).Type);
+        Assert.Empty(_context.Baskets);
+        Assert.Equal(0, _distances.Calls);
+    }
+
+    [Fact]
+    public async Task ColdIndex_InvalidRequestReturns400WithoutLookingUpProducts()
+    {
+        var controller = CreateController(new ItemSimilarityIndex(), Mock.Of<IItemsRepository>(MockBehavior.Strict));
+        var request = new BasketRequestDto([new(Milk, 0)], "normal");
+
+        var result = Assert.IsType<BadRequestObjectResult>(await controller.Create(request));
+
+        Assert.Equal(new[] { "Item 1: quantity must be at least 1." }, Assert.IsType<List<string>>(result.Value));
+    }
+
     // Quantity 0 and an item id that is not in the database give 400 with both problems, before any basket is built.
     [Fact]
     public async Task BadQuantityAndUnknownItem_Give400WithBothProblems()
@@ -216,4 +278,24 @@ public class BasketIntegrationTests
         var problems = Assert.IsType<List<string>>(badRequest.Value);
         Assert.Equal(new List<string> { "Item 1: quantity must be at least 1.", "Item 999 does not exist." }, problems);
     }
+
+    [Fact]
+    public async Task BasketUsesNewestFreshOfferAndIgnoresUnrelatedPrices()
+    {
+        var now = DateTime.UtcNow;
+        var unrelated = new Item { Name = "toothpaste" };
+        _context.Items.Add(unrelated);
+        _context.Prices.AddRange(
+            new Price { StoreId = 1, ItemId = Milk, Cost = 1m, RecordedAt = now.Date.AddDays(-15) },
+            new Price { StoreId = 1, ItemId = Bread, Cost = 2m, RecordedAt = now },
+            new Price { StoreId = 1, ItemId = Bread, Cost = 3m, RecordedAt = now },
+            new Price { StoreId = 1, Item = unrelated, Cost = 0.01m, RecordedAt = now });
+        await _context.SaveChangesAsync();
+
+        var basket = await CreateOk(MilkAndBread());
+
+        Assert.Equal(12m, basket.GroceriesTotal);
+        Assert.Equal(3m, basket.Rows.Single(row => row.ItemId == Bread).UnitCost);
+    }
+
 }

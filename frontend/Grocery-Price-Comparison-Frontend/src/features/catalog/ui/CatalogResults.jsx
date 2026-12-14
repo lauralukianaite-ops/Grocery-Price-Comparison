@@ -1,4 +1,4 @@
-import { FlaskConical, PackageSearch } from "lucide-react";
+import { PackageSearch } from "lucide-react";
 import {
   Alert,
   AlertAction,
@@ -7,6 +7,8 @@ import {
 } from "../../../components/ui/alert";
 import { Button } from "../../../components/ui/button";
 import { Card, CardContent } from "../../../components/ui/card";
+import { useDiscountChecks } from "../model/useDiscountChecks";
+import DiscountCheckNotice from "./DiscountCheckNotice";
 import ProductCard from "./ProductCard";
 import ProductGridSkeleton from "./ProductGridSkeleton";
 
@@ -14,17 +16,18 @@ export default function CatalogResults({
   items,
   hasSearchOrFilters,
   isLoading,
-  isUsingSeededProducts,
   error,
   onRetry,
   onClearSearchAndFilters,
   renderProductActions,
 }) {
+  const checks = useDiscountChecks(error || isLoading ? [] : items);
+
   if (isLoading) {
     return <ProductGridSkeleton />;
   }
 
-  if (error && !isUsingSeededProducts) {
+  if (error) {
     return (
       <Alert className="py-4">
         <PackageSearch aria-hidden="true" />
@@ -39,28 +42,14 @@ export default function CatalogResults({
 
   return (
     <>
-      {isUsingSeededProducts && (
-        <Alert className="mb-5 py-4">
-          <FlaskConical aria-hidden="true" />
-          <AlertTitle>Showing sample products</AlertTitle>
-          <AlertDescription>
-            The live catalog is temporarily unavailable. Browse these sample
-            products or retry to load current store prices.
-          </AlertDescription>
-          <AlertAction>
-            <Button size="sm" variant="outline" onClick={onRetry}>
-              Retry
-            </Button>
-          </AlertAction>
-        </Alert>
-      )}
-
+      <DiscountCheckNotice checks={checks} />
       {items.length > 0 ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {items.map((product) => (
             <ProductCard
               key={product.id}
               product={product}
+              discountCheck={checks.getCheck(product.id)}
               actions={renderProductActions?.(product)}
             />
           ))}

@@ -7,6 +7,7 @@ export default function ItemSearchDropdown({
   isLoading,
   error,
   isOpen,
+  onAddProduct,
 }) {
   if (!isOpen) {
     return null;
@@ -25,7 +26,7 @@ export default function ItemSearchDropdown({
           error={error}
           hasResults={items.length > 0}
         />
-        <ItemSearchResultList items={items} />
+        <ItemSearchResultList items={items} onAddProduct={onAddProduct} />
       </CardContent>
     </Card>
   );

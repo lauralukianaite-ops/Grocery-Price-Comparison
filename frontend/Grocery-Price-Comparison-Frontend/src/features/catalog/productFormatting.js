@@ -1,4 +1,4 @@
-const priceFormatter = new Intl.NumberFormat("en", {
+const priceFormatter = new Intl.NumberFormat("lt-LT", {
   style: "currency",
   currency: "EUR",
 });
@@ -9,7 +9,9 @@ const dateFormatter = new Intl.DateTimeFormat("en", {
 });
 
 export function formatPrice(price) {
-  return Number.isFinite(Number(price)) ? priceFormatter.format(Number(price)) : "—";
+  if (price == null || price === "") return "—";
+  const amount = Number(price);
+  return Number.isFinite(amount) ? priceFormatter.format(amount) : "—";
 }
 
 export function formatUpdatedAt(value) {

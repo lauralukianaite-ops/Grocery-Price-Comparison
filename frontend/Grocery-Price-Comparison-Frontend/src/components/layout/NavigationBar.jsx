@@ -70,6 +70,9 @@ export default function NavigationBar() {
           </nav>
 
           <div className="ml-auto flex items-center gap-2">
+            <NavLink className={navigationLinkClass} to={APP_ROUTES.account}>
+              Account
+            </NavLink>
             <Link
               className={cn(buttonVariants({ variant: "outline" }), "relative")}
               to={APP_ROUTES.basket}

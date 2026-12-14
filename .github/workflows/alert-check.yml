@@ -1,0 +1,16 @@
+name: Check watchlist alerts
+
+# The backend on Render's free plan sleeps when idle; waking it after each scrape makes it run the alert check on the new prices.
+on:
+  workflow_run:
+    workflows: ["Scrape grocery prices"]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  wake-backend:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wake the backend
+        run: curl --silent --show-error --output /dev/null --max-time 180 --retry 3 https://grocery-price-comparison-1-kb7o.onrender.com/

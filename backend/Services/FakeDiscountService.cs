@@ -6,13 +6,22 @@ using backend.Services.Interfaces;
 
 namespace backend.Services;
 
-public class FakeDiscountService : IFakeDiscountService
+public class FakeDiscountService : IFakeDiscountService, IDiscountBatchLookup
 {
     private readonly IItemsRepository _itemsRepository;
 
     public FakeDiscountService(IItemsRepository itemsRepository)
     {
         _itemsRepository = itemsRepository;
+    }
+
+    public async Task<IReadOnlyDictionary<int, List<DiscountFlagResponseDto>>> GetDiscountFlagsAsync(
+        IReadOnlyCollection<int> itemIds, CancellationToken cancellationToken)
+    {
+        var today = DateTime.UtcNow.Date;
+        var since = today.AddDays(-DiscountHistoryPolicy.LookbackDays);
+        var items = await _itemsRepository.GetItemsWithRecentPricesAsync(itemIds, since, cancellationToken);
+        return items.ToDictionary(item => item.Id, item => FindDiscountFlags(item.Prices, today));
     }
 
     public async Task<List<DiscountFlagResponseDto>?> GetDiscountFlag(int itemId)
@@ -39,7 +48,7 @@ public class FakeDiscountService : IFakeDiscountService
     {
         return storePrices
             .GroupBy(p => p.RecordedAt.Date)
-            .Select(g => g.OrderByDescending(p => p.RecordedAt).First())
+            .Select(g => g.OrderByDescending(p => p.RecordedAt).ThenByDescending(p => p.Id).First())
             .OrderByDescending(p => p.RecordedAt.Date)
             .ToList();
     }
@@ -49,7 +58,7 @@ public class FakeDiscountService : IFakeDiscountService
         if (daily.Count == 0) return null; // daily is the full item cost history per store, including gaps
 
         var current = daily[0]; // last recorded price
-        if ((today - current.RecordedAt.Date).TotalDays > 2) return null; // hasnt been scraped in last two days
+        if ((today - current.RecordedAt.Date).TotalDays > DiscountHistoryPolicy.LatestPriceMaxAgeDays) return null;
         if (current.RetailCost is null || current.RetailCost <= current.Cost) return null; // discount not advertised
 
         // unbroken run of days ending today; a gap in the data ends the history we can use
@@ -61,18 +70,18 @@ public class FakeDiscountService : IFakeDiscountService
         var retail = current.RetailCost.Value;
         var discountDays = history
             .TakeWhile(p => p.RetailCost == retail && p.Cost >= current.Cost)
-            .Take(30)
+            .Take(DiscountHistoryPolicy.LongRunningDiscountDays)
             .Count();
 
-        // the 30 days before the discount started
-        var baseline = history.Skip(discountDays).Take(30).ToList();
+        // Prices before the current discount started.
+        var baseline = history.Skip(discountDays).Take(DiscountHistoryPolicy.BaselineDays).ToList();
 
         DiscountVerdict verdict;
         decimal? typicalCost = null;
 
-        if (discountDays >= 30) verdict = DiscountVerdict.False; // running this long, it's just the price
+        if (discountDays >= DiscountHistoryPolicy.LongRunningDiscountDays) verdict = DiscountVerdict.False; // running this long, it's just the price
         else if (baseline.Any(p => p.Cost <= current.Cost)) verdict = DiscountVerdict.False; // was already this cheap before the discount
-        else if (baseline.Count < 30) return null; // not enough history to judge
+        else if (baseline.Count < DiscountHistoryPolicy.BaselineDays) return null; // not enough history to judge
         else
         {
             typicalCost = baseline.Min(p => p.Cost);

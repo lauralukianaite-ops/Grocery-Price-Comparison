@@ -3,6 +3,8 @@ using backend.Services;
 using backend.Authorization;
 using backend.Services.Interfaces;
 using backend.ValueObjects;
+using backend.DTOs;
+using backend.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -16,17 +18,20 @@ public class ItemsController : ControllerBase
     private readonly IItemSimilarityService _similarityService;
     private readonly IFakeDiscountService _fakeDiscountService;
     private readonly ICatalogService _catalogService;
+    private readonly IPriceReportService _priceReportService;
 
     public ItemsController(
         IItemPriceHistoryService service,
         IItemSimilarityService similarityService,
         IFakeDiscountService fakeDiscountService,
-        ICatalogService catalogService)
+        ICatalogService catalogService,
+        IPriceReportService priceReportService)
     {
         _itemPriceHistoryService = service;
         _similarityService = similarityService;
         _fakeDiscountService = fakeDiscountService;
         _catalogService = catalogService;
+        _priceReportService = priceReportService;
     }
 
     [HttpGet]
@@ -100,9 +105,51 @@ public class ItemsController : ControllerBase
         return Ok(check);
     }
 
+    [HttpGet("discount-check")]
+    public async Task<IActionResult> GetDiscountChecks(
+        [FromQuery] int[] ids, [FromServices] IDiscountBatchLookup discountLookup, CancellationToken cancellationToken)
+    {
+        if (ids.Length is 0 or > CatalogService.MaximumPageSize || ids.Any(id => id <= 0))
+            return BadRequest($"Provide between 1 and {CatalogService.MaximumPageSize} positive item IDs.");
+
+        return Ok(await discountLookup.GetDiscountFlagsAsync(ids.Distinct().ToArray(), cancellationToken));
+    }
+
     [HttpGet("stores")]
     public async Task<IActionResult> GetStores() =>
         Ok(await _catalogService.GetStoresAsync());
+
+    [Authorize]
+    [HttpPost("{itemId:int}/price-reports")]
+    public async Task<IActionResult> ReportPrice(
+        int itemId,
+        [FromBody] CreatePriceReportDto dto,
+        CancellationToken cancellationToken)
+    {
+        var result = await _priceReportService!.ReportAsync(
+            User,
+            itemId,
+            dto,
+            cancellationToken);
+
+        return result.Outcome switch
+        {
+            PriceReportOutcome.Created =>
+                StatusCode(201, new { result.ReportId }),
+
+            PriceReportOutcome.InvalidPrice =>
+                BadRequest($"Reported price must be greater than zero and no more than {PriceReportService.MaxReportedPrice:0.##} EUR."),
+
+            PriceReportOutcome.ItemNotFound =>
+                NotFound("Product not found."),
+
+            PriceReportOutcome.AlreadyReported =>
+                Conflict("You have already reported this product today."),
+
+            _ => throw new InvalidOperationException(
+                $"Unexpected price report outcome: {result.Outcome}.")
+        };
+    }
 
     [HttpPost("refresh-index")]
     [Authorize(Policy = SimilarityIndexAuthorization.Policy)]
@@ -111,5 +158,19 @@ public class ItemsController : ControllerBase
     {
         await refresher.RebuildIndexAsync(cancellationToken);
         return NoContent();
+    }
+
+    [HttpGet("{itemId:int}/stores/{storeId:int}/price-reports")]
+    public async Task<IActionResult> GetPriceReports(
+        int itemId,
+        int storeId,
+        CancellationToken cancellationToken)
+    {
+        var reports = await _priceReportService!.GetRecentAsync(
+            itemId,
+            storeId,
+            cancellationToken);
+
+        return Ok(reports);
     }
 }

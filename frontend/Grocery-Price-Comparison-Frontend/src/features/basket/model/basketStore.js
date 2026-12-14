@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { normalizeBasketQuantity } from "./basketQuantity";
+import { normalizeBasketQuantity } from "./basketQuantity.js";
+
+const emptyBasket = { items: [], strictness: "normal", excludedProductIds: [] };
 
 function getProductId(productOrId) {
   const productId =
@@ -51,8 +53,28 @@ function normalizeBasketItems(items) {
 export const useBasketStore = create(
   persist(
     (set) => ({
-      items: [],
-      addProduct: (productOrId, quantity = 1) =>
+      ...emptyBasket,
+      setStrictness: (strictness) => set({ strictness }),
+      setExcludedProductIds: (excludedProductIds) => set({ excludedProductIds }),
+      copyBasket: ({ requestItems, strictness, bannedIds }) => {
+        if (!Array.isArray(requestItems)) return false;
+
+        const items = normalizeBasketItems(requestItems.map(({ itemId, quantity }) => ({
+          productId: itemId,
+          quantity,
+        })));
+        if (items.length === 0 || items.length !== requestItems.length ||
+            items.some((item, index) => item.quantity !== requestItems[index].quantity)) return false;
+
+        const matchingMode = typeof strictness === "string" ? strictness.toLowerCase() : "normal";
+        set({
+          items,
+          strictness: ["broad", "normal", "strict"].includes(matchingMode) ? matchingMode : "normal",
+          excludedProductIds: bannedIds ?? [],
+        });
+        return true;
+      },
+      addProduct: (productOrId, quantity) =>
         set((state) => {
           const productId = getProductId(productOrId);
 
@@ -60,9 +82,12 @@ export const useBasketStore = create(
             return state;
           }
 
-          const normalizedQuantity = normalizeBasketQuantity(quantity);
           const existingItemIndex = state.items.findIndex(
             (item) => item.productId === productId,
+          );
+          const currentQuantity = state.items[existingItemIndex]?.quantity ?? 0;
+          const normalizedQuantity = normalizeBasketQuantity(
+            quantity === undefined ? currentQuantity + 1 : quantity,
           );
 
           if (existingItemIndex === -1) {
@@ -97,12 +122,11 @@ export const useBasketStore = create(
       removeProduct: (productOrId) =>
         set((state) => {
           const productId = getProductId(productOrId);
+          const items = state.items.filter((item) => item.productId !== productId);
 
-          return {
-            items: state.items.filter((item) => item.productId !== productId),
-          };
+          return items.length > 0 ? { items } : emptyBasket;
         }),
-      clearBasket: () => set({ items: [] }),
+      clearBasket: () => set(emptyBasket),
     }),
     {
       name: "pricebasket-basket",
@@ -111,7 +135,7 @@ export const useBasketStore = create(
         ...persistedState,
         items: normalizeBasketItems(persistedState?.items),
       }),
-      partialize: (state) => ({ items: state.items }),
+      partialize: ({ items, strictness, excludedProductIds }) => ({ items, strictness, excludedProductIds }),
     },
   ),
 );
