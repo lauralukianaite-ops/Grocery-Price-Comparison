@@ -88,6 +88,7 @@ builder.Services.AddCors(options =>
 });
 
 builder.Services.AddOpenApi();
+builder.Services.AddProblemDetails();
 builder.Services.AddControllers()
     .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddHttpClient<IDistanceProvider, GoogleDistanceProvider>();
@@ -99,6 +100,10 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         options.Authority = $"https://{auth0Domain}/";
         options.Audience = auth0Audience;
         options.MapInboundClaims = false;
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = AccessTokenEvents.RejectTokenWithoutUserClaims
+        };
     });
 builder.Services.AddAuthorization(SimilarityIndexAuthorization.Configure);
 
@@ -120,6 +125,12 @@ if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 }
+
+// A crash answers a JSON 500 without the stack trace; in development the answer keeps the stack trace.
+if (!app.Environment.IsDevelopment())
+    app.UseExceptionHandler();
+// Error answers without a body (401, 403, unknown route) get the same JSON shape.
+app.UseStatusCodePages();
 
 app.UseHttpsRedirection();
 app.UseCors(FrontendCors);
