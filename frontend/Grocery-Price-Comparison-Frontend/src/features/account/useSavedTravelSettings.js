@@ -10,7 +10,7 @@ export function useSavedTravelSettings({ optional = false } = {}) {
   const subject = user?.sub;
   const load = useCallback(async (signal) => {
     if (!subject) return undefined;
-    return request(getUserSettings, signal);
+    return request(getUserSettings, signal, "travel-settings");
   }, [request, subject]);
   return useApiRead(load, isAuthenticated && Boolean(subject));
 }

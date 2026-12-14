@@ -45,7 +45,7 @@ export default function TravelDefaultsForm({ settings }) {
     setStatus({ pending: true });
     try {
       const settings = toUserSettings(draft);
-      const saved = await request((options) => saveUserSettings(settings, options));
+      const saved = await request((options) => saveUserSettings(settings, options), undefined, "save-settings");
       setDraft(readTripDefaults(saved));
       setStatus({ saved: true });
     } catch (error) {

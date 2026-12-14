@@ -4,7 +4,7 @@ import { classifyApiError } from "../../shared/api/apiErrors.js";
 export const AuthRecoveryContext = createContext(null);
 
 // All account requests on the current page share one recovery attempt.
-export function createAccountRequest({ subject, getAccessTokenSilently, getIdTokenClaims, onSignIn }) {
+export function createAccountRequest({ subject, getAccessTokenSilently, getIdTokenClaims, onSignIn, onVerified }) {
   let redirecting = false;
 
   async function checkAccount(signal, allowSignedOut = false) {
@@ -18,7 +18,7 @@ export function createAccountRequest({ subject, getAccessTokenSilently, getIdTok
     }
   }
 
-  return async function send(request, signal, { optional = false, returnTo } = {}) {
+  return async function send(request, signal, { optional = false, returnTo, operation = "read" } = {}) {
     signal.throwIfAborted();
     let source = "silent-token";
     try {
@@ -29,6 +29,7 @@ export function createAccountRequest({ subject, getAccessTokenSilently, getIdTok
       source = "api";
       const result = await request({ signal, headers: { Authorization: `Bearer ${token}` } });
       await checkAccount(signal);
+      if (!optional && !redirecting) onVerified?.(operation);
       return result;
     } catch (error) {
       signal.throwIfAborted();
@@ -40,7 +41,7 @@ export function createAccountRequest({ subject, getAccessTokenSilently, getIdTok
         signal.throwIfAborted();
         if (!redirecting) {
           redirecting = true;
-          onSignIn(returnTo);
+          onSignIn(returnTo, operation);
         }
       }
       throw error;

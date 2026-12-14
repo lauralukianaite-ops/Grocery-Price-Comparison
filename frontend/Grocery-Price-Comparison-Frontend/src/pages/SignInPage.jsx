@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth0 } from "@auth0/auth0-react";
 import { ArrowLeft, ArrowRight, Mail, ShoppingBasket } from "lucide-react";
 import { Link, Navigate, useLocation } from "react-router-dom";
@@ -9,6 +9,7 @@ import { Input } from "../components/ui/input";
 import { isAccountConfigured } from "../features/account/authConfig";
 import { createEmbeddedAuthClient, requestPasswordReset, signInWithPassword } from "../features/account/embeddedAuth";
 import { getSignInDestination } from "../features/account/signInDestination";
+import { signInRecovery } from "../features/account/signInRecovery";
 import { APP_ROUTES } from "../router/routes";
 
 function passwordErrorMessage(error) {
@@ -27,13 +28,28 @@ export default function SignInPage() {
   const { error, isAuthenticated, isLoading, loginWithRedirect } = useAuth0();
   const { state } = useLocation();
   const returnTo = getSignInDestination(state?.returnTo, window.location.origin);
+  const reauthenticate = state?.reauthenticate === true;
   const [pendingAction, setPendingAction] = useState(null);
   const [feedback, setFeedback] = useState(null);
   const [passwordVisible, setPasswordVisible] = useState(false);
   const signInError = feedback?.error ?? (error && !feedback ? "Could not complete sign-in. Please try again." : null);
 
-  if (isAccountConfigured && isAuthenticated && !state?.reauthenticate) return <Navigate to={returnTo} replace />;
+  // The router now owns the destination, including after a cancelled callback.
+  useEffect(() => { signInRecovery.clear(); }, []);
+
   if (isAccountConfigured && isLoading) return <PageLoadingFallback />;
+  if (isAccountConfigured && isAuthenticated && !reauthenticate) return <Navigate to={returnTo} replace />;
+
+  async function beginSignIn(options) {
+    const appState = reauthenticate ? { returnTo, reauthenticate, operation: state.operation } : { returnTo };
+    signInRecovery.start(appState);
+    try {
+      await loginWithRedirect({ ...options, appState });
+    } catch (failure) {
+      signInRecovery.clear();
+      throw failure;
+    }
+  }
 
   async function submitCredentials(event) {
     event.preventDefault();
@@ -48,7 +64,7 @@ export default function SignInPage() {
       const client = await createEmbeddedAuthClient();
       await signInWithPassword({
         client,
-        loginWithRedirect,
+        loginWithRedirect: beginSignIn,
         returnTo,
         email: data.get("email").trim(),
         password: data.get("password"),
@@ -81,7 +97,9 @@ export default function SignInPage() {
     setPendingAction("Opening sign-in…");
     setFeedback({});
     try {
-      await loginWithRedirect({ authorizationParams, appState: { returnTo } });
+      await beginSignIn({
+        authorizationParams: reauthenticate ? { ...authorizationParams, prompt: "login" } : authorizationParams,
+      });
     } catch {
       setFeedback({ error: "Could not open sign-in. Please try again." });
     } finally {
@@ -94,6 +112,7 @@ export default function SignInPage() {
       <div className="mx-auto max-w-md">
         <Link
           to={APP_ROUTES.products}
+          onClick={signInRecovery.clear}
           className={buttonVariants({ variant: "ghost", className: "mb-5 -ml-2" })}
         >
           <ArrowLeft aria-hidden="true" />
@@ -105,7 +124,11 @@ export default function SignInPage() {
               <ShoppingBasket className="size-5" aria-hidden="true" />
             </span>
             <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Sign in to Pricebasket</h1>
-            <p className="leading-relaxed text-muted-foreground">Manage your account and saved travel preferences.</p>
+            <p className="leading-relaxed text-muted-foreground">
+              {reauthenticate
+                ? "Your session has expired. Sign in again to continue."
+                : "Manage your account and saved travel preferences."}
+            </p>
           </CardHeader>
           <CardContent>
             {isAccountConfigured ? (

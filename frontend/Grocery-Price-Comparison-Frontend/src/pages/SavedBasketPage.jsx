@@ -124,7 +124,7 @@ function SavedBasket({ savedBasketId, initialBasketName }) {
 
     return runBasketAction("recalculate", (signal) => {
       const travelRequest = getTravelRequest(travel, point);
-      return request((options) => recalculateSavedBasket(savedBasketId, travelRequest, options), signal);
+      return request((options) => recalculateSavedBasket(savedBasketId, travelRequest, options), signal, "recalculate");
     }, setUpdatedBasket, getRecalculationErrorMessage);
   }
 
@@ -134,7 +134,7 @@ function SavedBasket({ savedBasketId, initialBasketName }) {
 
     return runBasketAction(
       "delete",
-      (signal) => request((options) => deleteSavedBasket(savedBasketId, options), signal),
+      (signal) => request((options) => deleteSavedBasket(savedBasketId, options), signal, "delete"),
       () => navigate(APP_ROUTES.savedBaskets, { replace: true, state: { basketDeleted: true } }),
       () => "Could not delete this saved basket. Please try again.",
     );

@@ -5,6 +5,7 @@ import { Button, buttonVariants } from "../components/ui/button";
 import { AccountRequired } from "../features/account/AccountAccess";
 import TravelDefaultsForm from "../features/account/TravelDefaultsForm";
 import { getAccount } from "../features/account/accountApi";
+import { signInRecovery } from "../features/account/signInRecovery";
 import { useAccountApi } from "../features/account/useAccountApi";
 import { useSavedTravelSettings } from "../features/account/useSavedTravelSettings";
 import { APP_ROUTES } from "../router/routes";
@@ -25,6 +26,7 @@ function AccountSettings() {
 
   async function signOut() {
     setLogoutError(false);
+    signInRecovery.clear();
     try {
       await logout({ logoutParams: { returnTo: window.location.origin } });
     } catch {

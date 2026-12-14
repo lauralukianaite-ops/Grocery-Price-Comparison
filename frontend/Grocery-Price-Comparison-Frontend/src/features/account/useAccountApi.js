@@ -12,9 +12,9 @@ export function useAccountApi({ optional = false, returnTo } = {}) {
     return () => controller.abort();
   }, [send]);
 
-  return useCallback(async (request, signal) => {
+  return useCallback(async (request, signal, operation) => {
     if (!send) throw new Error("Sign-in is unavailable in this environment.");
     const active = signal ? AbortSignal.any([signal, lifetime.current]) : lifetime.current;
-    return send(request, active, { optional, returnTo });
+    return send(request, active, { optional, returnTo, operation });
   }, [send, optional, returnTo]);
 }

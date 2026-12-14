@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useAuth0 } from "@auth0/auth0-react";
-import { Link } from "react-router-dom";
+import { Link, useLocation, useMatch } from "react-router-dom";
 import { Button, buttonVariants } from "../../components/ui/button";
 import {
   Dialog,
@@ -22,13 +22,16 @@ const MAX_NAME_LENGTH = 100;
 
 export default function SaveBasketAction({ basketId }) {
   const { isAuthenticated, isLoading, user } = useAuth0();
+  const { pathname, search, hash } = useLocation();
+  const isDraft = useMatch(APP_ROUTES.basket);
+  const returnTo = (isDraft ? getBasketResultRoute(basketId) : pathname) + search + hash;
   if (!isAccountConfigured || isLoading) return null;
 
   if (!isAuthenticated) {
     return (
       <Link
         to={APP_ROUTES.signIn}
-        state={{ returnTo: getBasketResultRoute(basketId) }}
+        state={{ returnTo }}
         className={buttonVariants({ variant: "outline" })}
       >
         Sign in to save
@@ -36,11 +39,11 @@ export default function SaveBasketAction({ basketId }) {
     );
   }
 
-  return <SaveBasketDialog key={`${user?.sub}:${basketId}`} basketId={basketId} />;
+  return <SaveBasketDialog key={`${user?.sub}:${basketId}`} basketId={basketId} returnTo={returnTo} />;
 }
 
-function SaveBasketDialog({ basketId }) {
-  const request = useAccountApi({ returnTo: getBasketResultRoute(basketId) });
+function SaveBasketDialog({ basketId, returnTo }) {
+  const request = useAccountApi({ returnTo });
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [status, setStatus] = useState({ kind: "idle" });
@@ -63,7 +66,7 @@ function SaveBasketDialog({ basketId }) {
     if (!canSave || isSaved) return;
 
     setStatus(isUnconfirmed ? { ...status, checked: false, message: null } : { kind: "idle" });
-    return run("save", (signal) => request((options) => saveBasket(basketId, submittedName, options), signal), showSaved, (error) => {
+    return run("save", (signal) => request((options) => saveBasket(basketId, submittedName, options), signal, "save-basket"), showSaved, (error) => {
       if (error?.name === "TimeoutError") {
         setStatus({ kind: "unconfirmed", name: submittedName, checked: false });
       } else {
