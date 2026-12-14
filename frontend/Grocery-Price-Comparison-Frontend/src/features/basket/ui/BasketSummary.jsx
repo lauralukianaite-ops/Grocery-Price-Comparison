@@ -8,26 +8,22 @@ import { formatPrice } from "../../catalog";
 
 export default function BasketSummary({ itemCount, estimatedTotal }) {
   return (
-    <aside aria-label="Basket summary">
+    <aside aria-label="Draft estimate">
       <Card className="sticky top-24">
         <CardContent>
-          <h2 className="font-semibold">Price summary</h2>
-          <div className="mt-4 flex justify-between text-sm text-muted-foreground">
-            <span>Best prices</span>
-            <span>
-              {itemCount} {itemCount === 1 ? "item" : "items"}
-            </span>
-          </div>
+          <h2 className="font-semibold">Draft estimate</h2>
+          <p className="mt-4 text-sm text-muted-foreground">
+            {itemCount} {itemCount === 1 ? "item" : "items"}
+          </p>
           <Separator className="my-4" />
           <div className="flex items-baseline justify-between gap-4">
-            <span className="font-medium">Estimated total</span>
+            <span className="font-medium">Groceries</span>
             <span className="text-2xl font-semibold">
               {formatPrice(estimatedTotal)}
             </span>
           </div>
           <p className="mt-3 text-xs leading-5 text-muted-foreground">
-            Calculated from each quantity and its product&apos;s current best
-            listed price.
+            Uses the lowest listed price for each item. Prices can come from different stores.
           </p>
           <Link
             className={cn(

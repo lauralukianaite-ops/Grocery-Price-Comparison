@@ -113,7 +113,7 @@ export default function BasketRoutePanel({ point, stops, addressDraft, onAddress
         <p className="text-sm text-muted-foreground">Choose where you’ll start your shopping trip.</p>
       </CardHeader>
       <CardContent className="space-y-4 py-4">
-        <form className="space-y-3" onSubmit={findAddress}>
+        <form id="basket-trip-start" tabIndex={-1} aria-label="Starting point" className="scroll-mt-24 space-y-3" onSubmit={findAddress}>
           {libraries && (
             <div className="space-y-1.5">
               <label htmlFor="trip-start" className="block text-sm font-medium">Starting point</label>
