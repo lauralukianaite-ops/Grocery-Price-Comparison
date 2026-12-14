@@ -1,8 +1,27 @@
+import { useMemo } from "react";
 import { Auth0Provider, useAuth0 } from "@auth0/auth0-react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { APP_ROUTES } from "../../router/routes";
 import { authConfig, isAccountConfigured } from "./authConfig";
+import { AuthRecoveryContext, createAccountRequest } from "./AuthRecoveryContext";
 import { getSignInDestination } from "./signInDestination";
+
+function AuthRecoveryProvider({ children }) {
+  const { getAccessTokenSilently, getIdTokenClaims, user } = useAuth0();
+  const { pathname, search, hash } = useLocation();
+  const navigate = useNavigate();
+  const subject = user?.sub;
+  const send = useMemo(() => createAccountRequest({
+    subject,
+    getAccessTokenSilently,
+    getIdTokenClaims,
+    onSignIn(returnTo = pathname + search + hash) {
+      navigate(APP_ROUTES.signIn, { replace: true, state: { returnTo, reauthenticate: true } });
+    },
+  }), [subject, getAccessTokenSilently, getIdTokenClaims, navigate, pathname, search, hash]);
+
+  return <AuthRecoveryContext.Provider value={send}>{children}</AuthRecoveryContext.Provider>;
+}
 
 function FailedSignInRedirect() {
   const { error, isLoading } = useAuth0();
@@ -38,7 +57,7 @@ export default function AccountProvider({ children }) {
       onRedirectCallback={finishSignIn}
     >
       <FailedSignInRedirect />
-      {children}
+      <AuthRecoveryProvider>{children}</AuthRecoveryProvider>
     </Auth0Provider>
   );
 }

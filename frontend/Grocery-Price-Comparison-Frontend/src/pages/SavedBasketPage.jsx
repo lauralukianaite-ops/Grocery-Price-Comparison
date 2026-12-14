@@ -50,6 +50,7 @@ export default function SavedBasketPage() {
 function SavedBasket({ savedBasketId, initialBasketName }) {
   const navigate = useNavigate();
   const request = useAccountApi();
+  const requestName = useAccountApi({ optional: true });
   const load = useCallback(
     (signal) => request((options) => getSavedBasket(savedBasketId, options), signal),
     [request, savedBasketId],
@@ -65,9 +66,9 @@ function SavedBasket({ savedBasketId, initialBasketName }) {
   const isMissing = missingAfterAction || error?.status === 404;
   const currentBasket = isMissing ? null : updatedBasket ?? basket;
   const loadBasketName = useCallback(async (signal) => {
-    const savedBaskets = await request(getSavedBaskets, signal);
+    const savedBaskets = await requestName(getSavedBaskets, signal);
     return savedBaskets.find(({ id }) => id === Number(savedBasketId))?.name;
-  }, [request, savedBasketId]);
+  }, [requestName, savedBasketId]);
   const { data: loadedBasketName } = useApiRead(loadBasketName, Boolean(currentBasket) && !initialBasketName);
   const basketName = currentBasket && (initialBasketName || loadedBasketName);
   const { point, travel } = readTripDefaults(settings.data);

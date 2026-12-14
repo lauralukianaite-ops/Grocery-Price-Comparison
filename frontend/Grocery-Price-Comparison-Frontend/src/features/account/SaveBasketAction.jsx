@@ -40,7 +40,7 @@ export default function SaveBasketAction({ basketId }) {
 }
 
 function SaveBasketDialog({ basketId }) {
-  const request = useAccountApi();
+  const request = useAccountApi({ returnTo: getBasketResultRoute(basketId) });
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [status, setStatus] = useState({ kind: "idle" });

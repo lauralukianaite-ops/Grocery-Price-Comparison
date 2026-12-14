@@ -4,9 +4,9 @@ import { useApiRead } from "../../shared/api/useApiRead";
 import { getUserSettings } from "./accountApi";
 import { useAccountApi } from "./useAccountApi";
 
-export function useSavedTravelSettings() {
+export function useSavedTravelSettings({ optional = false } = {}) {
   const { isAuthenticated, user } = useAuth0();
-  const request = useAccountApi();
+  const request = useAccountApi({ optional });
   const subject = user?.sub;
   const load = useCallback(async (signal) => {
     if (!subject) return undefined;

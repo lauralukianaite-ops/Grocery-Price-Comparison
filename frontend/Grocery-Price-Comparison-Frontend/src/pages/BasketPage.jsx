@@ -26,7 +26,7 @@ export default function BasketPage() {
 
 function BasketDraft({ items }) {
   const [travel, setTravel] = useState(initialTravelSettings);
-  const { data: savedTravelSettings } = useSavedTravelSettings();
+  const { data: savedTravelSettings } = useSavedTravelSettings({ optional: true });
   const savedTrip = readSavedTravelOverrides(savedTravelSettings);
   const maximumStores = 1;
   const [startingPoint, setStartingPoint] = useState(null);

@@ -32,7 +32,7 @@ export default function SignInPage() {
   const [passwordVisible, setPasswordVisible] = useState(false);
   const signInError = feedback?.error ?? (error && !feedback ? "Could not complete sign-in. Please try again." : null);
 
-  if (isAccountConfigured && isAuthenticated) return <Navigate to={returnTo} replace />;
+  if (isAccountConfigured && isAuthenticated && !state?.reauthenticate) return <Navigate to={returnTo} replace />;
   if (isAccountConfigured && isLoading) return <PageLoadingFallback />;
 
   async function submitCredentials(event) {
