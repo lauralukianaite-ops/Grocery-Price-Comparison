@@ -55,7 +55,7 @@ function BasketBranchDetails({ store, startingPoint }) {
   );
 }
 
-function BasketResultRow({ row, storeName, isDifferentMatch, isLoading, onExclude }) {
+function BasketResultRow({ row, storeName, cheapestItemName, isLoading, onExclude }) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-background p-3">
       <div className="min-w-0 flex-1 basis-32 wrap-break-word">
@@ -64,7 +64,9 @@ function BasketResultRow({ row, storeName, isDifferentMatch, isLoading, onExclud
         </Link>
         <p className="mt-1 text-xs text-muted-foreground">{row.quantity} × {formatPrice(row.unitCost)}</p>
         {storeName && <p className="mt-1 text-xs font-medium">{storeName}</p>}
-        {isDifferentMatch && <Badge variant="outline" className="mt-1 mr-1">Different match</Badge>}
+        {cheapestItemName && cheapestItemName !== row.itemName.trim() && (
+          <p className="mt-1 text-xs text-muted-foreground">Instead of: {cheapestItemName}</p>
+        )}
         {row.verdict === "Exaggerated" && <Badge variant="outline" className="mt-1">Exaggerated discount</Badge>}
         {row.verdict === "False" && <Badge variant="destructive" className="mt-1">False discount</Badge>}
       </div>
@@ -87,6 +89,26 @@ function BasketResultRow({ row, storeName, isDifferentMatch, isLoading, onExclud
   );
 }
 
+export function BasketResultRows({ rows, cheapestRows, stops, isLoading, onExclude }) {
+  const cheapestNames = cheapestRows && new Map(cheapestRows.map((row) => [row.position, row.itemName.trim()]));
+  const stores = stops.length > 1 ? new Map(stops.map(({ storeId, storeName }) => [storeId, storeName])) : null;
+
+  return (
+    <ul className="space-y-2">
+      {rows.map((row) => (
+        <BasketResultRow
+          key={row.position}
+          row={row}
+          storeName={stores?.get(row.storeId)}
+          cheapestItemName={cheapestNames?.get(row.position)}
+          isLoading={isLoading}
+          onExclude={onExclude}
+        />
+      ))}
+    </ul>
+  );
+}
+
 export default function BasketResultDetails({ result, isLoading, onExclude, showStoreComparison, startingPoint }) {
   const [selectedStoreId, setSelectedStoreId] = useState(result.storeId);
   const detailsId = useId();
@@ -95,10 +117,8 @@ export default function BasketResultDetails({ result, isLoading, onExclude, show
     ? result.alternatives.find((store) => store.storeId === selectedStoreId)
     : undefined;
   const selectedStore = selectedAlternative ?? result;
-  const recommendedItemIds = selectedAlternative ? new Map(result.rows.map((row) => [row.position, row.itemId])) : null;
   const stops = result.stops ?? [];
   const matchedStoreName = selectedAlternative || stops.length < 2 ? selectedStore.storeName : null;
-  const stores = new Map(stops.map(({ storeId, storeName }) => [storeId, storeName]));
   const roundTripKm = getBasketRoundTripKm(result);
   const hasTravel = Number.isFinite(roundTripKm);
 
@@ -154,22 +174,13 @@ export default function BasketResultDetails({ result, isLoading, onExclude, show
         {showStoreComparison && (selectedAlternative || stops.length === 0) && (
           <BasketBranchDetails store={selectedStore} startingPoint={startingPoint} />
         )}
-        <ul className="space-y-2">
-          {selectedStore.rows.map((row) => {
-            const recommendedItemId = recommendedItemIds?.get(row.position);
-
-            return (
-              <BasketResultRow
-                key={row.position}
-                row={row}
-                storeName={stops.length > 1 ? stores.get(row.storeId) : undefined}
-                isDifferentMatch={recommendedItemId != null && row.itemId !== recommendedItemId}
-                isLoading={isLoading}
-                onExclude={selectedAlternative ? undefined : onExclude}
-              />
-            );
-          })}
-        </ul>
+        <BasketResultRows
+          rows={selectedStore.rows}
+          cheapestRows={selectedAlternative ? result.rows : undefined}
+          stops={stops}
+          isLoading={isLoading}
+          onExclude={selectedAlternative ? undefined : onExclude}
+        />
         <p className="text-xs text-muted-foreground">
           {hasStoreChoices ? "Product matches may vary by store." : "Alternatives are matched by product name."}
           {" "}Check sizes and brands before shopping.

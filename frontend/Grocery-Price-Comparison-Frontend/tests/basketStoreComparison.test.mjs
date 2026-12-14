@@ -26,6 +26,7 @@ const alternative = {
 
 let server;
 let BasketResultDetails;
+let BasketResultRows;
 let BasketResultPanel;
 let BasketSummary;
 
@@ -35,7 +36,7 @@ before(async () => {
     appType: "custom",
     server: { middlewareMode: true, hmr: false, ws: false },
   });
-  ({ default: BasketResultDetails } = await server.ssrLoadModule("/src/features/basket/ui/BasketResultDetails.jsx"));
+  ({ default: BasketResultDetails, BasketResultRows } = await server.ssrLoadModule("/src/features/basket/ui/BasketResultDetails.jsx"));
   ({ default: BasketResultPanel } = await server.ssrLoadModule("/src/features/basket/ui/BasketResultPanel.jsx"));
   ({ default: BasketSummary } = await server.ssrLoadModule("/src/features/basket/ui/BasketSummary.jsx"));
 });
@@ -74,7 +75,38 @@ test("the lowest-total store is selected and its products are shown in the share
   assert.equal(buttons[1][1], detailsId);
   assert.ok(html.includes(`id="${detailsId}"`));
   assert.match(html, /Matched products at Rimi.*Apples/);
-  assert.doesNotMatch(html, /Granny Smith apples/);
+  assert.doesNotMatch(html, /Granny Smith apples|Instead of:/);
+});
+
+test("alternative products show the cheapest basket's names by position and keep discount warnings", () => {
+  const milk = { ...basket.rows[0], position: 2, itemId: 20, itemName: "Milk 1 L" };
+  const html = renderInRouter(BasketResultRows, {
+    cheapestRows: [...basket.rows, milk],
+    rows: [
+      { ...milk, itemId: 21, itemName: "Milk 900 ml", verdict: "False" },
+      { ...alternative.rows[0], verdict: "Exaggerated" },
+    ],
+    stops: [],
+  });
+
+  const [milkRow, appleRow] = html.split("</li>");
+  assert.match(milkRow, /Milk 900 ml.*Instead of: Milk 1 L.*False discount/);
+  assert.match(appleRow, /Granny Smith apples.*Instead of: Apples.*Exaggerated discount/);
+  assert.doesNotMatch(html, /Different match/);
+});
+
+test("matching names with different IDs and rows without a counterpart need no comparison", () => {
+  const html = renderInRouter(BasketResultRows, {
+    cheapestRows: basket.rows,
+    rows: [
+      { ...basket.rows[0], itemId: 11 },
+      { ...basket.rows[0], position: 2, itemId: 12, itemName: "Pears" },
+    ],
+    stops: [],
+  });
+
+  assert.match(html, /Apples.*Pears/);
+  assert.doesNotMatch(html, /Instead of:|Different match/);
 });
 
 test("travel is included when a distance is available even if it costs nothing", () => {
