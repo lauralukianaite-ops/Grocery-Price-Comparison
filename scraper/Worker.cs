@@ -50,8 +50,8 @@ public class Worker(ILogger<Worker> logger,
             {
                 failedSaves++;
                 Environment.ExitCode = 1;
-                hostApplicationLifetime.StopApplication();
                 errorMessage = "Store lookup failed";
+                hostApplicationLifetime.StopApplication();
                 return;
             }
 
@@ -67,8 +67,8 @@ public class Worker(ILogger<Worker> logger,
                     failedSaves++;
                     dbContext.ChangeTracker.Clear();
                     Environment.ExitCode = 1;
-                    hostApplicationLifetime.StopApplication();
                     errorMessage = "Store could not be saved";
+                    hostApplicationLifetime.StopApplication();
                     return;
                 }
 
