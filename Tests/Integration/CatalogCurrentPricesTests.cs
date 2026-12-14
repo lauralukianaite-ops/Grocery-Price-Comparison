@@ -45,7 +45,7 @@ public sealed class CatalogCurrentPricesTests
             var store = new Store { Name = "Market A" };
             var otherStore = new Store { Name = "Market B" };
             var item = new Item { Name = "Milk" };
-            var recordedAt = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+            var recordedAt = DateTime.UtcNow.Date.AddDays(-5);
             var previous = new Price { Item = item, Store = store, Cost = 2m, RecordedAt = recordedAt };
             var current = new Price { Item = item, Store = store, Cost = 1.5m, RetailCost = 2m, RecordedAt = recordedAt };
             context.AddRange(otherStore, previous);

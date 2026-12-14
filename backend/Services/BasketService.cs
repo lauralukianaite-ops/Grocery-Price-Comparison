@@ -13,7 +13,6 @@ public class BasketService : IBasketService
 {
     public const int MaxRows = 100;
     public const int MaxItemQuantity = 1000;
-    public const int FreshnessDays = 14;
     public const decimal DefaultCostPerKm = 0.2m;
     public const double DefaultMaxKm = 100;
     
@@ -64,7 +63,7 @@ public class BasketService : IBasketService
 
         var candidateIds = scores.Values.SelectMany(row => row.Keys).Distinct().ToArray();
         var freshPrices = await _itemsRepository.GetLatestOffersAsync(
-            candidateIds, now.Date.AddDays(-FreshnessDays), CancellationToken.None);
+            candidateIds, now.Date.AddDays(-PriceFreshness.Days), CancellationToken.None);
 
         // 2. Build one basket for each store that can fill every row.
         var baskets = CompleteBaskets(freshPrices, rows, scores, CancellationToken.None);
