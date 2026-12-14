@@ -57,6 +57,10 @@ public class LastMileScraper : IScraper
                 {
                     await page.GotoAsync(url, new() { WaitUntil = WaitUntilState.DOMContentLoaded });
                 }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
                 catch (Exception ex) when (ex is TimeoutException or PlaywrightException)
                 {
                     _logger.LogWarning(ex, "Browser request failed for {Url}; moving to the next category", url);
@@ -68,6 +72,10 @@ public class LastMileScraper : IScraper
                 try
                 {
                     response = await responseTask;
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
                 }
                 catch (Exception ex) when (ex is TimeoutException or PlaywrightException)
                 {
@@ -121,6 +129,10 @@ public class LastMileScraper : IScraper
                     {
                         await loadMoreButton.ClickAsync();
                     }
+                    catch (OperationCanceledException)
+                    {
+                        throw;
+                    }
                     catch (Exception ex) when (ex is TimeoutException or PlaywrightException)
                     {
                         _logger.LogWarning(ex, "Browser request failed while clicking load more for {Url}; moving to the next category", url);
@@ -132,6 +144,10 @@ public class LastMileScraper : IScraper
                     try
                     {
                         nextResponse = await nextResponseTask;
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        throw;
                     }
                     catch (Exception ex) when (ex is TimeoutException or PlaywrightException)
                     {

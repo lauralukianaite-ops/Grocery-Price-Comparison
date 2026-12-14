@@ -61,6 +61,10 @@ public class BarboraScraper : IScraper
                             $"{url}?page={pageUrl}",
                             new() { WaitUntil = WaitUntilState.DOMContentLoaded });
                     }
+                    catch (OperationCanceledException)
+                    {
+                        throw;
+                    }
                     catch (Exception ex) when (ex is TimeoutException or PlaywrightException)
                     {
                         _logger.LogWarning(ex, "Browser request failed for Barbora page {Page} at {Url}; moving to the next category", pageUrl, url);

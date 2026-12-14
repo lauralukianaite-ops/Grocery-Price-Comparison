@@ -61,6 +61,10 @@ public class RimiScraper : IScraper
                             $"{url}?currentPage={pageUrl}&pageSize=80",
                             new() { WaitUntil = WaitUntilState.DOMContentLoaded });
                     }
+                    catch (OperationCanceledException)
+                    {
+                        throw;
+                    }
                     catch (Exception ex) when (ex is TimeoutException or PlaywrightException)
                     {
                         _logger.LogWarning(ex, "Browser request failed for Rimi page {Page} at {Url}; moving to the next category", pageUrl, url);
