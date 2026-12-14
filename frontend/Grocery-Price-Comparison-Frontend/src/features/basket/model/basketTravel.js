@@ -35,15 +35,15 @@ export function getTravelRequest(settings, location) {
   return { latitude: coordinates.lat, longitude: coordinates.lng, costPerKm, maxKm };
 }
 
+export function getBasketRoundTripKm(result) {
+  return result?.roundTripKm ?? (Number.isFinite(result?.distanceKm) ? result.distanceKm * 2 : null);
+}
+
 export function getBasketStops(result) {
   if (result?.stops?.length) return result.stops;
 
   const address = result?.locationAddress?.trim();
   return address ? [{ storeId: result.storeId, storeName: result.storeName, address }] : [];
-}
-
-export function getBasketRoundTripKm(result) {
-  return result.roundTripKm ?? (Number.isFinite(result.distanceKm) ? result.distanceKm * 2 : null);
 }
 
 export function getBasketDirections(location, result) {

@@ -1,11 +1,13 @@
 import { useCallback, useState } from "react";
 import { useAuth0 } from "@auth0/auth0-react";
-import { Button } from "../components/ui/button";
+import { Link } from "react-router-dom";
+import { Button, buttonVariants } from "../components/ui/button";
 import { AccountRequired } from "../features/account/AccountAccess";
 import TravelDefaultsForm from "../features/account/TravelDefaultsForm";
 import { getAccount } from "../features/account/accountApi";
 import { useAccountApi } from "../features/account/useAccountApi";
 import { useSavedTravelSettings } from "../features/account/useSavedTravelSettings";
+import { APP_ROUTES } from "../router/routes";
 import { useApiRead } from "../shared/api/useApiRead";
 
 export default function AccountPage() {
@@ -38,6 +40,7 @@ function AccountSettings() {
           {account.data && <p className="text-sm text-muted-foreground">{account.data.email}</p>}
         </div>
         <div className="flex items-center gap-2">
+          <Link to={APP_ROUTES.savedBaskets} className={buttonVariants({ variant: "ghost" })}>Saved baskets</Link>
           <Button type="button" variant="outline" onClick={signOut}>Sign out</Button>
         </div>
       </header>

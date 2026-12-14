@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
+import SaveBasketAction from "../features/account/SaveBasketAction";
 import { useSavedTravelSettings } from "../features/account/useSavedTravelSettings";
 import { readSavedTravelOverrides } from "../features/account/userTravelSettings";
 import BasketResultPanel from "../features/basket/ui/BasketResultPanel";
@@ -81,6 +82,7 @@ function BasketDraft({ items }) {
         <div className="min-w-0 space-y-5">
           <BasketResultPanel
             result={result}
+            resultActions={result?.id && <SaveBasketAction basketId={result.id} />}
             calculationBlock={calculationBlock}
             includeTravel={travel.enabled}
             isLoading={isLoading}

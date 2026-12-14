@@ -49,15 +49,21 @@ public class LastMileScraper : IScraper
 
             foreach(string url in urls)
             {
+                await Task.Delay(rand.Next(1000, 2500), cancellationToken);
+
                 // 2. before opening the url, wait for the products response
                 var responseTask = page.WaitForResponseAsync(r => r.Url.Contains("frontend-products"));
                 try
                 {
                     await page.GotoAsync(url, new() { WaitUntil = WaitUntilState.DOMContentLoaded });
                 }
-                catch (TimeoutException ex)
+                catch (OperationCanceledException)
                 {
-                    _logger.LogWarning(ex, "Timed out navigating to {Url}; moving to the next category", url);
+                    throw;
+                }
+                catch (Exception ex) when (ex is TimeoutException or PlaywrightException)
+                {
+                    _logger.LogWarning(ex, "Browser request failed for {Url}; moving to the next category", url);
                     continue;
                 }
                 
@@ -67,9 +73,13 @@ public class LastMileScraper : IScraper
                 {
                     response = await responseTask;
                 }
-                catch (TimeoutException ex)
+                catch (OperationCanceledException)
                 {
-                    _logger.LogWarning(ex, "Timed out waiting for products from {Url}; moving to the next category", url);
+                    throw;
+                }
+                catch (Exception ex) when (ex is TimeoutException or PlaywrightException)
+                {
+                    _logger.LogWarning(ex, "Browser request failed while waiting for products from {Url}; moving to the next category", url);
                     continue;
                 }
 
@@ -119,9 +129,13 @@ public class LastMileScraper : IScraper
                     {
                         await loadMoreButton.ClickAsync();
                     }
-                    catch (TimeoutException ex)
+                    catch (OperationCanceledException)
                     {
-                        _logger.LogWarning(ex, "Timed out clicking load more for {Url}; moving to the next category", url);
+                        throw;
+                    }
+                    catch (Exception ex) when (ex is TimeoutException or PlaywrightException)
+                    {
+                        _logger.LogWarning(ex, "Browser request failed while clicking load more for {Url}; moving to the next category", url);
                         break;
                     }
 
@@ -131,9 +145,13 @@ public class LastMileScraper : IScraper
                     {
                         nextResponse = await nextResponseTask;
                     }
-                    catch (TimeoutException ex)
+                    catch (OperationCanceledException)
                     {
-                        _logger.LogWarning(ex, "Timed out loading more products from {Url}; moving to the next category", url);
+                        throw;
+                    }
+                    catch (Exception ex) when (ex is TimeoutException or PlaywrightException)
+                    {
+                        _logger.LogWarning(ex, "Browser request failed while loading more products from {Url}; moving to the next category", url);
                         break;
                     }
 
@@ -156,9 +174,9 @@ public class LastMileScraper : IScraper
                         yield return item;
                     }
 
-                    await Task.Delay(rand.Next(500, 1000), cancellationToken);
+                    await Task.Delay(rand.Next(1000, 2500), cancellationToken);
                 }
-                await Task.Delay(rand.Next(300, 700), cancellationToken);
+                await Task.Delay(rand.Next(1500, 3500), cancellationToken);
             }
         }
     }

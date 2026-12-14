@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { useAuth0 } from "@auth0/auth0-react";
 import { ArrowLeft, ArrowRight, Mail, ShoppingBasket } from "lucide-react";
-import { Link, Navigate } from "react-router-dom";
+import { Link, Navigate, useLocation } from "react-router-dom";
 import PageLoadingFallback from "../components/layout/PageLoadingFallback";
 import { Button, buttonVariants } from "../components/ui/button";
 import { Card, CardContent, CardHeader } from "../components/ui/card";
 import { Input } from "../components/ui/input";
 import { isAccountConfigured } from "../features/account/authConfig";
 import { createEmbeddedAuthClient, requestPasswordReset, signInWithPassword } from "../features/account/embeddedAuth";
+import { getSignInDestination } from "../features/account/signInDestination";
 import { APP_ROUTES } from "../router/routes";
 
 function passwordErrorMessage(error) {
@@ -24,12 +25,14 @@ function passwordErrorMessage(error) {
 
 export default function SignInPage() {
   const { error, isAuthenticated, isLoading, loginWithRedirect } = useAuth0();
+  const { state } = useLocation();
+  const returnTo = getSignInDestination(state?.returnTo, window.location.origin);
   const [pendingAction, setPendingAction] = useState(null);
   const [feedback, setFeedback] = useState(null);
   const [passwordVisible, setPasswordVisible] = useState(false);
   const signInError = feedback?.error ?? (error && !feedback ? "Could not complete sign-in. Please try again." : null);
 
-  if (isAccountConfigured && isAuthenticated) return <Navigate to={APP_ROUTES.account} replace />;
+  if (isAccountConfigured && isAuthenticated) return <Navigate to={returnTo} replace />;
   if (isAccountConfigured && isLoading) return <PageLoadingFallback />;
 
   async function submitCredentials(event) {
@@ -46,7 +49,7 @@ export default function SignInPage() {
       await signInWithPassword({
         client,
         loginWithRedirect,
-        returnTo: APP_ROUTES.account,
+        returnTo,
         email: data.get("email").trim(),
         password: data.get("password"),
       });
@@ -78,7 +81,7 @@ export default function SignInPage() {
     setPendingAction("Opening sign-in…");
     setFeedback({});
     try {
-      await loginWithRedirect({ authorizationParams, appState: { returnTo: APP_ROUTES.account } });
+      await loginWithRedirect({ authorizationParams, appState: { returnTo } });
     } catch {
       setFeedback({ error: "Could not open sign-in. Please try again." });
     } finally {
