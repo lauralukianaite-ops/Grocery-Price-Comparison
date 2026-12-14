@@ -12,23 +12,47 @@ function getApiUrl(path) {
   return `${baseUrl.replace(/\/$/, "")}${path}`;
 }
 
+function getMediaType(response) {
+  return response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
+}
+
+function readErrorBody(response) {
+  return response.json().catch((error) => {
+    if (error.name === "AbortError" || error.name === "TimeoutError") throw error;
+    return null;
+  });
+}
+
+async function readValidationMessage(response) {
+  const mediaType = getMediaType(response);
+  if (mediaType !== "application/json" && mediaType !== "application/problem+json") {
+    return "";
+  }
+
+  const body = await readErrorBody(response);
+  const messages = Array.isArray(body)
+    ? body
+    : Object.values(body?.errors ?? {}).filter(Array.isArray).flat();
+
+  return messages
+    .filter((message) => typeof message === "string")
+    .map((message) => message.trim())
+    .filter(Boolean)
+    .join(" ");
+}
+
 async function request(path, options) {
   const response = await fetch(getApiUrl(path), options);
 
   if (!response.ok) {
-    const body = await response.text();
-    let details;
-    try {
-      details = JSON.parse(body);
-    } catch {
-      details = body;
+    const message = response.status === 400 ? await readValidationMessage(response) : "";
+    const error = new Error(message || `Request failed (${response.status}).`);
+    error.status = response.status;
+    if (response.status === 503 && getMediaType(response) === "application/problem+json") {
+      const problem = await readErrorBody(response);
+      if (typeof problem?.type === "string") error.problemType = problem.type;
     }
-    const message = Array.isArray(details)
-      ? details.join(" ")
-      : typeof details === "string"
-        ? details
-        : Object.values(details?.errors ?? {}).flat().join(" ") || details?.detail || details?.title;
-    throw new Error(message || details?.message || `Request failed (${response.status}).`);
+    throw error;
   }
 
   if (response.status === 204) {
@@ -43,9 +67,21 @@ export function get(path, options = {}) {
 }
 
 export function put(path, body, options = {}) {
+  return sendJson(path, "PUT", body, options);
+}
+
+export function post(path, body, options = {}) {
+  return sendJson(path, "POST", body, options);
+}
+
+export function remove(path, options = {}) {
+  return request(path, { ...options, method: "DELETE" });
+}
+
+function sendJson(path, method, body, options) {
   return request(path, {
     ...options,
-    method: "PUT",
+    method,
     headers: { ...options.headers, "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });

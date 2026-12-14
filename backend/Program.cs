@@ -47,6 +47,7 @@ builder.Services.AddScoped<ISavedBasketsRepository, SavedBasketsRepository>();
 builder.Services.AddScoped<IStoresRepository, StoresRepository>();
 builder.Services.AddScoped<IDiscountBatchLookup, FakeDiscountService>();
 builder.Services.AddScoped<IUsersRepository, UsersRepository>();
+builder.Services.AddScoped<IPriceReportsRepository, PriceReportsRepository>();
 builder.Services.AddScoped<IUserSettingsRepository, UserSettingsRepository>();
 builder.Services.AddScoped<IWatchlistRepository, WatchlistRepository>();
 builder.Services.AddScoped<IItemPriceHistoryService, ItemPriceHistoryService>();
@@ -55,6 +56,7 @@ builder.Services.AddScoped<ICatalogService, CatalogService>();
 builder.Services.AddScoped<IFakeDiscountService, FakeDiscountService>();
 builder.Services.AddScoped<IBasketService, BasketService>();
 builder.Services.AddScoped<IUserService, UserService>();
+builder.Services.AddScoped<IPriceReportService, PriceReportService>();
 builder.Services.AddScoped<ISavedBasketsService, SavedBasketsService>();
 builder.Services.AddScoped<IUserSettingsService, UserSettingsService>();
 builder.Services.AddScoped<IWatchlistService, WatchlistService>();
@@ -65,10 +67,22 @@ if (!builder.Environment.IsDevelopment())
     builder.Services.AddHostedService<AlertCheckWorker>();
 
 const string FrontendCors = "Frontend";
+var configuredFrontendOrigins = builder.Configuration.GetSection("Frontend:AllowedOrigins").Get<string[]>() ?? [];
+var frontendOrigins = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "http://localhost:5173" };
+foreach (var value in configuredFrontendOrigins)
+{
+    if (!Uri.TryCreate(value?.Trim(), UriKind.Absolute, out var origin) ||
+        origin.Scheme != Uri.UriSchemeHttps || origin.AbsolutePath != "/" ||
+        origin.Query.Length != 0 || origin.Fragment.Length != 0 || origin.UserInfo.Length != 0 ||
+        origin.HostNameType == UriHostNameType.Unknown || origin.Host.Contains('*'))
+        continue;
+
+    frontendOrigins.Add(origin.GetLeftPart(UriPartial.Authority));
+}
 builder.Services.AddCors(options =>
 {
     options.AddPolicy(FrontendCors, policy =>
-        policy.WithOrigins("http://localhost:5173")
+        policy.WithOrigins(frontendOrigins.ToArray())
             .AllowAnyHeader()
             .AllowAnyMethod());
 });

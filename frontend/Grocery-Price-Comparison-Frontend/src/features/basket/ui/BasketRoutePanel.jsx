@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LocateFixed, MapPin, Route } from "lucide-react";
 import { Button } from "../../../components/ui/button";
 import { Card, CardContent, CardHeader } from "../../../components/ui/card";
-import { getStartingPointQuery } from "../../location/api/googleMaps";
+import { geocodeAddress, getCoordinates, getStartingPointQuery } from "../../location/api/googleMaps";
 import { useCurrentLocation } from "../../location/model/useCurrentLocation";
 import { useGoogleMaps } from "../../location/model/useGoogleMaps";
 import StartingPointInput from "../../location/ui/StartingPointInput";
@@ -14,12 +14,38 @@ export default function BasketRoutePanel({ point, stops, addressDraft, onAddress
   const [picking, setPicking] = useState(false);
   const [isFindingAddress, setIsFindingAddress] = useState(false);
   const [addressError, setAddressError] = useState("");
+  const [locatedShop, setLocatedShop] = useState(null);
   const requestVersion = useRef(0);
   const address = addressDraft ?? point?.address ?? "";
+  const shop = stops?.length === 1 ? stops[0] : null;
+  const shopAddress = shop && !getCoordinates(shop) ? shop.address : null;
+  const mapStops = useMemo(() => {
+    if (!shopAddress || locatedShop?.address !== shopAddress) return stops;
+
+    const { latitude, longitude } = locatedShop;
+    return [{ ...shop, latitude, longitude }];
+  }, [shop, shopAddress, locatedShop, stops]);
 
   useEffect(() => () => {
     requestVersion.current++;
   }, []);
+
+  useEffect(() => {
+    if (!libraries || !shopAddress || picking || locatedShop?.address === shopAddress) return;
+
+    let active = true;
+    async function locateShop() {
+      try {
+        const { latitude, longitude } = await geocodeAddress(new libraries.Geocoder(), shopAddress);
+        if (active) setLocatedShop({ address: shopAddress, latitude, longitude });
+      } catch {
+        // The basket result and directions still use the shop's address.
+      }
+    }
+
+    locateShop();
+    return () => { active = false; };
+  }, [libraries, shopAddress, picking, locatedShop]);
 
   const selectOrigin = useCallback((origin) => {
     requestVersion.current++;
@@ -64,15 +90,9 @@ export default function BasketRoutePanel({ point, stops, addressDraft, onAddress
     setIsFindingAddress(true);
     setAddressError("");
     try {
-      const { results } = await new libraries.Geocoder().geocode({ address: query, region: "lt" });
+      const origin = await geocodeAddress(new libraries.Geocoder(), query);
       if (version !== requestVersion.current) return;
-      const location = results[0]?.geometry?.location;
-      if (!location) throw new Error("Address not found");
-      selectOrigin({
-        address: results[0].formatted_address || query,
-        latitude: location.lat(),
-        longitude: location.lng(),
-      });
+      selectOrigin(origin);
     } catch {
       if (version === requestVersion.current) setAddressError("Address not found. Try a more specific address.");
     } finally {
@@ -132,7 +152,7 @@ export default function BasketRoutePanel({ point, stops, addressDraft, onAddress
           <StartingPointMap
             libraries={libraries}
             point={point}
-            stops={stops}
+            stops={mapStops}
             picking={picking}
             onPick={selectOrigin}
             onCancel={() => setPicking(false)}

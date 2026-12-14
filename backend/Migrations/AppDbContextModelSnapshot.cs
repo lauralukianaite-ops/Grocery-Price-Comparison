@@ -54,6 +54,89 @@ namespace backend.Migrations
                     b.ToTable("Alerts");
                 });
 
+            modelBuilder.Entity("backend.Entities.AlternativeBasket", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<Guid>("BasketId")
+                        .HasColumnType("uuid");
+
+                    b.Property<double?>("DistanceKm")
+                        .HasColumnType("double precision");
+
+                    b.Property<decimal>("GroceriesTotal")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<string>("LocationAddress")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<int>("StoreId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("StoreName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<decimal>("TravelCost")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BasketId");
+
+                    b.ToTable("AlternativeBaskets");
+                });
+
+            modelBuilder.Entity("backend.Entities.AlternativeBasketItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AlternativeBasketId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ItemId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ItemName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("RowTotal")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<decimal>("UnitCost")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<int>("Verdict")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AlternativeBasketId");
+
+                    b.ToTable("AlternativeBasketItems");
+                });
+
             modelBuilder.Entity("backend.Entities.AppUser", b =>
                 {
                     b.Property<int>("Id")
@@ -294,6 +377,45 @@ namespace backend.Migrations
                     b.ToTable("Prices");
                 });
 
+            modelBuilder.Entity("backend.Entities.PriceReport", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AppUserId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ItemId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("StoreId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly>("ReportDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime>("ReportedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("ReportedPrice")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ItemId");
+
+                    b.HasIndex("StoreId");
+
+                    b.HasIndex("AppUserId", "ItemId", "StoreId", "ReportDate")
+                        .IsUnique();
+
+                    b.ToTable("PriceReports");
+                });
+
             modelBuilder.Entity("backend.Entities.SavedBasket", b =>
                 {
                     b.Property<int>("Id")
@@ -469,6 +591,28 @@ namespace backend.Migrations
                     b.Navigation("WatchlistItem");
                 });
 
+            modelBuilder.Entity("backend.Entities.AlternativeBasket", b =>
+                {
+                    b.HasOne("backend.Entities.Basket", "Basket")
+                        .WithMany("Alternatives")
+                        .HasForeignKey("BasketId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Basket");
+                });
+
+            modelBuilder.Entity("backend.Entities.AlternativeBasketItem", b =>
+                {
+                    b.HasOne("backend.Entities.AlternativeBasket", "AlternativeBasket")
+                        .WithMany("Items")
+                        .HasForeignKey("AlternativeBasketId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("AlternativeBasket");
+                });
+
             modelBuilder.Entity("backend.Entities.BannedItem", b =>
                 {
                     b.HasOne("backend.Entities.Basket", "Basket")
@@ -526,6 +670,33 @@ namespace backend.Migrations
                         .HasForeignKey("StoreId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Item");
+
+                    b.Navigation("Store");
+                });
+
+            modelBuilder.Entity("backend.Entities.PriceReport", b =>
+                {
+                    b.HasOne("backend.Entities.AppUser", "AppUser")
+                        .WithMany()
+                        .HasForeignKey("AppUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("backend.Entities.Item", "Item")
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("backend.Entities.Store", "Store")
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("AppUser");
 
                     b.Navigation("Item");
 
@@ -600,6 +771,11 @@ namespace backend.Migrations
                     b.Navigation("Store");
                 });
 
+            modelBuilder.Entity("backend.Entities.AlternativeBasket", b =>
+                {
+                    b.Navigation("Items");
+                });
+
             modelBuilder.Entity("backend.Entities.AppUser", b =>
                 {
                     b.Navigation("SavedBaskets");
@@ -607,6 +783,8 @@ namespace backend.Migrations
 
             modelBuilder.Entity("backend.Entities.Basket", b =>
                 {
+                    b.Navigation("Alternatives");
+
                     b.Navigation("BannedItems");
 
                     b.Navigation("Items");

@@ -18,11 +18,14 @@ public class AppDbContext : DbContext
     public DbSet<BasketItem> BasketItems { get; set; }
     public DbSet<BasketRequestItem> BasketRequestItems { get; set; }
     public DbSet<BannedItem> BannedItems { get; set; }
+    public DbSet<AlternativeBasket> AlternativeBaskets { get; set; }
+    public DbSet<AlternativeBasketItem> AlternativeBasketItems { get; set; }
     public DbSet<AppUser> AppUsers { get; set; }
     public DbSet<WatchlistItem> WatchlistItems { get; set; }
     public DbSet<Alert> Alerts { get; set; }
     public DbSet<SavedBasket> SavedBaskets { get; set; }
     public DbSet<UserSettings> UserSettings { get; set; }
+    public DbSet<PriceReport> PriceReports { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -99,6 +102,28 @@ public class AppDbContext : DbContext
                 .HasForeignKey(i => i.BasketId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
+
+        modelBuilder.Entity<AlternativeBasket>(entity =>
+        {
+            entity.Property(a => a.StoreName).HasMaxLength(100);
+            entity.Property(a => a.LocationAddress).HasMaxLength(300);
+            entity.Property(a => a.GroceriesTotal).HasPrecision(10, 2);
+            entity.Property(a => a.TravelCost).HasPrecision(10, 2);
+            entity.HasOne(a => a.Basket)
+                .WithMany(b => b.Alternatives)
+                .HasForeignKey(a => a.BasketId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<AlternativeBasketItem>(entity =>
+        {
+            entity.Property(i => i.UnitCost).HasPrecision(10, 2);
+            entity.Property(i => i.RowTotal).HasPrecision(10, 2);
+            entity.HasOne(i => i.AlternativeBasket)
+                .WithMany(a => a.Items)
+                .HasForeignKey(i => i.AlternativeBasketId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
         
         modelBuilder.Entity<AppUser>(entity =>
         {
@@ -158,6 +183,35 @@ public class AppDbContext : DbContext
             entity.Property(s => s.StartAddress).HasMaxLength(300);
             entity.Property(s => s.CostPerKm).HasPrecision(10, 3);
             entity.Property(s => s.FuelPricePerLitre).HasPrecision(10, 3);
+        });
+
+        modelBuilder.Entity<PriceReport>(entity =>
+        {
+            entity.Property(report => report.ReportedPrice)
+                .HasPrecision(10, 2);
+
+            entity.HasOne(report => report.Item)
+                .WithMany()
+                .HasForeignKey(report => report.ItemId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(report => report.AppUser)
+                .WithMany()
+                .HasForeignKey(report => report.AppUserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(report => report.Store)
+                .WithMany()
+                .HasForeignKey(report => report.StoreId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(report => new
+            {
+                report.AppUserId,
+                report.ItemId,
+                report.StoreId,
+                report.ReportDate
+            }).IsUnique();
         });
     }
 }

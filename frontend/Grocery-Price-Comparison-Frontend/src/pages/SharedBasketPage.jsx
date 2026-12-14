@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Button, buttonVariants } from "../components/ui/button";
-import { getBasketResult } from "../features/basket/api/basketSnapshotApi";
 import { Card, CardContent, CardHeader } from "../components/ui/card";
+import SaveBasketAction from "../features/account/SaveBasketAction";
+import { getBasketResult } from "../features/basket/api/basketSnapshotApi";
 import BasketResultDetails from "../features/basket/ui/BasketResultDetails";
 import CopyBasketLink from "../features/basket/ui/CopyBasketLink";
+import EditBasketCopy from "../features/basket/ui/EditBasketCopy";
 import { APP_ROUTES } from "../router/routes";
 import NotFoundPage from "./NotFoundPage";
 
@@ -45,7 +47,11 @@ function SharedBasketResult({ basketId, onRetry }) {
       </CardHeader>
       <CardContent className="space-y-4 border-t py-4">
         <BasketResultDetails result={basket} />
-        <CopyBasketLink key={basket.id} basketId={basket.id} />
+        <div className="flex flex-wrap items-center gap-2">
+          <CopyBasketLink key={basket.id} basketId={basket.id} />
+          <SaveBasketAction basketId={basket.id} />
+          <EditBasketCopy basket={basket} />
+        </div>
       </CardContent>
     </Card>
   );
