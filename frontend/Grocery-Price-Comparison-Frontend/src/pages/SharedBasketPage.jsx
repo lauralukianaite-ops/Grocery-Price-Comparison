@@ -37,7 +37,10 @@ function SharedBasketResult({ basketId, onRetry }) {
       </div>
     );
   }
-  const basket = state.basket;
+  return <SharedBasketCard basket={state.basket} />;
+}
+
+export function SharedBasketCard({ basket }) {
   const stopCount = basket.stops?.length ?? 0;
   return (
     <Card className="gap-0 border-primary/25 py-0 shadow-sm">
@@ -46,7 +49,7 @@ function SharedBasketResult({ basketId, onRetry }) {
         <p className="text-sm text-muted-foreground">{stopCount > 1 ? `${stopCount} stores` : basket.storeName}</p>
       </CardHeader>
       <CardContent className="space-y-4 border-t py-4">
-        <BasketResultDetails result={basket} />
+        <BasketResultDetails result={basket} showStoreComparison />
         <div className="flex flex-wrap items-center gap-2">
           <CopyBasketLink key={basket.id} basketId={basket.id} />
           <SaveBasketAction basketId={basket.id} />

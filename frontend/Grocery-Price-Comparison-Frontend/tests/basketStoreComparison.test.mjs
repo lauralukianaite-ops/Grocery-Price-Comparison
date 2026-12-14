@@ -29,6 +29,7 @@ let BasketResultDetails;
 let BasketResultRows;
 let BasketResultPanel;
 let BasketSummary;
+let SharedBasketCard;
 
 before(async () => {
   server = await createServer({
@@ -39,6 +40,7 @@ before(async () => {
   ({ default: BasketResultDetails, BasketResultRows } = await server.ssrLoadModule("/src/features/basket/ui/BasketResultDetails.jsx"));
   ({ default: BasketResultPanel } = await server.ssrLoadModule("/src/features/basket/ui/BasketResultPanel.jsx"));
   ({ default: BasketSummary } = await server.ssrLoadModule("/src/features/basket/ui/BasketSummary.jsx"));
+  ({ SharedBasketCard } = await server.ssrLoadModule("/src/pages/SharedBasketPage.jsx"));
 });
 
 after(async () => server?.close());
@@ -199,7 +201,41 @@ test("a response without alternatives still displays the basket", () => {
   assert.doesNotMatch(html, /Compare stores|Only one complete basket/);
 });
 
-test("the shared result details only display the comparison when enabled", () => {
+function renderSharedBasket(alternatives) {
+  // CopyBasketLink builds the share URL from the browser origin.
+  globalThis.window = { location: { origin: "https://example.test" } };
+  try {
+    return renderInRouter(SharedBasketCard, {
+      basket: {
+        ...basket,
+        id: "11111111-2222-3333-4444-555555555555",
+        requestItems: [{ itemId: 10, quantity: 1 }],
+        alternatives,
+      },
+    });
+  } finally {
+    delete globalThis.window;
+  }
+}
+
+test("a shared basket lets recipients compare stores while keeping the result read-only", () => {
+  const html = renderSharedBasket([alternative]);
+
+  assert.match(html, /Compare stores.*Rimi.*Maxima.*Matched products at Rimi.*Apples/);
+  assert.match(html, /Copy basket link.*Edit a copy/);
+  assert.doesNotMatch(html, /Exclude|Recalculate|Calculate basket/i);
+});
+
+test("shared baskets still show the original products when no other store is available", () => {
+  for (const alternatives of [[], undefined]) {
+    const html = renderSharedBasket(alternatives);
+
+    assert.match(html, /Basket total.*Apples.*Copy basket link.*Edit a copy/);
+    assert.doesNotMatch(html, /Compare stores|Exclude|Recalculate/i);
+  }
+});
+
+test("result details without comparison enabled omit the single-store message", () => {
   const html = renderResult({ ...basket, alternatives: [] }, BasketResultDetails);
 
   assert.match(html, /Apples/);
