@@ -362,4 +362,20 @@ public class CatalogServiceIntegrationTests
         Assert.DoesNotContain(result.Items, item => item.Id == 3);
         Assert.Equal(2, result.TotalCount);
     }
+
+    [Fact]
+    public async Task GetCatalogAsync_WhenLookingUpByIdWithOldPrice_StillReturnsItem()
+    {
+        var (context, service) = await SeedAsync();
+        await using var _ = context;
+        var price = await context.Prices.SingleAsync(p => p.Id == 4);
+        price.RecordedAt = Today.AddDays(-15);
+        await SaveWithCurrentPricesAsync(context);
+
+        var result = await service.GetCatalogAsync(Query(ids: [3]));
+
+        var item = Assert.Single(result.Items);
+        Assert.Equal("Citrina", item.Name);
+        Assert.Equal(Today.AddDays(-15), Assert.Single(item.Offers).RecordedAt);
+    }
 }

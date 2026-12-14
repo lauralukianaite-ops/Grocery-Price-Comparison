@@ -26,7 +26,14 @@ public class CatalogRepository : ICatalogRepository, ISimilarityFallbackReposito
             items = FindMatchingNames(items, TextSimilarity.Normalize(query.Search)).Select(match => match.Item);
 
         var freshSince = DateTime.UtcNow.Date.AddDays(-PriceFreshness.Days);
-        var matchingPrices = _context.CatalogCurrentPrices.AsNoTracking().Where(price => price.RecordedAt >= freshSince);
+        var matchingPrices = _context.CatalogCurrentPrices.AsNoTracking();
+
+        // Catalog shows only fresh prices, lookups by id (product page, basket) also return older ones.
+        if (query.ItemIds is null)
+            matchingPrices = matchingPrices.Where(price => price.RecordedAt >= freshSince);
+        else
+            matchingPrices = matchingPrices.Where(price => query.ItemIds.Contains(price.ItemId));
+
         if (!string.IsNullOrWhiteSpace(query.Store))
         {
             var storeName = query.Store.Trim().ToLower();
@@ -34,8 +41,6 @@ public class CatalogRepository : ICatalogRepository, ISimilarityFallbackReposito
         }
         if (query.StoreIds is { Count: > 0 })
             matchingPrices = matchingPrices.Where(price => query.StoreIds.Contains(price.StoreId));
-        if (query.ItemIds is not null)
-            matchingPrices = matchingPrices.Where(price => query.ItemIds.Contains(price.ItemId));
 
         var pricedItems = items.Where(item => matchingPrices.Any(price => price.ItemId == item.Id));
         var hasPriceFilters = query.MinPrice.HasValue || query.MaxPrice.HasValue || query.DiscountedOnly;
