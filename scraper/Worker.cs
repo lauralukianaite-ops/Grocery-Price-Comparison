@@ -13,8 +13,11 @@ public class Worker(ILogger<Worker> logger,
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        var startedAt = DateTime.UtcNow;
         var scrapeFailed = false;
-        var databaseFailed = false;
+        var failedSaves = 0;
+        var count = 0;
+        string? errorMessage = null;
 
         stoppingToken.ThrowIfCancellationRequested();
 
@@ -45,9 +48,10 @@ public class Worker(ILogger<Worker> logger,
 
             if (!storeResult.Success)
             {
-                databaseFailed = true;
+                failedSaves++;
                 Environment.ExitCode = 1;
                 hostApplicationLifetime.StopApplication();
+                errorMessage = "Store lookup failed";
                 return;
             }
 
@@ -60,17 +64,17 @@ public class Worker(ILogger<Worker> logger,
 
                 if (!await databaseRetry.SaveChangesAsync(dbContext, stoppingToken))
                 {
-                    databaseFailed = true;
+                    failedSaves++;
                     dbContext.ChangeTracker.Clear();
                     Environment.ExitCode = 1;
                     hostApplicationLifetime.StopApplication();
+                    errorMessage = "Store could not be saved";
                     return;
                 }
 
                 dbContext.ChangeTracker.Clear();
             }
 
-            var count = 0;
             await foreach (var scrapedItem in scraper.ScrapeProductsAsync(stoppingToken))
             {
                 count++;
@@ -85,7 +89,7 @@ public class Worker(ILogger<Worker> logger,
 
                 if (!itemResult.Success)
                 {
-                    databaseFailed = true;
+                    failedSaves++;
                     continue;
                 }
 
@@ -109,7 +113,7 @@ public class Worker(ILogger<Worker> logger,
                 {
                     if (!await databaseRetry.SaveChangesAsync(dbContext, stoppingToken))
                     {
-                        databaseFailed = true;
+                        failedSaves++;
                         dbContext.ChangeTracker.Clear();
                     }
                     else
@@ -130,7 +134,7 @@ public class Worker(ILogger<Worker> logger,
             {
                 if (!await databaseRetry.SaveChangesAsync(dbContext, stoppingToken))
                 {
-                    databaseFailed = true;
+                    failedSaves++;
                     dbContext.ChangeTracker.Clear();
                 }
                 else
@@ -143,20 +147,36 @@ public class Worker(ILogger<Worker> logger,
         }
         catch (OperationCanceledException)
         {
+            errorMessage = "Cancelled";
             logger.LogInformation("Scraping cancelled.");
         }
         catch (UnauthorizedAccessException ex)
         {
             scrapeFailed = true;
+            errorMessage = $"Could not read scraper urls: {ex.Message}";
             logger.LogError(ex, "Scraper's urls could not be read, {Store}", scraper.StoreName);
         }
         catch (Exception ex)
         {
             scrapeFailed = true;
+            errorMessage = ex.Message;
             logger.LogError(ex, "Error collecting data from, {Store}", scraper.StoreName);
         }
+        finally
+        {
+            await RecordRunAsync(new ScrapeRun
+            {
+                StoreName = scraper.StoreName,
+                StartedAt = startedAt,
+                FinishedAt = DateTime.UtcNow,
+                ItemsScraped = count,
+                FailedSaves = failedSaves,
+                Succeeded = !scrapeFailed && failedSaves == 0 && errorMessage is null,
+                ErrorMessage = errorMessage is { Length: > 2000 } ? errorMessage[..2000] : errorMessage
+            });
+        }
 
-        if (databaseFailed)
+        if (failedSaves > 0)
         {
             Environment.ExitCode = 1;
             logger.LogError("Database operations failed; scraper is exiting with code 1.");
@@ -171,4 +191,21 @@ public class Worker(ILogger<Worker> logger,
         hostApplicationLifetime.StopApplication();
     }
 
+    // Saves one row per run so Grafana can show failed runs and items per run.
+    private async Task RecordRunAsync(ScrapeRun run)
+    {
+        try
+        {
+            using var scope = scopeFactory.CreateScope();
+            var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            dbContext.ScrapeRuns.Add(run);
+
+            if (!await databaseRetry.SaveChangesAsync(dbContext, CancellationToken.None))
+                logger.LogError("Could not save the scrape run for {Store}.", run.StoreName);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Could not save the scrape run for {Store}.", run.StoreName);
+        }
+    }
 }
