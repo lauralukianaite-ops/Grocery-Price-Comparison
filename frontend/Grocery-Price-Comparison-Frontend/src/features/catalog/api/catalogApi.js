@@ -7,6 +7,7 @@ function normalizeOffer(price) {
   return {
     storeId: price.storeId ?? price.store?.id,
     storeName: price.storeName ?? price.store?.name ?? "Unknown store",
+    priceReportCount: price.priceReportCount ?? null,
     cost: Number(price.cost),
     retailCost:
       price.retailCost === null || price.retailCost === undefined
