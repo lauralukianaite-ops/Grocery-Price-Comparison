@@ -104,3 +104,30 @@ test("a late 401 after another tab signs out cannot start recovery", async () =>
   }, signal), { name: "AbortError" });
   assert.deepEqual(redirects, []);
 });
+
+test("a successful request finishing after a 401 cannot verify the expired session", async () => {
+  const verified = [];
+  const { send, signal, redirects } = session({ onVerified: (operation) => verified.push(operation) });
+  await send(async () => {
+    await assert.rejects(send(unauthorized, signal), { status: 401 });
+    return "old data";
+  }, signal);
+  assert.equal(redirects.length, 1);
+  assert.deepEqual(verified, []);
+});
+
+test("cancellation during the final account check suppresses both recovery and verification", async () => {
+  for (const request of [unauthorized, async () => "success"]) {
+    const controller = new AbortController();
+    let checks = 0;
+    const { send, redirects } = session({
+      getIdTokenClaims: async () => {
+        if (++checks === 2) controller.abort();
+        return { sub: "alice" };
+      },
+      onVerified: assert.fail,
+    });
+    await assert.rejects(send(request, controller.signal), { name: "AbortError" });
+    assert.deepEqual(redirects, []);
+  }
+});
