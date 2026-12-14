@@ -4,6 +4,7 @@ import { Button, buttonVariants } from "../components/ui/button";
 import { Card, CardContent, CardHeader } from "../components/ui/card";
 import SaveBasketAction from "../features/account/SaveBasketAction";
 import { getBasketResult } from "../features/basket/api/basketSnapshotApi";
+import { useBasketStoreSelection } from "../features/basket/model/useBasketStoreSelection";
 import BasketResultDetails from "../features/basket/ui/BasketResultDetails";
 import CopyBasketLink from "../features/basket/ui/CopyBasketLink";
 import EditBasketCopy from "../features/basket/ui/EditBasketCopy";
@@ -41,15 +42,21 @@ function SharedBasketResult({ basketId, onRetry }) {
 }
 
 export function SharedBasketCard({ basket }) {
-  const stopCount = basket.stops?.length ?? 0;
+  const { selectedStore, onSelectStore } = useBasketStoreSelection(basket);
+  const stopCount = selectedStore.stops?.length ?? 0;
   return (
     <Card className="gap-0 border-primary/25 py-0 shadow-sm">
       <CardHeader className="gap-1 rounded-t-xl bg-primary/[0.04] py-4">
         <h2 className="font-semibold">Basket result</h2>
-        <p className="text-sm text-muted-foreground">{stopCount > 1 ? `${stopCount} stores` : basket.storeName}</p>
+        <p className="text-sm text-muted-foreground">{stopCount > 1 ? `${stopCount} stores` : selectedStore.storeName}</p>
       </CardHeader>
       <CardContent className="space-y-4 border-t py-4">
-        <BasketResultDetails result={basket} showStoreComparison />
+        <BasketResultDetails
+          result={basket}
+          selectedStore={selectedStore}
+          onSelectStore={onSelectStore}
+          showStoreComparison
+        />
         <div className="flex flex-wrap items-center gap-2">
           <CopyBasketLink key={basket.id} basketId={basket.id} />
           <SaveBasketAction basketId={basket.id} />

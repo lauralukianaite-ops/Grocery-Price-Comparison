@@ -1,5 +1,5 @@
 import { Ban, Navigation } from "lucide-react";
-import { useId, useState } from "react";
+import { useId } from "react";
 import { Link } from "react-router-dom";
 import { Badge } from "../../../components/ui/badge";
 import { Button, buttonVariants } from "../../../components/ui/button";
@@ -109,22 +109,20 @@ export function BasketResultRows({ rows, cheapestRows, stops, isLoading, onExclu
   );
 }
 
-export default function BasketResultDetails({ result, isLoading, onExclude, showStoreComparison, startingPoint }) {
-  const [selectedStoreId, setSelectedStoreId] = useState(result.storeId);
+export default function BasketResultDetails({
+  result, selectedStore = result, onSelectStore, isLoading, onExclude, showStoreComparison, startingPoint,
+}) {
   const detailsId = useId();
   const hasStoreChoices = showStoreComparison && Array.isArray(result.alternatives) && result.alternatives.length > 0;
-  const selectedAlternative = hasStoreChoices
-    ? result.alternatives.find((store) => store.storeId === selectedStoreId)
-    : undefined;
-  const selectedStore = selectedAlternative ?? result;
-  const stops = result.stops ?? [];
-  const matchedStoreName = selectedAlternative || stops.length < 2 ? selectedStore.storeName : null;
+  const isAlternative = selectedStore !== result;
+  const stops = selectedStore.stops ?? [];
+  const matchedStoreName = stops.length < 2 ? selectedStore.storeName : null;
   const roundTripKm = getBasketRoundTripKm(result);
   const hasTravel = Number.isFinite(roundTripKm);
 
   return (
     <>
-      {result.routeSearchLimited && (
+      {selectedStore.routeSearchLimited && (
         <p role="status" className="text-sm text-muted-foreground">
           The route search reached its limit. This is the lowest total among the branches it checked.
         </p>
@@ -150,13 +148,13 @@ export default function BasketResultDetails({ result, isLoading, onExclude, show
             </li>
           ))}
         </ol>
-      ) : !showStoreComparison && result.locationAddress && <p className="text-sm">{result.locationAddress}</p>}
+      ) : !showStoreComparison && selectedStore.locationAddress && <p className="text-sm">{selectedStore.locationAddress}</p>}
       {showStoreComparison && (
         <BasketStoreComparison
           result={result}
           hasTravel={hasTravel}
           selectedStoreId={selectedStore.storeId}
-          onSelectStore={setSelectedStoreId}
+          onSelectStore={onSelectStore}
           detailsId={detailsId}
         />
       )}
@@ -171,15 +169,15 @@ export default function BasketResultDetails({ result, isLoading, onExclude, show
             <BasketCostBreakdown basket={selectedStore} roundTripKm={getBasketRoundTripKm(selectedStore)} />
           </dl>
         )}
-        {showStoreComparison && (selectedAlternative || stops.length === 0) && (
+        {showStoreComparison && stops.length === 0 && (
           <BasketBranchDetails store={selectedStore} startingPoint={startingPoint} />
         )}
         <BasketResultRows
           rows={selectedStore.rows}
-          cheapestRows={selectedAlternative ? result.rows : undefined}
+          cheapestRows={isAlternative ? result.rows : undefined}
           stops={stops}
           isLoading={isLoading}
-          onExclude={selectedAlternative ? undefined : onExclude}
+          onExclude={isAlternative ? undefined : onExclude}
         />
         <p className="text-xs text-muted-foreground">
           {hasStoreChoices ? "Product matches may vary by store." : "Alternatives are matched by product name."}

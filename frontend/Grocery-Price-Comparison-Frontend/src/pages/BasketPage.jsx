@@ -7,6 +7,7 @@ import BasketRoutePanel from "../features/basket/ui/BasketRoutePanel";
 import BasketTravelSettings from "../features/basket/ui/BasketTravelSettings";
 import { getBasketStops, getTravelStartingPointProblem, initialTravelSettings } from "../features/basket/model/basketTravel";
 import { useBasketCalculation } from "../features/basket/model/useBasketCalculation";
+import { useBasketStoreSelection } from "../features/basket/model/useBasketStoreSelection";
 import { useLocationStore } from "../features/location";
 import {
   BasketEmptyState,
@@ -53,7 +54,8 @@ function BasketDraft({ items }) {
     items, travel, location: travelOrigin, maximumStores, onExclusionsChange: setExcludedProductIds,
     strictness,
   });
-  const routeStops = useMemo(() => getBasketStops(result), [result]);
+  const { selectedStore, onSelectStore } = useBasketStoreSelection(result);
+  const routeStops = useMemo(() => getBasketStops(selectedStore), [selectedStore]);
 
   const selectOrigin = useCallback((point) => {
     setStartingPoint(point);
@@ -82,6 +84,8 @@ function BasketDraft({ items }) {
         <div className="min-w-0 space-y-5">
           <BasketResultPanel
             result={result}
+            selectedStore={selectedStore}
+            onSelectStore={onSelectStore}
             resultActions={result?.id && <SaveBasketAction basketId={result.id} />}
             calculationBlock={calculationBlock}
             includeTravel={travel.enabled}

@@ -7,16 +7,16 @@ import BasketResultDetails from "./BasketResultDetails";
 import CopyBasketLink from "./CopyBasketLink";
 
 export default function BasketResultPanel({
-  result, resultActions, isLoading, isPreparing, catalog, catalogReady,
+  result, selectedStore = result, onSelectStore, resultActions, isLoading, isPreparing, catalog, catalogReady,
   error, calculationBlock, includeTravel, hasCalculated, needsRecalculation,
   onCalculate, onDisableTravel, startingPoint, onExclude, bannedCount = 0, onResetExclusions,
   strictness, onStrictnessChange,
 }) {
   const calculationBlockId = useId();
   const calculateButton = useRef(null);
-  const stopCount = result?.stops?.length ?? 0;
-  const routeDirections = stopCount > 0 ? getBasketDirections(startingPoint, result) : null;
-  const storeLabel = stopCount > 1 ? `${stopCount} stores` : result?.storeName;
+  const stopCount = selectedStore?.stops?.length ?? 0;
+  const routeDirections = stopCount > 0 ? getBasketDirections(startingPoint, selectedStore) : null;
+  const storeLabel = stopCount > 1 ? `${stopCount} stores` : selectedStore?.storeName;
   const firstCalculateLabel = includeTravel ? "Calculate basket" : "Calculate cheapest basket";
   const idleLabel = result || hasCalculated ? "Recalculate basket" : firstCalculateLabel;
   const calculateLabel = isLoading ? "Calculating…" : isPreparing ? "Preparing prices…" : idleLabel;
@@ -110,6 +110,8 @@ export default function BasketResultPanel({
             <BasketResultDetails
               key={result.id}
               result={result}
+              selectedStore={selectedStore}
+              onSelectStore={onSelectStore}
               isLoading={calculateDisabled}
               onExclude={onExclude}
               showStoreComparison

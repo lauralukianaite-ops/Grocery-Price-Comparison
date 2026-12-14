@@ -124,6 +124,31 @@ test("travel is included when a distance is available even if it costs nothing",
   assert.doesNotMatch(html, /Suggested branch|Directions to Rimi/);
 });
 
+test("selecting a store changes products and directions while keeping the cheapest total as the baseline", () => {
+  const selectedStore = {
+    ...alternative, grandTotal: 25, groceriesTotal: 24, travelCost: 1, distanceKm: 2,
+    locationAddress: "Vilniaus g. 12",
+  };
+  const html = renderInRouter(BasketResultPanel, {
+    result: {
+      ...basket, distanceKm: 1, stops: [{ storeId: 1, storeName: "Rimi", address: "Vilniaus g. 5" }],
+      alternatives: [selectedStore],
+    },
+    selectedStore,
+    startingPoint: { latitude: 54.68, longitude: 25.27 },
+    onExclude() {},
+  });
+
+  assert.match(html, /Lowest basket total.*22,97\s€.*Maxima.*25,00\s€.*2,03\s€ more/);
+  assert.match(html, /Matched products at Maxima.*4\.0 km round trip.*Directions to Maxima/);
+  assert.match(html, /Granny Smith apples.*Instead of: Apples/);
+  assert.doesNotMatch(html, /Vilniaus g\. 5|Open route in Google Maps|Exclude and recalculate/);
+  const [, href] = html.match(/href="(https:\/\/www\.google\.com\/maps\/dir\/[^"]+)"/);
+  const directions = new URL(href.replaceAll("&amp;", "&"));
+  assert.equal(directions.searchParams.get("waypoints"), selectedStore.locationAddress);
+  assert.equal(directions.searchParams.get("destination"), "54.68,25.27");
+});
+
 test("a suggested branch has a directions link for its own address", () => {
   const address = "Žirmūnų g. 10, Vilnius";
   const html = renderResult({ ...basket, locationAddress: address, alternatives: [] });
