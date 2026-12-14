@@ -74,6 +74,21 @@ test("submission forwards the account request options and sends the observed pri
     assert.deepEqual(JSON.parse(options.body), { storeId: 2, reportedPrice: 2.89 });
     return Response.json({ reportId: 42 }, { status: 201 });
   });
-  const result = await reports.submitPriceReport(12, 2, 2.89, { signal, headers });
+  const result = await reports.submitPriceReport(12, 2, "2,89", { signal, headers });
   assert.deepEqual(result, { reportId: 42 });
+});
+
+test("invalid prices are rejected before sending a request", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({ reportId: 42 }));
+  for (const price of ["0.001", "1.235", 0, 1000.01, "2.89abc"]) {
+    await assert.rejects(reports.submitPriceReport(12, 2, price), /Enter a price/);
+  }
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("a duplicate report keeps its status for the form and is never retried", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async () =>
+    new Response("You have already reported this product today.", { status: 409 }));
+  await assert.rejects(reports.submitPriceReport(12, 2, 1.15), { status: 409 });
+  assert.equal(fetch.mock.callCount(), 1);
 });
