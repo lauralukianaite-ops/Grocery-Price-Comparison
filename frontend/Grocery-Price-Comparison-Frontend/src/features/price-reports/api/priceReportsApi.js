@@ -1,4 +1,4 @@
-import { get, post } from "../../../shared/api/apiClient";
+import { get, post } from "../../../shared/api/apiClient.js";
 import { InvalidReportedPriceError, parseReportedPrice } from "../model/priceReportSubmission.js";
 
 export function getPriceReports(itemId, storeId, signal) {
