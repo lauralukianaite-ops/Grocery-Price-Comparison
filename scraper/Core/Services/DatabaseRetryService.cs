@@ -29,7 +29,7 @@ public class DatabaseRetryService(
             {
                 throw;
             }
-            catch (Exception ex) when (ex is NpgsqlException or DbUpdateException)
+            catch (Exception ex) when (IsTransientDatabaseException(ex))
             {
                 if (attempt == RetryDelays.Length)
                 {
@@ -70,7 +70,7 @@ public class DatabaseRetryService(
             {
                 throw;
             }
-            catch (Exception ex) when (ex is NpgsqlException or DbUpdateException)
+            catch (Exception ex) when (IsTransientDatabaseException(ex))
             {
                 if (attempt == RetryDelays.Length)
                 {
@@ -88,6 +88,21 @@ public class DatabaseRetryService(
                     delay.TotalSeconds);
 
                 await Task.Delay(delay, cancellationToken);
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsTransientDatabaseException(Exception exception)
+    {
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is TimeoutException
+                or NpgsqlException
+                or DbUpdateException)
+            {
+                return true;
             }
         }
 
