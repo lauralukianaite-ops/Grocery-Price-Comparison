@@ -1,6 +1,27 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { withSavedBasketDeadline } from "../src/features/account/useSavedBasketRequest.js";
+import { needsBasketCheck, withSavedBasketDeadline } from "../src/features/account/useSavedBasketRequest.js";
+
+test("only dispatched writes with uncertain outcomes need a basket check", () => {
+  for (const error of [
+    new DOMException("Timed out", "TimeoutError"), new TypeError("Failed to fetch"),
+    { status: 201 }, { status: 500 }, { status: 502 }, { status: 504 },
+  ]) {
+    for (const action of ["save-basket", "recalculate", "delete"]) {
+      assert.equal(needsBasketCheck(action, error, false), false);
+      assert.equal(needsBasketCheck(action, error, true), true);
+    }
+    assert.equal(needsBasketCheck("check", error, true), false);
+  }
+});
+
+test("auth, validation and known recalculation failures keep their original handling", () => {
+  for (const status of [400, 401, 403, 404, 422, 503]) {
+    assert.equal(needsBasketCheck("recalculate", { status }, true), false);
+  }
+  assert.equal(needsBasketCheck("save-basket", { status: 503 }, true), true);
+  assert.equal(needsBasketCheck("save-basket", { error: "login_required" }, false), false);
+});
 
 test("the deadline settles even when the operation responds after it was aborted", async () => {
   const controller = new AbortController();

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useAuth0 } from "@auth0/auth0-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Button, buttonVariants } from "../components/ui/button";
+import { buttonVariants } from "../components/ui/button";
 import { Card, CardContent } from "../components/ui/card";
 import { AccountRequired } from "../features/account/AccountAccess";
 import SavedBasketPriceCheck from "../features/account/SavedBasketPriceCheck";
@@ -10,6 +10,7 @@ import { useAccountApi } from "../features/account/useAccountApi";
 import { formatPrice } from "../features/catalog/productFormatting";
 import { APP_ROUTES, getSavedBasketRoute } from "../router/routes";
 import { useApiRead } from "../shared/api/useApiRead";
+import ApiErrorState from "../shared/ui/ApiErrorState";
 
 export default function SavedBasketsPage() {
   const { user } = useAuth0();
@@ -41,12 +42,7 @@ function SavedBaskets({ accountSubject }) {
         <p role="status" className="rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm">Basket deleted.</p>
       )}
       {isLoading && <p role="status">Loading saved baskets…</p>}
-      {error && (
-        <div className="space-y-2">
-          <p role="alert" className="text-sm text-destructive">Could not load saved baskets.</p>
-          <Button type="button" variant="outline" onClick={retry}>Retry</Button>
-        </div>
-      )}
+      <ApiErrorState error={error} message="Could not load saved baskets." onRetry={retry} />
       {baskets?.length === 0 && (
         <Card className="py-8 text-center sm:py-12">
           <CardContent className="space-y-3">

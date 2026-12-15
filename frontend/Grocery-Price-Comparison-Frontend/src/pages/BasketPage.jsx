@@ -9,6 +9,7 @@ import { getBasketStops, getTravelStartingPointProblem, initialTravelSettings } 
 import { useBasketCalculation } from "../features/basket/model/useBasketCalculation";
 import { useBasketStoreSelection } from "../features/basket/model/useBasketStoreSelection";
 import { useLocationStore } from "../features/location";
+import ApiErrorState from "../shared/ui/ApiErrorState";
 import {
   BasketEmptyState,
   BasketHeader,
@@ -27,8 +28,8 @@ export default function BasketPage() {
 
 function BasketDraft({ items }) {
   const [travel, setTravel] = useState(initialTravelSettings);
-  const { data: savedTravelSettings } = useSavedTravelSettings();
-  const savedTrip = readSavedTravelOverrides(savedTravelSettings);
+  const savedSettings = useSavedTravelSettings({ optional: true });
+  const savedTrip = readSavedTravelOverrides(savedSettings.data);
   const maximumStores = 1;
   const [startingPoint, setStartingPoint] = useState(null);
   const [addressDraft, setAddressDraft] = useState(null);
@@ -124,6 +125,13 @@ function BasketDraft({ items }) {
             addressDraft={addressDraft}
             onAddressDraftChange={setAddressDraft}
             onOriginChange={selectOrigin}
+          />
+          <ApiErrorState
+            kind={savedSettings.errorKind}
+            message="Saved travel settings are unavailable. You can still enter your trip details below."
+            onSignIn={savedSettings.signIn}
+            onRetry={savedSettings.retry}
+            retryLabel="Retry travel settings"
           />
           <BasketTravelSettings
             settings={travel}

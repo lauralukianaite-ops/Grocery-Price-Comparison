@@ -2,6 +2,8 @@ import { useCallback, useState } from "react";
 import { Button } from "../../components/ui/button";
 import { Card, CardContent, CardHeader } from "../../components/ui/card";
 import { Input } from "../../components/ui/input";
+import { classifyApiError, isTransientApiError } from "../../shared/api/apiErrors";
+import ApiErrorState from "../../shared/ui/ApiErrorState";
 import AccountStartingPoint from "./AccountStartingPoint";
 import { saveUserSettings } from "./accountApi";
 import { useAccountApi } from "./useAccountApi";
@@ -21,6 +23,8 @@ export default function TravelDefaultsForm({ settings }) {
   const [status, setStatus] = useState({});
   const request = useAccountApi();
   const { point, travel, maximumStores } = draft;
+  const errorKind = status.error && classifyApiError(status.error);
+  const disabled = status.pending || errorKind === "forbidden";
 
   const changePoint = useCallback((nextPoint) => {
     setDraft((previous) => ({ ...previous, point: nextPoint }));
@@ -41,21 +45,27 @@ export default function TravelDefaultsForm({ settings }) {
 
   async function save(event) {
     event.preventDefault();
-    if (status.pending) return;
+    if (disabled) return;
+    let payload;
+    try {
+      payload = toUserSettings(draft);
+    } catch (error) {
+      setStatus({ validation: error.message });
+      return;
+    }
     setStatus({ pending: true });
     try {
-      const settings = toUserSettings(draft);
-      const saved = await request((options) => saveUserSettings(settings, options));
+      const saved = await request((options) => saveUserSettings(payload, options), undefined, "save-settings");
       setDraft(readTripDefaults(saved));
       setStatus({ saved: true });
     } catch (error) {
-      setStatus({ error: error.message || "Could not save travel settings." });
+      setStatus(error?.status === 400 ? { validation: error.message } : { error });
     }
   }
 
   return (
     <form className="space-y-4" onSubmit={save}>
-      <fieldset disabled={status.pending} inert={status.pending} className="grid items-start gap-6 lg:grid-cols-2">
+      <fieldset disabled={disabled} inert={disabled} className="grid items-start gap-6 lg:grid-cols-2">
         <legend className="sr-only">Default travel settings</legend>
         <AccountStartingPoint point={point} onChange={changePoint} />
         <Card>
@@ -90,10 +100,13 @@ export default function TravelDefaultsForm({ settings }) {
         </Card>
       </fieldset>
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={status.pending}>{status.pending ? "Saving…" : "Save travel settings"}</Button>
+        <Button type="submit" disabled={disabled}>
+          {status.pending ? "Saving…" : isTransientApiError(errorKind) ? "Retry saving settings" : "Save travel settings"}
+        </Button>
         {status.saved && <p role="status" className="text-sm">Travel settings saved.</p>}
-        {status.error && <p role="alert" className="text-sm text-destructive">{status.error}</p>}
+        {status.validation && <p role="alert" className="text-sm text-destructive">{status.validation}</p>}
       </div>
+      <ApiErrorState kind={errorKind} message="Could not save your travel settings." />
     </form>
   );
 }

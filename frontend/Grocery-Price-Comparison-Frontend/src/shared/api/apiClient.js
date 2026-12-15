@@ -1,3 +1,5 @@
+import { classifyApiError } from "./apiErrors.js";
+
 const env = import.meta.env ?? {};
 const apiBaseUrl = env.VITE_TESTING_MODE === "true"
   ? env.VITE_LOCAL_API_URL
@@ -18,7 +20,8 @@ function getMediaType(response) {
 
 function readErrorBody(response) {
   return response.json().catch((error) => {
-    if (error.name === "AbortError" || error.name === "TimeoutError") throw error;
+    const kind = classifyApiError(error);
+    if (kind === "cancelled" || kind === "timeout") throw error;
     return null;
   });
 }
@@ -41,9 +44,7 @@ async function readValidationMessage(response) {
     .join(" ");
 }
 
-async function request(path, options) {
-  const response = await fetch(getApiUrl(path), options);
-
+export async function readApiResponse(response) {
   if (!response.ok) {
     const message = response.status === 400 ? await readValidationMessage(response) : "";
     const error = new Error(message || `Request failed (${response.status}).`);
@@ -59,7 +60,18 @@ async function request(path, options) {
     return null;
   }
 
-  return response.json();
+  try {
+    return await response.json();
+  } catch (error) {
+    // A write may have succeeded even if its response body could not be read.
+    error.status = response.status;
+    throw error;
+  }
+}
+
+async function request(path, options) {
+  const response = await fetch(getApiUrl(path), options);
+  return readApiResponse(response);
 }
 
 export function get(path, options = {}) {
