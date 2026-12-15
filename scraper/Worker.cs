@@ -144,6 +144,9 @@ public class Worker(ILogger<Worker> logger,
             }
 
             logger.LogInformation("{Store} found: {count}", scraper.StoreName, count);
+
+            if (count == 0)
+                errorMessage = "No items found";
         }
         catch (OperationCanceledException)
         {
