@@ -17,3 +17,5 @@ services:
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
     depends_on:
       - prometheus
+    env_file:
+      - .env

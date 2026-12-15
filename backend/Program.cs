@@ -111,11 +111,18 @@ builder.Services.AddAuthorization(SimilarityIndexAuthorization.Configure);
 
 builder.Services.AddOpenTelemetry()
     .ConfigureResource(resource => resource.AddService("grocery-backend"))
-    .WithMetrics(metrics => metrics
-        .AddAspNetCoreInstrumentation()
-        .AddHttpClientInstrumentation()
-        .AddRuntimeInstrumentation()
-        .AddPrometheusExporter());
+    .WithMetrics(metrics =>
+    {
+        metrics
+            .AddAspNetCoreInstrumentation()
+            .AddHttpClientInstrumentation()
+            .AddRuntimeInstrumentation()
+            .AddPrometheusExporter();
+
+        // On Render there is no Prometheus to scrape /metrics, so push to Grafana Cloud instead.
+        if (!string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]))
+            metrics.AddOtlpExporter();
+    });
 
 builder.Services.AddHealthChecks()
     .AddDbContextCheck<AppDbContext>();
