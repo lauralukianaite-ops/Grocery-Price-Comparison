@@ -19,6 +19,7 @@ import ProductPriceHistory from "../features/catalog/ui/ProductPriceHistory";
 import { getProductsByIds } from "../features/catalog/api/catalogApi";
 import { getDiscountFlagLabel, useDiscountChecks } from "../features/catalog/model/useDiscountChecks";
 import DiscountCheckNotice from "../features/catalog/ui/DiscountCheckNotice";
+import OfferPriceReports from "../features/catalog/ui/OfferPriceReports";
 
 function resolveProduct(productId, routeProduct) {
   const requestedId = String(productId);
@@ -30,11 +31,12 @@ function resolveProduct(productId, routeProduct) {
   return getSeededProduct(requestedId);
 }
 
-function StoreOfferCard({ offer, discountFlag }) {
+function StoreOfferCard({ product, offer, discountFlag }) {
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="flex flex-wrap items-center justify-between gap-2">
         <CardTitle className="text-base">{offer.storeName}</CardTitle>
+        <OfferPriceReports product={product} offer={offer} />
       </CardHeader>
       <CardContent>
         <div className="flex items-baseline gap-2">
@@ -178,7 +180,12 @@ export default function ProductDetailPage() {
         {offers.length > 0 ? (
           <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {offers.map((offer) => (
-              <StoreOfferCard key={offer.storeId} offer={offer} discountFlag={flagsByStore.get(offer.storeId)} />
+              <StoreOfferCard
+                key={offer.storeId}
+                product={product}
+                offer={offer}
+                discountFlag={flagsByStore.get(offer.storeId)}
+              />
             ))}
           </div>
         ) : (
