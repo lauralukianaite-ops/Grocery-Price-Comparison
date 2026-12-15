@@ -45,8 +45,8 @@ before(async () => {
 
 after(async () => server?.close());
 
-function renderInRouter(Component, props) {
-  return renderToStaticMarkup(createElement(MemoryRouter, null, createElement(Component, props)));
+function renderInRouter(Component, props, entry = "/") {
+  return renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [entry] }, createElement(Component, props)));
 }
 
 function renderResult(result, Component = BasketResultPanel) {
@@ -226,7 +226,7 @@ test("a response without alternatives still displays the basket", () => {
   assert.doesNotMatch(html, /Compare stores|Only one complete basket/);
 });
 
-function renderSharedBasket(alternatives) {
+function renderSharedBasket(alternatives, entry) {
   // CopyBasketLink builds the share URL from the browser origin.
   globalThis.window = { location: { origin: "https://example.test" } };
   try {
@@ -237,7 +237,7 @@ function renderSharedBasket(alternatives) {
         requestItems: [{ itemId: 10, quantity: 1 }],
         alternatives,
       },
-    });
+    }, entry);
   } finally {
     delete globalThis.window;
   }
@@ -265,4 +265,35 @@ test("result details without comparison enabled omit the single-store message", 
 
   assert.match(html, /Apples/);
   assert.doesNotMatch(html, /Compare stores|Only one complete basket/);
+});
+
+test("calculated and saved rows use the matched offer count, including zero", () => {
+  const result = { ...basket, rows: [{ ...basket.rows[0], priceReportCount: 0 }], alternatives: [alternative] };
+  for (const component of [BasketResultPanel, BasketResultDetails]) {
+    const html = renderResult(result, component);
+    assert.match(html, /aria-label="0 price reports for Apples at Rimi in the last 7 days"/);
+    assert.doesNotMatch(html, /reports for Granny Smith/);
+  }
+});
+
+test("a shared report return selects only a store with the requested matched product", () => {
+  const stores = [{ ...alternative, rows: [{ ...alternative.rows[0], priceReportCount: 3 }] }];
+  const returned = renderSharedBasket(stores, "/basket/example?priceReport=11%3A2");
+  assert.match(returned, /Matched products at Maxima.*3 price reports for Granny Smith apples at Maxima/);
+  assert.doesNotMatch(returned, /reports for Apples at Rimi/);
+  const stale = renderSharedBasket(stores, "/basket/example?priceReport=10%3A2");
+  assert.match(stale, /Matched products at Rimi.*View price reports for Apples at Rimi/);
+});
+
+test("multi-store rows use their own stop and never guess a missing store", () => {
+  const html = renderResult({
+    ...basket,
+    stops: [basket, alternative],
+    rows: [
+      { ...basket.rows[0], storeId: 2, priceReportCount: 1 },
+      { ...basket.rows[0], position: 2, itemName: "Pears" },
+    ],
+  });
+  assert.match(html, /1 price report for Apples at Maxima/);
+  assert.doesNotMatch(html, /report for Apples at Rimi|reports for Pears/);
 });

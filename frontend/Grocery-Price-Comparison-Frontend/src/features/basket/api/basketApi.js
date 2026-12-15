@@ -1,4 +1,5 @@
 import { get as requestJson } from "../../../shared/api/apiClient";
+import { beginBasketCountUpdate } from "../model/basketPriceReports";
 
 export const BASKET_CATALOG_UNAVAILABLE = "urn:pricebasket:basket-catalog-unavailable";
 
@@ -12,7 +13,7 @@ export function calculateBasket(request, signal) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(request),
     signal,
-  }).catch((error) => {
+  }).then(beginBasketCountUpdate(signal)).catch((error) => {
     if (error.status !== 422) throw error;
 
     throw new Error(

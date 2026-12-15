@@ -6,8 +6,8 @@ export function getSelectedBasketStore(result, selection) {
   return result.alternatives?.find((store) => store.storeId === selection.storeId) ?? result;
 }
 
-export function useBasketStoreSelection(result) {
-  const [selection, setSelection] = useState(null);
+export function useBasketStoreSelection(result, initialSelection = null) {
+  const [selection, setSelection] = useState(initialSelection);
 
   return {
     selectedStore: getSelectedBasketStore(result, selection),

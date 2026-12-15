@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { Button, buttonVariants } from "../components/ui/button";
 import { Card, CardContent, CardHeader } from "../components/ui/card";
 import SaveBasketAction from "../features/account/SaveBasketAction";
 import { getBasketResult } from "../features/basket/api/basketSnapshotApi";
+import { getReportSelection } from "../features/basket/model/basketPriceReports";
 import { useBasketStoreSelection } from "../features/basket/model/useBasketStoreSelection";
 import BasketResultDetails from "../features/basket/ui/BasketResultDetails";
 import CopyBasketLink from "../features/basket/ui/CopyBasketLink";
@@ -42,7 +43,8 @@ function SharedBasketResult({ basketId, onRetry }) {
 }
 
 export function SharedBasketCard({ basket }) {
-  const { selectedStore, onSelectStore } = useBasketStoreSelection(basket);
+  const { search } = useLocation();
+  const { selectedStore, onSelectStore } = useBasketStoreSelection(basket, () => getReportSelection(basket, search));
   const stopCount = selectedStore.stops?.length ?? 0;
   return (
     <Card className="gap-0 border-primary/25 py-0 shadow-sm">
