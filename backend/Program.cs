@@ -7,6 +7,8 @@ using backend.Services.Interfaces;
 using System.Text.Json.Serialization;
 using System.Diagnostics;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Metrics;
 
 var startup = Stopwatch.StartNew();
 DotNetEnv.Env.Load();
@@ -107,6 +109,17 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     });
 builder.Services.AddAuthorization(SimilarityIndexAuthorization.Configure);
 
+builder.Services.AddOpenTelemetry()
+    .ConfigureResource(resource => resource.AddService("grocery-backend"))
+    .WithMetrics(metrics => metrics
+        .AddAspNetCoreInstrumentation()
+        .AddHttpClientInstrumentation()
+        .AddRuntimeInstrumentation()
+        .AddPrometheusExporter());
+
+builder.Services.AddHealthChecks()
+    .AddDbContextCheck<AppDbContext>();
+
 var app = builder.Build();
 app.Lifetime.ApplicationStarted.Register(() =>
     app.Logger.LogInformation("API is listening. Startup took {ElapsedSeconds:F1} seconds.", startup.Elapsed.TotalSeconds));
@@ -139,4 +152,6 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapPrometheusScrapingEndpoint();
+app.MapHealthChecks("/health");
 app.Run();

@@ -26,6 +26,7 @@ public class AppDbContext : DbContext
     public DbSet<SavedBasket> SavedBaskets { get; set; }
     public DbSet<UserSettings> UserSettings { get; set; }
     public DbSet<PriceReport> PriceReports { get; set; }
+    public DbSet<ScrapeRun> ScrapeRuns { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -212,6 +213,13 @@ public class AppDbContext : DbContext
                 report.StoreId,
                 report.ReportDate
             }).IsUnique();
+        });
+
+        modelBuilder.Entity<ScrapeRun>(entity =>
+        {
+            entity.Property(run => run.StoreName).HasMaxLength(100);
+            entity.Property(run => run.ErrorMessage).HasMaxLength(2000);
+            entity.HasIndex(run => new { run.StoreName, run.StartedAt });
         });
     }
 }

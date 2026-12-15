@@ -13,6 +13,7 @@ public class AppDbContext : DbContext
     public DbSet<Price>  Prices { get; set; }
     public DbSet<Store> Stores { get; set; }
     public DbSet<StoreLocation> StoreLocations { get; set; }
+    public DbSet<ScrapeRun> ScrapeRuns { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
