@@ -17,10 +17,14 @@ export function parseReportedPrice(value) {
   return cents >= 1 && cents <= 100_000 ? cents / 100 : null;
 }
 
+export function needsReportSignIn(error) {
+  return error?.status === 401 || ["login_required", "missing_refresh_token", "interaction_required"].includes(error?.error);
+}
+
 export function getPriceReportSubmissionError(error) {
   if (error?.name === "AbortError") return null;
   if (error instanceof InvalidReportedPriceError || error?.status === 400) return invalidPriceMessage;
-  if (error?.status === 401 || error?.error === "login_required") return "Sign in to report a price.";
+  if (needsReportSignIn(error)) return "Sign in to report a price.";
   if (error?.status === 403) return "Your account cannot submit price reports.";
   if (error?.status === 404) return "This product is unavailable at the selected store.";
   if (error?.status === 409) return "You have already reported this product at this store today.";

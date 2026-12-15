@@ -30,6 +30,8 @@ test("submission messages explain price, account, store and duplicate errors", (
   assert.equal(getPriceReportSubmissionError({ status: 400 }), invalid);
   assert.match(getPriceReportSubmissionError({ status: 401 }), /Sign in/);
   assert.match(getPriceReportSubmissionError({ error: "login_required" }), /Sign in/);
+  assert.match(getPriceReportSubmissionError({ error: "missing_refresh_token" }), /Sign in/);
+  assert.match(getPriceReportSubmissionError({ error: "interaction_required" }), /Sign in/);
   assert.match(getPriceReportSubmissionError({ status: 403 }), /account cannot/);
   assert.match(getPriceReportSubmissionError({ status: 404 }), /unavailable.*store/);
   assert.match(getPriceReportSubmissionError({ status: 409 }), /already reported.*store today/);

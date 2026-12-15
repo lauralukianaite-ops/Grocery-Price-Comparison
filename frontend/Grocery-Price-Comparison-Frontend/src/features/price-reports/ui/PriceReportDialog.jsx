@@ -70,14 +70,14 @@ export function PriceReportHistory({ reports, isLoading, error, refresh }) {
   );
 }
 
-export default function PriceReportDialog({ itemName, storeName, unitPrice, priceLabel = "Listed price", history }) {
+export default function PriceReportDialog({ itemName, storeName, unitPrice, priceLabel = "Listed price", history, children }) {
   return (
-    <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col overflow-y-auto sm:max-w-md sm:p-6">
-      <DialogHeader className="pr-8">
+    <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-3 overflow-y-auto sm:max-w-md sm:gap-4 sm:p-6">
+      <DialogHeader className="gap-1 pr-8">
         <DialogTitle className="text-lg">Price reports</DialogTitle>
         <DialogDescription>Last 7 days · Vilnius time</DialogDescription>
       </DialogHeader>
-      <div className="flex flex-wrap items-end justify-between gap-3 border-t border-border pt-4">
+      <div className="flex flex-wrap items-end justify-between gap-3 border-t border-border pt-3 sm:pt-4">
         <div className="min-w-0 flex-1 basis-36 [overflow-wrap:anywhere]">
           <p className="font-semibold">{itemName}</p>
           <p className="text-muted-foreground">{storeName}</p>
@@ -89,8 +89,9 @@ export default function PriceReportDialog({ itemName, storeName, unitPrice, pric
       </div>
       <PriceReportHistory {...history} />
       <p className="text-xs leading-relaxed text-muted-foreground">
-        Prices reported by shoppers may vary by branch. Reports don’t change listed prices or basket totals.
+        Shoppers’ prices may vary by branch. Reports don’t change listed prices or basket totals.
       </p>
+      {children}
     </DialogContent>
   );
 }
