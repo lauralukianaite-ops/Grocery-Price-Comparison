@@ -14,6 +14,8 @@ namespace backend.Tests;
 
 public class ItemsControllerTests
 {
+    private static readonly DateTime Today = DateTime.UtcNow.Date;
+
     [Theory]
     [InlineData(-1, 5)]
     [InlineData(0, -1)]
@@ -60,7 +62,7 @@ public class ItemsControllerTests
                         StoreId = store.Id,
                         Store = store,
                         Cost = 10.00m,
-                        RecordedAt = new DateTime(2026, 1, 1)
+                        RecordedAt = Today.AddDays(-2)
                     },
                     new Price
                     {
@@ -68,7 +70,7 @@ public class ItemsControllerTests
                         StoreId = store.Id,
                         Store = store,
                         Cost = 1.50m,
-                        RecordedAt = new DateTime(2026, 1, 2)
+                        RecordedAt = Today.AddDays(-1)
                     }
                 ]
             },
@@ -84,7 +86,7 @@ public class ItemsControllerTests
                         StoreId = store.Id,
                         Store = store,
                         Cost = 2.00m,
-                        RecordedAt = new DateTime(2026, 1, 2)
+                        RecordedAt = Today.AddDays(-1)
                     }
                 ]
             });
@@ -95,7 +97,7 @@ public class ItemsControllerTests
                 StoreId = store.Id,
                 PriceId = 2,
                 Cost = 1.50m,
-                RecordedAt = new DateTime(2026, 1, 2)
+                RecordedAt = Today.AddDays(-1)
             },
             new CatalogCurrentPrice
             {
@@ -103,7 +105,7 @@ public class ItemsControllerTests
                 StoreId = store.Id,
                 PriceId = 3,
                 Cost = 2.00m,
-                RecordedAt = new DateTime(2026, 1, 2)
+                RecordedAt = Today.AddDays(-1)
             });
         await context.SaveChangesAsync();
 
