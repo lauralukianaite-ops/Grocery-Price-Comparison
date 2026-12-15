@@ -37,47 +37,53 @@ public class Worker(ILogger<Worker> logger,
             // 1. creates scope for DB operations
             using var scope = scopeFactory.CreateScope();
             var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-            // 2. takes active store from scraper
-            var storeResult = await databaseRetry.ExecuteAsync(
-                () => dbContext.Stores.FirstOrDefaultAsync(
-                    s => s.Name == scraper.StoreName,
-                    stoppingToken),
-                "Store lookup",
-                stoppingToken);
-
-            if (!storeResult.Success)
-            {
-                failedSaves++;
-                Environment.ExitCode = 1;
-                errorMessage = "Store lookup failed";
-                hostApplicationLifetime.StopApplication();
-                return;
-            }
-
-            var store = storeResult.Value;
-
-            if (store == null)
-            {
-                store = new Store { Name = scraper.StoreName };
-                dbContext.Stores.Add(store);
-
-                if (!await databaseRetry.SaveChangesAsync(dbContext, stoppingToken))
-                {
-                    failedSaves++;
-                    dbContext.ChangeTracker.Clear();
-                    Environment.ExitCode = 1;
-                    errorMessage = "Store could not be saved";
-                    hostApplicationLifetime.StopApplication();
-                    return;
-                }
-
-                dbContext.ChangeTracker.Clear();
-            }
+            Store? store = null;
+            string? storeName = null;
 
             await foreach (var scrapedItem in scraper.ScrapeProductsAsync(stoppingToken))
             {
                 count++;
+
+                // 2. takes the store only when scraper.StoreName changes
+                if (storeName != scraper.StoreName)
+                {
+                    var storeResult = await databaseRetry.ExecuteAsync(
+                        () => dbContext.Stores.FirstOrDefaultAsync(
+                            s => s.Name == scraper.StoreName,
+                            stoppingToken),
+                        "Store lookup",
+                        stoppingToken);
+
+                    if (!storeResult.Success)
+                    {
+                        failedSaves++;
+                        Environment.ExitCode = 1;
+                        errorMessage = "Store lookup failed";
+                        hostApplicationLifetime.StopApplication();
+                        return;
+                    }
+
+                    store = storeResult.Value;
+                    if (store == null)
+                    {
+                        store = new Store { Name = scraper.StoreName };
+                        dbContext.Stores.Add(store);
+
+                        if (!await databaseRetry.SaveChangesAsync(dbContext, stoppingToken))
+                        {
+                            failedSaves++;
+                            dbContext.ChangeTracker.Clear();
+                            Environment.ExitCode = 1;
+                            errorMessage = "Store could not be saved";
+                            hostApplicationLifetime.StopApplication();
+                            return;
+                        }
+
+                        dbContext.ChangeTracker.Clear();
+                    }
+
+                    storeName = scraper.StoreName;
+                }
 
                 // 3. checks if the item exists in DB
                 var itemResult = await databaseRetry.ExecuteAsync(
