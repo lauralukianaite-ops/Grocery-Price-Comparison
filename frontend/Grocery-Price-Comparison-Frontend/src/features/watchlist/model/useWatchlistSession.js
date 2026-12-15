@@ -3,6 +3,7 @@ import { useAuth0 } from "@auth0/auth0-react";
 import { useStore } from "zustand";
 import { isAccountConfigured } from "../../account/authConfig.js";
 import { useAccountApi } from "../../account/useAccountApi.js";
+import { canSaveTarget } from "./alertSettings.js";
 import { createWatchlistSession, watchKey } from "./watchlistSession.js";
 
 export const WatchlistContext = createContext(null);
@@ -42,5 +43,29 @@ export function useWatchlist({ optional = false } = {}) {
     update: session.update,
     clearTarget: session.clearTarget,
     remove: session.remove,
+  };
+}
+
+export function useAlertSettings({ optional = false } = {}) {
+  const { subject, alertSettings } = useContext(WatchlistContext);
+  const mode = optional ? "optional" : "required";
+  const state = useStore(alertSettings.store);
+  const error = state.errors[mode];
+  useLayoutEffect(() => {
+    if (subject) return alertSettings.observe(mode);
+  }, [alertSettings, subject, mode]);
+
+  return {
+    subject,
+    settings: state.settings,
+    isLoading: Boolean(subject && !state.settings && !error),
+    isRefreshing: state.loading && Boolean(state.settings),
+    error,
+    isSaving: state.saving,
+    saveError: state.saveError,
+    unconfirmed: state.unconfirmed,
+    canSaveTarget: canSaveTarget(state),
+    refresh: alertSettings.refresh[mode],
+    save: alertSettings.save,
   };
 }

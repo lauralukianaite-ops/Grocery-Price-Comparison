@@ -5,6 +5,7 @@ import {
 } from "../api/watchlistApi.js";
 import { indexWatches, positiveId } from "./watchlistOffers.js";
 import { parseTargetPrice, snapshotWatch } from "./watchlistPrices.js";
+import { canSaveTarget, createAlertSettings } from "./alertSettings.js";
 
 const idle = { loading: false, error: null };
 export const watchKey = (itemId, storeId) => `${positiveId(itemId)}:${positiveId(storeId)}`;
@@ -39,6 +40,7 @@ export function createWatchlistSession(subject) {
   const store = createStore(initialState);
   const observers = { required: 0, optional: 0 };
   let connection;
+  const alertSettings = createAlertSettings(() => connection, send);
   let generation = 0;
   let sequence = 0;
   let lastApplied = 0;
@@ -132,6 +134,7 @@ export function createWatchlistSession(subject) {
     if (!subject) return;
     const owner = { ...senders, controller: new AbortController(), reads: {} };
     connection = owner;
+    alertSettings.reconnect();
     for (const mode of ["required", "optional"]) {
       if (store.getState()[mode].loading) {
         if (observers[mode]) refresh(mode);
@@ -148,6 +151,7 @@ export function createWatchlistSession(subject) {
     generation++;
     connection?.controller.abort();
     connection = undefined;
+    alertSettings.dispose();
     store.setState(initialState(), true);
   }
 
@@ -204,6 +208,9 @@ export function createWatchlistSession(subject) {
     if (action === "add" ? existing : !existing || existing.id !== item.id) {
       return { status: "conflict", watch: existing };
     }
+    if (action !== "remove" && item.targetPrice !== null && !canSaveTarget(alertSettings.store.getState())) {
+      return { status: "settings-unavailable" };
+    }
 
     let dispatched = false;
     const requestedAt = Date.now();
@@ -251,7 +258,7 @@ export function createWatchlistSession(subject) {
   }
 
   return {
-    subject, store, connect, dispose, observe,
+    subject, store, connect, dispose, observe, alertSettings,
     refresh: { optional: () => refresh("optional"), required: () => refresh("required") },
     add, update,
     clearTarget: (watch) => update(watch, null),
