@@ -18,6 +18,10 @@ public class Worker(ILogger<Worker> logger,
         var failedSaves = 0;
         var count = 0;
         string? errorMessage = null;
+        string? storeName = null;
+        var storeStartedAt = startedAt;
+        var countAtStoreStart = 0;
+        var failedSavesAtStoreStart = 0;
 
         stoppingToken.ThrowIfCancellationRequested();
 
@@ -37,46 +41,61 @@ public class Worker(ILogger<Worker> logger,
             // 1. creates scope for DB operations
             using var scope = scopeFactory.CreateScope();
             var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-            // 2. takes active store from scraper
-            var storeResult = await databaseRetry.ExecuteAsync(
-                () => dbContext.Stores.FirstOrDefaultAsync(
-                    s => s.Name == scraper.StoreName,
-                    stoppingToken),
-                "Store lookup",
-                stoppingToken);
-
-            if (!storeResult.Success)
-            {
-                failedSaves++;
-                Environment.ExitCode = 1;
-                errorMessage = "Store lookup failed";
-                hostApplicationLifetime.StopApplication();
-                return;
-            }
-
-            var store = storeResult.Value;
-
-            if (store == null)
-            {
-                store = new Store { Name = scraper.StoreName };
-                dbContext.Stores.Add(store);
-
-                if (!await databaseRetry.SaveChangesAsync(dbContext, stoppingToken))
-                {
-                    failedSaves++;
-                    dbContext.ChangeTracker.Clear();
-                    Environment.ExitCode = 1;
-                    errorMessage = "Store could not be saved";
-                    hostApplicationLifetime.StopApplication();
-                    return;
-                }
-
-                dbContext.ChangeTracker.Clear();
-            }
+            Store? store = null;
 
             await foreach (var scrapedItem in scraper.ScrapeProductsAsync(stoppingToken))
             {
+                // 2. takes the store only when scraper.StoreName changes
+                if (storeName != scraper.StoreName)
+                {
+                    // LastMile goes through several chains, so each chain gets its own run row.
+                    if (storeName is not null)
+                    {
+                        await RecordRunAsync(BuildRun(storeName, storeStartedAt,
+                            count - countAtStoreStart, failedSaves - failedSavesAtStoreStart, null));
+                        storeStartedAt = DateTime.UtcNow;
+                        countAtStoreStart = count;
+                        failedSavesAtStoreStart = failedSaves;
+                    }
+
+                    storeName = scraper.StoreName;
+
+                    var storeResult = await databaseRetry.ExecuteAsync(
+                        () => dbContext.Stores.FirstOrDefaultAsync(
+                            s => s.Name == scraper.StoreName,
+                            stoppingToken),
+                        "Store lookup",
+                        stoppingToken);
+
+                    if (!storeResult.Success)
+                    {
+                        failedSaves++;
+                        Environment.ExitCode = 1;
+                        errorMessage = "Store lookup failed";
+                        hostApplicationLifetime.StopApplication();
+                        return;
+                    }
+
+                    store = storeResult.Value;
+                    if (store == null)
+                    {
+                        store = new Store { Name = scraper.StoreName };
+                        dbContext.Stores.Add(store);
+
+                        if (!await databaseRetry.SaveChangesAsync(dbContext, stoppingToken))
+                        {
+                            failedSaves++;
+                            dbContext.ChangeTracker.Clear();
+                            Environment.ExitCode = 1;
+                            errorMessage = "Store could not be saved";
+                            hostApplicationLifetime.StopApplication();
+                            return;
+                        }
+
+                        dbContext.ChangeTracker.Clear();
+                    }
+                }
+
                 count++;
 
                 // 3. checks if the item exists in DB
@@ -167,16 +186,9 @@ public class Worker(ILogger<Worker> logger,
         }
         finally
         {
-            await RecordRunAsync(new ScrapeRun
-            {
-                StoreName = scraper.StoreName,
-                StartedAt = startedAt,
-                FinishedAt = DateTime.UtcNow,
-                ItemsScraped = count,
-                FailedSaves = failedSaves,
-                Succeeded = !scrapeFailed && failedSaves == 0 && errorMessage is null,
-                ErrorMessage = errorMessage is { Length: > 2000 } ? errorMessage[..2000] : errorMessage
-            });
+            await RecordRunAsync(BuildRun(storeName ?? scraper.StoreName, storeStartedAt,
+                count - countAtStoreStart, failedSaves - failedSavesAtStoreStart,
+                errorMessage, scrapeFailed));
         }
 
         if (failedSaves > 0)
@@ -194,7 +206,19 @@ public class Worker(ILogger<Worker> logger,
         hostApplicationLifetime.StopApplication();
     }
 
-    // Saves one row per run so Grafana can show failed runs and items per run.
+    private static ScrapeRun BuildRun(string store, DateTime startedAt, int items,
+        int failedSaves, string? errorMessage, bool scrapeFailed = false) => new()
+    {
+        StoreName = store,
+        StartedAt = startedAt,
+        FinishedAt = DateTime.UtcNow,
+        ItemsScraped = items,
+        FailedSaves = failedSaves,
+        Succeeded = !scrapeFailed && failedSaves == 0 && errorMessage is null,
+        ErrorMessage = errorMessage is { Length: > 2000 } ? errorMessage[..2000] : errorMessage
+    };
+
+    // Saves one row per store and run so Grafana can show failed runs and items per store.
     private async Task RecordRunAsync(ScrapeRun run)
     {
         try
