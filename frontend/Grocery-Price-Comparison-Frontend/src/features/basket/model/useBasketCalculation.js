@@ -26,10 +26,11 @@ function toBasketRequest({ items, excludedProductIds, travel, location, strictne
 
 export function useBasketCalculation({ items, travel, location, maximumStores, strictness = "normal", onExclusionsChange }) {
   const key = JSON.stringify([items, travel, location, maximumStores, strictness]);
-  const [state, setState] = useState({ key, status: "idle" });
+  const [state, setState] = useState({ key, status: "idle", hasCalculated: false });
   const pendingRequest = useRef(null);
 
-  const current = state.key === key ? state : { key, status: "idle" };
+  const { hasCalculated } = state;
+  const current = state.key === key ? state : { key, status: "idle", hasCalculated };
   if (state !== current) setState(current);
   const isPreparing = current.status === "preparing";
 
@@ -52,9 +53,15 @@ export function useBasketCalculation({ items, travel, location, maximumStores, s
       controller.abort();
     }
 
+    function updateReadiness(nextState) {
+      setState((previous) => previous.key === key && previous.status === "preparing"
+        ? { key, hasCalculated: previous.hasCalculated, ...nextState }
+        : previous);
+    }
+
     function finish(nextState) {
       stopPolling();
-      setState({ key, ...nextState });
+      updateReadiness(nextState);
     }
 
     function showUnavailable() {
@@ -73,7 +80,7 @@ export function useBasketCalculation({ items, travel, location, maximumStores, s
           showUnavailable();
           return;
         }
-        setState({ key, status: "preparing", catalog });
+        updateReadiness({ status: "preparing", catalog });
       } catch (error) {
         if (signal.aborted) return;
         if (!(error instanceof TypeError) && !RETRYABLE_READINESS_STATUSES.has(error?.status)) {
@@ -97,7 +104,7 @@ export function useBasketCalculation({ items, travel, location, maximumStores, s
     try {
       request = toBasketRequest({ items, excludedProductIds, travel, location, strictness });
     } catch (error) {
-      setState({ key, status: "error", error: error.message });
+      setState({ key, status: "error", error: error.message, hasCalculated });
       return;
     }
 
@@ -105,22 +112,26 @@ export function useBasketCalculation({ items, travel, location, maximumStores, s
     const timeout = AbortSignal.timeout(CALCULATION_TIMEOUT_MS);
     const signal = AbortSignal.any([controller.signal, timeout]);
     pendingRequest.current = { controller, key };
-    setState({ key, status: "loading" });
+    setState({ key, status: "loading", hasCalculated });
     onExclusionsChange(excludedProductIds);
     try {
       const result = await calculateBasket(request, signal);
       signal.throwIfAborted();
-      setState({ key, status: "ready", result });
+      setState((previous) => previous.key === key
+        ? { key, status: "ready", result, hasCalculated: true }
+        : previous);
     } catch (error) {
       if (!controller.signal.aborted) {
-        if (!timeout.aborted && error.problemType === BASKET_CATALOG_UNAVAILABLE) {
-          setState({ key, status: "preparing" });
-        } else {
-          const message = timeout.aborted
-            ? "Basket calculation took too long. Please try again."
-            : error.message || "Could not calculate the basket.";
-          setState({ key, status: "error", error: message });
-        }
+        const nextState = !timeout.aborted && error.problemType === BASKET_CATALOG_UNAVAILABLE
+          ? { status: "preparing" }
+          : {
+            status: "error",
+            error: timeout.aborted ? "Basket calculation took too long. Please try again."
+              : error.message || "Could not calculate the basket.",
+          };
+        setState((previous) => previous.key === key
+          ? { key, hasCalculated: previous.hasCalculated, ...nextState }
+          : previous);
       }
     } finally {
       if (pendingRequest.current?.controller === controller) pendingRequest.current = null;
@@ -128,7 +139,14 @@ export function useBasketCalculation({ items, travel, location, maximumStores, s
   }
 
   return {
-    calculate, result: current.result, error: current.error, isLoading: current.status === "loading",
-    isPreparing, catalog: current.catalog, catalogReady: current.status === "catalogReady",
+    calculate,
+    result: current.result,
+    error: current.error,
+    isLoading: current.status === "loading",
+    isPreparing,
+    catalog: current.catalog,
+    catalogReady: current.status === "catalogReady",
+    hasCalculated,
+    needsRecalculation: hasCalculated && current.status === "idle",
   };
 }

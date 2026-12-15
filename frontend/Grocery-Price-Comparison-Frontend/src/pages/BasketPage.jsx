@@ -5,8 +5,9 @@ import { readSavedTravelOverrides } from "../features/account/userTravelSettings
 import BasketResultPanel from "../features/basket/ui/BasketResultPanel";
 import BasketRoutePanel from "../features/basket/ui/BasketRoutePanel";
 import BasketTravelSettings from "../features/basket/ui/BasketTravelSettings";
-import { getBasketDirections, getBasketStops, initialTravelSettings } from "../features/basket/model/basketTravel";
+import { getBasketStops, getTravelStartingPointProblem, initialTravelSettings } from "../features/basket/model/basketTravel";
 import { useBasketCalculation } from "../features/basket/model/useBasketCalculation";
+import { useBasketStoreSelection } from "../features/basket/model/useBasketStoreSelection";
 import { useLocationStore } from "../features/location";
 import {
   BasketEmptyState,
@@ -45,16 +46,16 @@ function BasketDraft({ items }) {
   const estimatedTotal = getBasketEstimatedTotal(basketProducts.lines);
 
   const origin = startingPoint ?? location;
-  const hasUnconfirmedAddress = addressDraft !== null && addressDraft !== (origin?.address ?? "");
-  const travelOrigin = travel.enabled && !hasUnconfirmedAddress ? origin : null;
-  const calculationBlock = travel.enabled && hasUnconfirmedAddress
-    ? "Confirm the starting address before calculating travel."
-    : null;
-  const { calculate, result, error, isLoading, isPreparing, catalog, catalogReady } = useBasketCalculation({
+  const calculationBlock = getTravelStartingPointProblem(travel, origin, addressDraft);
+  const travelOrigin = travel.enabled && !calculationBlock ? origin : null;
+  const {
+    calculate, result, error, isLoading, isPreparing, catalog, catalogReady, hasCalculated, needsRecalculation,
+  } = useBasketCalculation({
     items, travel, location: travelOrigin, maximumStores, onExclusionsChange: setExcludedProductIds,
     strictness,
   });
-  const routeStops = useMemo(() => getBasketStops(result), [result]);
+  const { selectedStore, onSelectStore } = useBasketStoreSelection(result);
+  const routeStops = useMemo(() => getBasketStops(selectedStore), [selectedStore]);
 
   const selectOrigin = useCallback((point) => {
     setStartingPoint(point);
@@ -83,6 +84,8 @@ function BasketDraft({ items }) {
         <div className="min-w-0 space-y-5">
           <BasketResultPanel
             result={result}
+            selectedStore={selectedStore}
+            onSelectStore={onSelectStore}
             resultActions={result?.id && <SaveBasketAction basketId={result.id} />}
             calculationBlock={calculationBlock}
             includeTravel={travel.enabled}
@@ -91,8 +94,11 @@ function BasketDraft({ items }) {
             catalog={catalog}
             catalogReady={catalogReady}
             error={error}
-            directions={getBasketDirections(travelOrigin, result)}
+            hasCalculated={hasCalculated}
+            needsRecalculation={needsRecalculation}
+            startingPoint={travelOrigin}
             onCalculate={() => calculate(excludedProductIds)}
+            onDisableTravel={() => setTravel((previous) => ({ ...previous, enabled: false }))}
             onExclude={(itemId) => calculate([...new Set([...excludedProductIds, itemId])])}
             bannedCount={excludedProductIds.length}
             onResetExclusions={() => calculate([])}
@@ -100,7 +106,7 @@ function BasketDraft({ items }) {
             onStrictnessChange={setStrictness}
           />
           <div className="space-y-3">
-            <h2 className="text-lg font-semibold">Basket items</h2>
+            <h2 className="text-lg font-semibold">Your basket items</h2>
             <BasketItemsList
               {...basketProducts}
               unavailableItems={items.filter(({ productId }) => !visibleIds.has(productId))}

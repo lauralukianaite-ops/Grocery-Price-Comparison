@@ -1,20 +1,31 @@
 import { LoaderCircle, Navigation, Sparkles } from "lucide-react";
+import { useId, useRef } from "react";
 import { Button, buttonVariants } from "../../../components/ui/button";
 import { Card, CardContent, CardHeader } from "../../../components/ui/card";
+import { getBasketDirections } from "../model/basketTravel";
 import BasketResultDetails from "./BasketResultDetails";
 import CopyBasketLink from "./CopyBasketLink";
 
 export default function BasketResultPanel({
-  result, resultActions, isLoading, isPreparing, catalog, catalogReady,
-  error, calculationBlock, includeTravel,
-  onCalculate, directions, onExclude, bannedCount = 0, onResetExclusions,
+  result, selectedStore = result, onSelectStore, resultActions, isLoading, isPreparing, catalog, catalogReady,
+  error, calculationBlock, includeTravel, hasCalculated, needsRecalculation,
+  onCalculate, onDisableTravel, startingPoint, onExclude, bannedCount = 0, onResetExclusions,
   strictness, onStrictnessChange,
 }) {
-  const stopCount = result?.stops?.length ?? 0;
-  const storeLabel = stopCount > 1 ? `${stopCount} stores` : result?.storeName;
-  const idleLabel = result ? "Recalculate basket" : includeTravel ? "Calculate basket" : "Calculate cheapest basket";
+  const calculationBlockId = useId();
+  const calculateButton = useRef(null);
+  const stopCount = selectedStore?.stops?.length ?? 0;
+  const routeDirections = stopCount > 0 ? getBasketDirections(startingPoint, selectedStore) : null;
+  const storeLabel = stopCount > 1 ? `${stopCount} stores` : selectedStore?.storeName;
+  const firstCalculateLabel = includeTravel ? "Calculate basket" : "Calculate cheapest basket";
+  const idleLabel = result || hasCalculated ? "Recalculate basket" : firstCalculateLabel;
   const calculateLabel = isLoading ? "Calculating…" : isPreparing ? "Preparing prices…" : idleLabel;
   const calculateDisabled = isLoading || isPreparing || Boolean(calculationBlock);
+
+  function turnOffTravel() {
+    onDisableTravel();
+    requestAnimationFrame(() => calculateButton.current?.focus());
+  }
 
   return (
     <Card className="gap-0 border-primary/25 py-0 shadow-sm" aria-busy={isLoading}>
@@ -42,17 +53,25 @@ export default function BasketResultPanel({
                 <option value="strict">Strict</option>
               </select>
             </label>
-            <a className={buttonVariants({ variant: "outline", className: "lg:hidden" })} href="#basket-trip">
-              Trip map
-            </a>
-            <Button type="button" disabled={calculateDisabled} onClick={onCalculate}>
+            {!calculationBlock && (
+              <a className={buttonVariants({ variant: "outline", className: "lg:hidden" })} href="#basket-trip">
+                Trip map
+              </a>
+            )}
+            <Button
+              ref={calculateButton}
+              type="button"
+              disabled={calculateDisabled}
+              aria-describedby={calculationBlock ? calculationBlockId : undefined}
+              onClick={onCalculate}
+            >
               {(isLoading || isPreparing) && <LoaderCircle className="animate-spin" aria-hidden="true" />}
               {calculateLabel}
             </Button>
           </div>
         )}
       </CardHeader>
-      {(isLoading || isPreparing || catalogReady || error || result || calculationBlock || bannedCount > 0) && (
+      {(isLoading || isPreparing || catalogReady || error || result || calculationBlock || needsRecalculation || bannedCount > 0) && (
         <CardContent className="space-y-4 border-t py-4">
           {isLoading && (
             <p role="status" className="text-sm text-muted-foreground">Checking current prices{includeTravel ? " and routes" : ""}…</p>
@@ -67,9 +86,39 @@ export default function BasketResultPanel({
           )}
           {catalogReady && <p role="status" className="text-sm text-muted-foreground">Basket prices are ready. Calculate your basket to continue.</p>}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-          {calculationBlock && <p role="status" className="text-sm text-muted-foreground">{calculationBlock}</p>}
-          {result && <BasketResultDetails result={result} isLoading={calculateDisabled} onExclude={onExclude} />}
-          {(bannedCount > 0 || directions || result?.id) && (
+          {needsRecalculation && (
+            <p role="status" className="text-sm text-muted-foreground">
+              Basket changed. Recalculate to compare stores again.
+            </p>
+          )}
+          {calculationBlock && (
+            <div className="space-y-2">
+              <p id={calculationBlockId} role="status" className="text-sm text-muted-foreground">{calculationBlock}</p>
+              <div className="flex flex-wrap gap-2">
+                <a className={buttonVariants({ variant: "outline", size: "sm" })} href="#basket-trip-start">
+                  Go to starting point
+                </a>
+                {onDisableTravel && (
+                  <Button type="button" variant="ghost" size="sm" onClick={turnOffTravel}>
+                    Turn off travel
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
+          {result && (
+            <BasketResultDetails
+              key={result.id}
+              result={result}
+              selectedStore={selectedStore}
+              onSelectStore={onSelectStore}
+              isLoading={calculateDisabled}
+              onExclude={onExclude}
+              showStoreComparison
+              startingPoint={startingPoint}
+            />
+          )}
+          {(bannedCount > 0 || routeDirections || result?.id) && (
             <div className="flex flex-wrap items-center gap-3">
               {result?.id && <CopyBasketLink key={result.id} basketId={result.id} />}
               {resultActions}
@@ -78,8 +127,8 @@ export default function BasketResultPanel({
                   Reset exclusions ({bannedCount})
                 </Button>
               )}
-              {directions && (
-                <a className={buttonVariants({ variant: "outline" })} href={directions} target="_blank" rel="noreferrer">
+              {routeDirections && (
+                <a className={buttonVariants({ variant: "outline" })} href={routeDirections} target="_blank" rel="noreferrer">
                   <Navigation aria-hidden="true" /> Open route in Google Maps
                 </a>
               )}
