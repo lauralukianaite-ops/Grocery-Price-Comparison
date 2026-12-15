@@ -14,12 +14,14 @@ export default function PriceReportIndicator(props) {
   return key ? <OfferReports key={key} {...props} reportKey={key} /> : null;
 }
 
-function OfferReports({ itemId, itemName, storeId, storeName, unitPrice, priceLabel, priceReportCount, reportKey, basketId }) {
+function OfferReports({
+  itemId, itemName, storeId, storeName, unitPrice, priceLabel, priceReportCount, reportKey, basketId, allowReturn = true,
+}) {
   const { pathname, search, hash, state } = useLocation();
   const navigate = useNavigate();
   const [opened, setOpened] = useState(false);
   const params = new URLSearchParams(search);
-  const returning = params.get("priceReport") === reportKey;
+  const returning = allowReturn && params.get("priceReport") === reportKey;
   const open = opened || returning;
   const history = usePriceReports({ itemId, storeId, priceReportCount, open });
   const { count } = history;

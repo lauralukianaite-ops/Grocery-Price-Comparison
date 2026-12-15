@@ -21,6 +21,50 @@ before(async () => {
 
 after(() => server?.close());
 
+test("basket responses refresh cached counts per store without letting stale or cancelled reads overwrite them", async (t) => {
+  const { priceReportHistory } = await server.ssrLoadModule("/src/features/price-reports/model/priceReportStore.js");
+  const { getBasketResult } = await server.ssrLoadModule("/src/features/basket/api/basketSnapshotApi.js");
+  const { calculateBasket } = await server.ssrLoadModule("/src/features/basket/api/basketApi.js");
+  const { getSavedBasket, recalculateSavedBasket } = await server.ssrLoadModule("/src/features/account/savedBasketsApi.js");
+  const pending = Promise.withResolvers();
+  const snapshot = (count) => ({
+    storeId: 1, rows: [{ itemId: 12, priceReportCount: count }],
+    alternatives: [{ storeId: 2, rows: [{ itemId: 12, priceReportCount: count + 1 }] }],
+  });
+  const fetch = t.mock.method(globalThis, "fetch", async (url) => {
+    if (url.endsWith("/price-reports")) return Response.json([]);
+    if (url.endsWith("/baskets/old")) return pending.promise;
+    if (url.endsWith("/baskets")) return Response.json(snapshot(0));
+    if (url.endsWith("/recalculate")) return Response.json(snapshot(4));
+    return Response.json(snapshot(2));
+  });
+  // Only previously opened offers have cache entries.
+  for (const storeId of [1, 2]) {
+    const close = priceReportHistory.watch(12, storeId);
+    close();
+  }
+  const counts = () => [1, 2].map((id) => priceReportHistory.store.getState()[`12:${id}`].count);
+  await getBasketResult("current");
+  assert.deepEqual(counts(), [2, 3]);
+  const stale = getBasketResult("old");
+  assert.deepEqual(await calculateBasket({ items: [] }), snapshot(0));
+  assert.deepEqual(counts(), [0, 1]);
+  pending.resolve(Response.json(snapshot(9)));
+  await stale;
+  assert.deepEqual(counts(), [0, 1]);
+  await getSavedBasket(7);
+  assert.deepEqual(counts(), [2, 3]);
+  await recalculateSavedBasket(7, {});
+  assert.deepEqual(counts(), [4, 5]);
+  const request = new AbortController();
+  const cancelled = getBasketResult("cancelled", request.signal);
+  request.abort();
+  await cancelled;
+  assert.deepEqual(counts(), [4, 5]);
+  const historyRequests = fetch.mock.calls.filter(({ arguments: [url] }) => url.endsWith("/price-reports"));
+  assert.equal(historyRequests.length, 2);
+});
+
 test("catalog keeps each store's count and resolves tied best offers without fetching history", async (t) => {
   const offers = [
     { storeId: 3, cost: 3, priceReportCount: 7 },

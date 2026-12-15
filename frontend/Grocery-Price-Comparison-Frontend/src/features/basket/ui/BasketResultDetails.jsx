@@ -5,6 +5,9 @@ import { Badge } from "../../../components/ui/badge";
 import { Button, buttonVariants } from "../../../components/ui/button";
 import { getProductRoute } from "../../../router/routes";
 import { formatPrice } from "../../catalog/productFormatting";
+import { priceReportKey } from "../../price-reports/model/priceReportStore";
+import PriceReportIndicator from "../../price-reports/ui/PriceReportIndicator";
+import { getBasketRowStore } from "../model/basketPriceReports";
 import { getBasketBranchDirections, getBasketRoundTripKm } from "../model/basketTravel";
 import BasketStoreComparison from "./BasketStoreComparison";
 
@@ -55,7 +58,7 @@ function BasketBranchDetails({ store, startingPoint }) {
   );
 }
 
-function BasketResultRow({ row, storeName, cheapestItemName, isLoading, onExclude }) {
+function BasketResultRow({ row, storeName, cheapestItemName, isLoading, onExclude, children }) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-background p-3">
       <div className="min-w-0 flex-1 basis-32 wrap-break-word">
@@ -69,6 +72,7 @@ function BasketResultRow({ row, storeName, cheapestItemName, isLoading, onExclud
         )}
         {row.verdict === "Exaggerated" && <Badge variant="outline" className="mt-1">Exaggerated discount</Badge>}
         {row.verdict === "False" && <Badge variant="destructive" className="mt-1">False discount</Badge>}
+        {children}
       </div>
       <span className="text-sm font-semibold">{formatPrice(row.rowTotal)}</span>
       {onExclude && (
@@ -89,22 +93,47 @@ function BasketResultRow({ row, storeName, cheapestItemName, isLoading, onExclud
   );
 }
 
-export function BasketResultRows({ rows, cheapestRows, stops, isLoading, onExclude }) {
+export function BasketResultRows({ rows, cheapestRows, stops, storeId, storeName, basketId, isLoading, onExclude }) {
   const cheapestNames = cheapestRows && new Map(cheapestRows.map((row) => [row.position, row.itemName.trim()]));
-  const stores = stops.length > 1 ? new Map(stops.map(({ storeId, storeName }) => [storeId, storeName])) : null;
+  const store = { storeId, storeName, stops };
+  const seenOffers = new Set();
 
   return (
     <ul className="space-y-2">
-      {rows.map((row) => (
-        <BasketResultRow
-          key={row.position}
-          row={row}
-          storeName={stores?.get(row.storeId)}
-          cheapestItemName={cheapestNames?.get(row.position)}
-          isLoading={isLoading}
-          onExclude={onExclude}
-        />
-      ))}
+      {rows.map((row) => {
+        const rowStore = getBasketRowStore(store, row);
+        const offer = priceReportKey(row.itemId, rowStore?.storeId);
+        // Several requested products can match one offer. Reopen just one dialog after sign-in.
+        const firstMatch = !seenOffers.has(offer);
+        seenOffers.add(offer);
+        return (
+          <BasketResultRow
+            key={row.position}
+            row={row}
+            storeName={stops.length > 1 && rowStore?.storeName}
+            cheapestItemName={cheapestNames?.get(row.position)}
+            isLoading={isLoading}
+            onExclude={onExclude}
+          >
+            {offer && (
+              <div className="mt-1 -ml-2">
+                <PriceReportIndicator
+                  key={basketId}
+                  basketId={basketId}
+                  itemId={row.itemId}
+                  itemName={row.itemName}
+                  storeId={rowStore.storeId}
+                  storeName={rowStore.storeName}
+                  unitPrice={row.unitCost}
+                  priceLabel="Basket price"
+                  priceReportCount={row.priceReportCount}
+                  allowReturn={firstMatch}
+                />
+              </div>
+            )}
+          </BasketResultRow>
+        );
+      })}
     </ul>
   );
 }
@@ -176,6 +205,9 @@ export default function BasketResultDetails({
           rows={selectedStore.rows}
           cheapestRows={isAlternative ? result.rows : undefined}
           stops={stops}
+          storeId={selectedStore.storeId}
+          storeName={selectedStore.storeName}
+          basketId={result.id}
           isLoading={isLoading}
           onExclude={isAlternative ? undefined : onExclude}
         />
