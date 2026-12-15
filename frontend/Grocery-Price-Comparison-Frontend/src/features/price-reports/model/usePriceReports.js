@@ -23,5 +23,6 @@ export function usePriceReports({ itemId, storeId, priceReportCount, open = fals
     error: enabled ? entry?.error : undefined,
     isLoading: enabled && (entry?.isLoading ?? true),
     refresh,
+    refreshAfterSubmission: () => history.refreshAfterSubmission(key),
   };
 }

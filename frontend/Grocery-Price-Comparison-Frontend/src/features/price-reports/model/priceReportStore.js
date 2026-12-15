@@ -107,7 +107,16 @@ export function createPriceReportStore(loadHistory) {
     };
   }
 
-  return { store, watch, refresh, beginCountUpdate, retainCount };
+  function refreshAfterSubmission(key) {
+    const request = active.get(key);
+    if (!request) return;
+
+    // Keep one reader until the new count arrives, even if the dialog closes first.
+    const release = watch(request.itemId, request.storeId);
+    return refresh(key).finally(release);
+  }
+
+  return { store, watch, refresh, refreshAfterSubmission, beginCountUpdate, retainCount };
 }
 
 export const priceReportHistory = createPriceReportStore(getPriceReports);

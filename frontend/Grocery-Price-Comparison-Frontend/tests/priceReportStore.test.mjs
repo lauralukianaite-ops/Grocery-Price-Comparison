@@ -35,6 +35,27 @@ test("readers of the same offer share a request until the last reader closes", (
   assert.equal(calls[0].signal.aborted, true);
 });
 
+test("a submission refresh survives closure, shares its read on reopen and retains only the count", async () => {
+  const { calls, watch, refreshAfterSubmission, entry } = setup();
+  const close = watch(12, 3);
+  calls[0].resolve([]);
+  await calls[0].promise;
+  const refresh = refreshAfterSubmission(priceReportKey(12, 3));
+  close();
+  assert.equal(calls[1].signal.aborted, false);
+  const closeAgain = watch(12, 3);
+  assert.equal(calls.length, 2);
+  closeAgain();
+  calls[1].resolve([{ storeId: 3 }]);
+  await refresh;
+  assert.equal(entry(12, 3).count, 1);
+  assert.equal(entry(12, 3).reports, undefined);
+  const closeFresh = watch(12, 3);
+  assert.equal(calls.length, 3);
+  closeFresh();
+  assert.equal(calls[2].signal.aborted, true);
+});
+
 test("history and counts stay separate by product and chain, including repeated observations", async () => {
   const { calls, watch, entry } = setup();
   const close = [watch(12, 3), watch(12, 4), watch(13, 3)];

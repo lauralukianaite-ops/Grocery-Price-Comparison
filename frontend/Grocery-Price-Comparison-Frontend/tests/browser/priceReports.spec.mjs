@@ -110,6 +110,32 @@ test("mobile submission validates cents and retries only history after a success
   await expect(button(/0 price reports for Whole milk at Maxima/)).toBeVisible();
 });
 
+test("closing after success lets the pending count refresh finish", async ({ page, shop }) => {
+  const { api, dialog, button, close, signIn } = shop;
+  await signIn();
+  await page.goto("/products");
+  await button(/3 price reports for Whole milk at Rimi/).click();
+  await expect(dialog.locator("tbody tr")).toHaveCount(3);
+
+  const pending = Promise.withResolvers();
+  await page.route("**/stores/2/price-reports", async (route) => {
+    await pending.promise;
+    await route.fallback();
+  }, { times: 1 });
+  try {
+    await dialog.getByRole("textbox").fill("1.42");
+    await button("Submit report").click();
+    await expect(dialog.getByText("Your price report was submitted.")).toBeVisible();
+    await expect(dialog.getByText(/Loading price reports/)).toBeVisible();
+    await close();
+  } finally {
+    pending.resolve();
+  }
+  await expect(button(/4 price reports for Whole milk at Rimi/)).toBeVisible();
+  expect(api.posts).toHaveLength(1);
+  expect(api.reads).toHaveLength(2);
+});
+
 test("a daily duplicate refreshes history once and blocks a second submission", async ({ page, shop }) => {
   const { api, dialog, button, signIn } = shop;
   await signIn();

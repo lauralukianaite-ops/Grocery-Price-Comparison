@@ -60,7 +60,7 @@ function OfferReports({
             itemId={Number(itemId)}
             storeId={Number(storeId)}
             returnTo={`${path}?${params}${hash}`}
-            refresh={history.refresh}
+            refresh={history.refreshAfterSubmission}
           />
         )}
       </PriceReportDialog>
