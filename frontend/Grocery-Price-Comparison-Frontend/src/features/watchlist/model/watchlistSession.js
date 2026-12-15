@@ -6,6 +6,7 @@ import {
 import { indexWatches, positiveId } from "./watchlistOffers.js";
 import { parseTargetPrice, snapshotWatch } from "./watchlistPrices.js";
 import { canSaveTarget, createAlertSettings } from "./alertSettings.js";
+import { createWatchlistAlerts } from "./watchlistAlerts.js";
 
 const idle = { loading: false, error: null };
 export const watchKey = (itemId, storeId) => `${positiveId(itemId)}:${positiveId(storeId)}`;
@@ -41,6 +42,7 @@ export function createWatchlistSession(subject) {
   const observers = { required: 0, optional: 0 };
   let connection;
   const alertSettings = createAlertSettings(() => connection, send);
+  const alerts = createWatchlistAlerts(() => connection, send);
   let generation = 0;
   let sequence = 0;
   let lastApplied = 0;
@@ -48,6 +50,12 @@ export function createWatchlistSession(subject) {
   let midnightTimer;
 
   function applyWatches(watches, mutations) {
+    const previous = store.getState().watches;
+    if (previous?.length) {
+      const currentIds = new Set(watches.map((watch) => watch.id));
+      const removed = previous.filter((watch) => !currentIds.has(watch.id));
+      if (removed.length) alerts.removeWatches(removed.map((watch) => watch.id));
+    }
     store.setState({ watches, byItem: indexWatches(watches), mutations });
   }
 
@@ -135,6 +143,7 @@ export function createWatchlistSession(subject) {
     const owner = { ...senders, controller: new AbortController(), reads: {} };
     connection = owner;
     alertSettings.reconnect();
+    alerts.reconnect();
     for (const mode of ["required", "optional"]) {
       if (store.getState()[mode].loading) {
         if (observers[mode]) refresh(mode);
@@ -152,6 +161,7 @@ export function createWatchlistSession(subject) {
     connection?.controller.abort();
     connection = undefined;
     alertSettings.dispose();
+    alerts.dispose();
     store.setState(initialState(), true);
   }
 
@@ -258,7 +268,7 @@ export function createWatchlistSession(subject) {
   }
 
   return {
-    subject, store, connect, dispose, observe, alertSettings,
+    subject, store, connect, dispose, observe, alertSettings, alerts,
     refresh: { optional: () => refresh("optional"), required: () => refresh("required") },
     add, update,
     clearTarget: (watch) => update(watch, null),

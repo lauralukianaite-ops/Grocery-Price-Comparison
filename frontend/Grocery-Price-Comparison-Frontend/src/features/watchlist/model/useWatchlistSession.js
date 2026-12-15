@@ -69,3 +69,46 @@ export function useAlertSettings({ optional = false } = {}) {
     save: alertSettings.save,
   };
 }
+
+export function useWatchlistAlerts({ optional = false } = {}) {
+  const session = useContext(WatchlistContext);
+  const { subject, alerts } = session;
+  const mode = optional ? "optional" : "required";
+  const state = useStore(alerts.store);
+  const watches = useStore(session.store, (value) => optional ? undefined : value.watches);
+  const watchError = useStore(session.store, (value) => optional ? null : value.required.error);
+
+  useLayoutEffect(() => {
+    if (subject) return alerts.observe(mode);
+  }, [alerts, subject, mode]);
+  // Only the inbox needs product links. History stays usable if this lookup fails.
+  useLayoutEffect(() => {
+    if (!optional) return session.observe("required");
+  }, [session, optional]);
+
+  const events = useMemo(() => {
+    if (optional || !state.alerts) return state.alerts;
+    const products = new Map(watches?.map(({ id, itemId }) => [id, itemId]));
+    return state.alerts.map((alert) => ({
+      ...alert, itemId: products.get(alert.watchlistItemId) ?? null,
+    }));
+  }, [optional, state.alerts, watches]);
+  const error = state.errors[mode] ?? (optional ? state.errors.required : null);
+  return {
+    subject,
+    alerts: events,
+    unreadCount: state.unreadCount,
+    isLoading: Boolean(subject && !events && !error),
+    isRefreshing: state.loading && Boolean(events),
+    isStale: Boolean(events && (error || state.unconfirmed)),
+    error,
+    refresh: alerts.refresh[mode],
+    watchError,
+    refreshWatches: session.refresh.required,
+    pending: state.pending,
+    mutationError: state.mutationError,
+    unconfirmed: state.unconfirmed,
+    markRead: alerts.markRead,
+    markAllRead: alerts.markAllRead,
+  };
+}
