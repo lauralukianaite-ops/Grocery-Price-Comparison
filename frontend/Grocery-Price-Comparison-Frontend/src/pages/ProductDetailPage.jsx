@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, Clock3, Store } from "lucide-react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { Badge } from "../components/ui/badge";
 import { buttonVariants } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
@@ -18,6 +18,7 @@ import SimilarProducts from "../features/catalog/ui/SimilarProducts";
 import ProductPriceHistory from "../features/catalog/ui/ProductPriceHistory";
 import { getProductsByIds } from "../features/catalog/api/catalogApi";
 import { getDiscountFlagLabel, useDiscountChecks } from "../features/catalog/model/useDiscountChecks";
+import { useProductWithReportCounts } from "../features/catalog/model/useProductWithReportCounts";
 import DiscountCheckNotice from "../features/catalog/ui/DiscountCheckNotice";
 import OfferPriceReports from "../features/catalog/ui/OfferPriceReports";
 
@@ -55,12 +56,19 @@ function StoreOfferCard({ product, offer, discountFlag }) {
 
 export default function ProductDetailPage() {
   const { productId } = useParams();
-  const { state } = useLocation();
+  const navigate = useNavigate();
+  const { pathname, search, hash, state } = useLocation();
   const initialProduct = resolveProduct(productId, state?.product);
+  const snapshot = useProductWithReportCounts(initialProduct === state?.product ? initialProduct : null);
   const canLoad = /^\d+$/.test(productId) && Number(productId) > 0 && Number(productId) <= 2147483647;
   const [request, setRequest] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const requestKey = `${productId}:${attempt}`;
+
+  useEffect(() => {
+    if (!snapshot || snapshot === state.product) return;
+    navigate({ pathname, search, hash }, { replace: true, state: { ...state, product: snapshot } });
+  }, [navigate, pathname, search, hash, state, snapshot]);
 
   useEffect(() => {
     if (initialProduct || !canLoad) return;

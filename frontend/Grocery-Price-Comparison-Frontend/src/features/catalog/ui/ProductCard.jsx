@@ -1,6 +1,5 @@
 import { Clock3, Store } from "lucide-react";
 import { Link } from "react-router-dom";
-import { useStore } from "zustand";
 import { getProductRoute } from "../../../router/routes";
 import { Badge } from "../../../components/ui/badge";
 import {
@@ -13,24 +12,13 @@ import {
 import { formatPrice, formatUpdatedAt } from "../productFormatting";
 import { getDiscountPercentage, getProductDiscountPercentage } from "../catalogProducts";
 import { getDiscountFlagLabel } from "../model/useDiscountChecks";
-import { priceReportHistory, priceReportKey } from "../../price-reports/model/priceReportStore";
+import { useProductWithReportCounts } from "../model/useProductWithReportCounts";
 import OfferPriceReports from "./OfferPriceReports";
 import ProductVisual from "./ProductVisual";
 
-// Product details can reuse the link's snapshot even after a browser reload.
-function useProductLinkState(product) {
-  const key = priceReportKey(product.id, product.bestOffer?.storeId);
-  const count = useStore(priceReportHistory.store, (state) => state[key]?.count);
-  if (count == null || count === product.bestOffer?.priceReportCount) return { product };
-
-  const bestOffer = { ...product.bestOffer, priceReportCount: count };
-  const offers = product.offers.map((offer) => offer.storeId === bestOffer.storeId ? bestOffer : offer);
-  return { product: { ...product, bestOffer, offers } };
-}
-
 export default function ProductCard({ product, actions, discountCheck }) {
   const { bestOffer } = product;
-  const linkState = useProductLinkState(product);
+  const linkProduct = useProductWithReportCounts(product);
   const hasDiscount = getDiscountPercentage(bestOffer) > 0;
   const discountPercentage = getProductDiscountPercentage(product);
   const flags = discountCheck.flags;
@@ -43,7 +31,7 @@ export default function ProductCard({ product, actions, discountCheck }) {
       <Link
         className="block flex-1 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         to={getProductRoute(product.id)}
-        state={linkState}
+        state={{ product: linkProduct }}
         aria-label={`View ${product.name}`}
       >
         <ProductVisual product={product} />

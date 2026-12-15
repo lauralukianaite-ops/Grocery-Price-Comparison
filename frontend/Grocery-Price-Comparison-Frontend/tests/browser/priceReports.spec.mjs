@@ -136,6 +136,39 @@ test("closing after success lets the pending count refresh finish", async ({ pag
   expect(api.reads).toHaveLength(2);
 });
 
+test("reports submitted from product details survive reload for each store without an extra history entry", async ({ page, shop }) => {
+  const { api, dialog, button, close, signIn } = shop;
+  await signIn();
+  await page.goto("/products");
+  await page.getByRole("link", { name: "View Whole milk" }).click();
+  await expect(page).toHaveURL("/products/12");
+
+  for (const [offer, price, count] of [
+    [/0 price reports for Whole milk at Maxima/, "1.55", 1],
+    [/3 price reports for Whole milk at Rimi/, "1.38", 4],
+  ]) {
+    await button(offer).click();
+    await expect(dialog.locator("tbody tr")).toHaveCount(count - 1);
+    await dialog.getByRole("textbox").fill(price);
+    await button("Submit report").click();
+    await expect(dialog.getByText("Your price report was submitted.")).toBeVisible();
+    await expect(dialog.locator("tbody tr")).toHaveCount(count);
+    await close();
+  }
+  const maxima = button(/1 price report for Whole milk at Maxima/);
+  const rimi = button(/4 price reports for Whole milk at Rimi/);
+  await expect(maxima).toBeVisible();
+  await expect(rimi).toBeVisible();
+  const reads = api.reads.length;
+  await page.reload();
+  await expect(maxima).toBeVisible();
+  await expect(rimi).toBeVisible();
+  expect(api.reads).toHaveLength(reads);
+  expect(api.posts).toHaveLength(2);
+  await page.goBack();
+  await expect(page).toHaveURL("/products");
+});
+
 test("a daily duplicate refreshes history once and blocks a second submission", async ({ page, shop }) => {
   const { api, dialog, button, signIn } = shop;
   await signIn();
