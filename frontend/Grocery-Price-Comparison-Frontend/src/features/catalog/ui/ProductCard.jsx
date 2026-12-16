@@ -9,22 +9,22 @@ import {
   CardHeader,
   CardTitle,
 } from "../../../components/ui/card";
-import { formatDiscountVerdict, formatPrice, formatUpdatedAt } from "../productFormatting";
+import { formatDiscountPercentage, formatPrice, formatUpdatedAt } from "../productFormatting";
 import { getDiscountPercentage, getProductDiscountPercentage } from "../catalogProducts";
 import { useProductWithReportCounts } from "../model/useProductWithReportCounts";
+import DiscountVerdictBadge from "./DiscountVerdictBadge";
 import OfferPriceReports from "./OfferPriceReports";
 import ProductVisual from "./ProductVisual";
 
 export default function ProductCard({ product, actions, discountCheck }) {
   const { bestOffer } = product;
   const linkProduct = useProductWithReportCounts(product);
-  const hasDiscount = getDiscountPercentage(bestOffer) > 0;
-  const discountPercentage = getProductDiscountPercentage(product);
-  const flags = discountCheck.flags;
-  const discountFlag = flags.find(({ storeId }) => storeId === bestOffer?.storeId)
-    ?? flags.find(({ verdict }) => verdict === "False")
-    ?? flags[0];
-  const discountLabel = formatDiscountVerdict(discountFlag?.verdict);
+  const bestPercentage = getDiscountPercentage(bestOffer);
+  const flags = [...discountCheck.flags].sort((a, b) =>
+    Number(b.storeId === bestOffer?.storeId) - Number(a.storeId === bestOffer?.storeId));
+  const bestChecked = flags.some((flag) => flag.storeId === bestOffer?.storeId);
+  const showSummary = flags.length === 0;
+  const advertised = showSummary ? getProductDiscountPercentage(product) : bestPercentage;
 
   return (
     <Card className="flex h-full flex-col gap-0 p-2 transition-shadow hover:shadow-md">
@@ -35,28 +35,12 @@ export default function ProductCard({ product, actions, discountCheck }) {
         aria-label={`View ${product.name}`}
       >
         <ProductVisual product={product} />
-        <CardHeader className="gap-2 px-3 pt-4 pb-3">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <CardTitle className="line-clamp-2 text-[0.98rem]">
-                {product.name}
-              </CardTitle>
-              <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
-                <Clock3 className="size-3" aria-hidden="true" />
-                {formatUpdatedAt(product.lastUpdated)}
-              </p>
-            </div>
-            {discountPercentage > 0 && !discountLabel && (
-              <Badge variant="outline" className="shrink-0">
-                Advertised {product.offers.length > 1 ? "up to " : ""}−{Math.round(discountPercentage)}%
-              </Badge>
-            )}
-          </div>
-          {discountLabel && (
-            <p className="text-xs font-medium text-destructive">
-              {discountLabel} at {discountFlag.storeName}
-            </p>
-          )}
+        <CardHeader className="gap-1 px-3 pt-4 pb-3">
+          <CardTitle className="line-clamp-2 text-[0.98rem]">{product.name}</CardTitle>
+          <p className="flex items-center gap-1 text-xs text-muted-foreground">
+            <Clock3 className="size-3" aria-hidden="true" />
+            {formatUpdatedAt(product.lastUpdated)}
+          </p>
         </CardHeader>
         <CardContent className="px-3 pb-2">
           <div className="flex items-end justify-between gap-3">
@@ -66,15 +50,15 @@ export default function ProductCard({ product, actions, discountCheck }) {
                 <span className="text-xl font-semibold tracking-tight">
                   {bestOffer ? formatPrice(bestOffer.cost) : "—"}
                 </span>
-                {hasDiscount && (
+                {bestPercentage > 0 && (
                   <span className="text-xs text-muted-foreground line-through">
                     {formatPrice(bestOffer.retailCost)}
                   </span>
                 )}
               </div>
             </div>
-            <div className="text-right text-xs text-muted-foreground">
-              <p className="font-medium text-foreground">
+            <div className="min-w-0 text-right text-xs text-muted-foreground">
+              <p className="font-medium wrap-anywhere text-foreground">
                 {bestOffer?.storeName ?? "No prices yet"}
               </p>
               <p className="mt-1 flex items-center justify-end gap-1">
@@ -87,6 +71,21 @@ export default function ProductCard({ product, actions, discountCheck }) {
         </CardContent>
       </Link>
       <CardFooter className="flex-col items-start gap-2 border-0 bg-transparent p-3 pt-0">
+        {!bestChecked && advertised > 0 && (
+          <Badge variant="outline" className="h-auto max-w-full whitespace-normal wrap-anywhere">
+            Advertised {showSummary && product.offers.length > 1 ? "up to " : ""}
+            {formatDiscountPercentage(advertised)}
+            {!showSummary && ` at ${bestOffer.storeName}`}
+          </Badge>
+        )}
+        {flags.map((flag) => (
+          <DiscountVerdictBadge
+            key={flag.storeId}
+            verdict={flag.verdict}
+            storeName={flag.storeName}
+            percentage={getDiscountPercentage(flag)}
+          />
+        ))}
         <OfferPriceReports product={product} offer={bestOffer} />
         {actions}
       </CardFooter>

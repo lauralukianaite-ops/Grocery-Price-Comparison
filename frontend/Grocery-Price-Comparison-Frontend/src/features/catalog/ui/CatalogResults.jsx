@@ -21,7 +21,7 @@ export default function CatalogResults({
   onClearSearchAndFilters,
   renderProductActions,
 }) {
-  const checks = useDiscountChecks(error || isLoading ? [] : items);
+  const checks = useDiscountChecks(error || isLoading ? [] : items, { includeGenuine: true });
 
   if (isLoading) {
     return <ProductGridSkeleton />;

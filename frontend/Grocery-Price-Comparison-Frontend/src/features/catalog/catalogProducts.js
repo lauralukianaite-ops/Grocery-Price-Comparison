@@ -29,18 +29,19 @@ export function getDiscountCheckBatch(products) {
   return { productsById, idsKey: ids.join(","), offersKey: JSON.stringify(offers) };
 }
 
-export function getVisibleDiscountFlags(product, flags) {
-  return flags.filter(
-    (flag) =>
-      (flag?.verdict === "False" || flag?.verdict === "Exaggerated") &&
-      product.offers.some(
-        (offer) =>
-          canCheckDiscount(offer) &&
-          offer.storeId === flag.storeId &&
-          offer.cost === flag.cost &&
-          offer.retailCost === flag.retailCost,
-      ),
-  );
+export function getVisibleDiscountFlags(product, flags, { includeGenuine = false } = {}) {
+  const visible = [];
+  for (const offer of product.offers) {
+    if (!canCheckDiscount(offer)) continue;
+    const matches = flags.filter((flag) =>
+      flag?.storeId === offer.storeId && flag.cost === offer.cost && flag.retailCost === offer.retailCost);
+    // Keep a warning if the response contains conflicting verdicts for the same offer.
+    const flag = matches.find((item) => item.verdict === "False")
+      ?? matches.find((item) => item.verdict === "Exaggerated")
+      ?? (includeGenuine && matches.find((item) => item.verdict === "Real"));
+    if (flag) visible.push(flag);
+  }
+  return visible;
 }
 
 export function getBestOffer(offers) {

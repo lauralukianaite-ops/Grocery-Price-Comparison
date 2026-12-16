@@ -4,7 +4,7 @@ import { getDiscountCheckBatch, getVisibleDiscountFlags } from "../catalogProduc
 
 const noFlags = [];
 
-export function useDiscountChecks(products) {
+export function useDiscountChecks(products, options) {
   const [request, setRequest] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const { productsById, idsKey, offersKey } = useMemo(() => getDiscountCheckBatch(products), [products]);
@@ -38,7 +38,7 @@ export function useDiscountChecks(products) {
 
     const result = current.result[id];
     if (!Array.isArray(result)) return { status: "unavailable", flags: noFlags };
-    return { status: "ready", flags: getVisibleDiscountFlags(product, result) };
+    return { status: "ready", flags: getVisibleDiscountFlags(product, result, options) };
   }
 
   const unavailable = status === "unavailable" ||

@@ -7,7 +7,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "../../../components/ui/popover";
-import { formatDiscountVerdict } from "../productFormatting";
+import { formatDiscountPercentage, formatDiscountVerdict } from "../productFormatting";
 
 const presentations = {
   Real: {
@@ -28,7 +28,7 @@ const presentations = {
 };
 
 // The badge opens a popover, so place it outside product links and other buttons.
-export default function DiscountVerdictBadge({ verdict, storeName }) {
+export default function DiscountVerdictBadge({ verdict, storeName, percentage }) {
   const label = formatDiscountVerdict(verdict);
   if (!label) return null;
 
@@ -42,7 +42,12 @@ export default function DiscountVerdictBadge({ verdict, storeName }) {
         className={`h-auto min-h-7 max-w-full cursor-help gap-1.5 whitespace-normal text-left ${colors}`}
       >
         <Icon aria-hidden="true" className="shrink-0" />
-        <span className="min-w-0 text-xs font-medium wrap-anywhere">{title}</span>
+        <span className="min-w-0 text-xs font-medium wrap-anywhere">
+          {title}
+          {verdict === "Real" && percentage > 0 && (
+            <span className="whitespace-nowrap"> {formatDiscountPercentage(percentage)}</span>
+          )}
+        </span>
       </Badge>
       <PopoverContent className="max-w-[calc(100vw-2rem)] gap-1 p-3 dark:bg-neutral-900 dark:text-neutral-50">
         <PopoverTitle className="wrap-anywhere">{title}</PopoverTitle>

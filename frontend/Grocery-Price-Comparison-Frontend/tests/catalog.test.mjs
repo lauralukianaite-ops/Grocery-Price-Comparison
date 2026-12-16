@@ -155,6 +155,19 @@ test("discount batches ignore ordering, duplicate IDs, report counts and undisco
   assert.equal(milk.offers[0], offer);
 });
 
+test("card checks accept matching genuine discounts and prefer warnings for conflicting verdicts", () => {
+  const offer = { storeId: 1, cost: 4, retailCost: 5 };
+  const product = { offers: [offer] };
+  const real = { ...offer, verdict: "Real" };
+  const warning = { ...offer, verdict: "False" };
+  const options = { includeGenuine: true };
+  assert.deepEqual(getVisibleDiscountFlags(product, [real], options), [real]);
+  assert.deepEqual(getVisibleDiscountFlags(product, [real, warning], options), [warning]);
+  assert.deepEqual(getVisibleDiscountFlags(product, [
+    { ...real, storeId: 2 }, { ...real, cost: 3 }, { ...real, retailCost: 6 }, { ...real, verdict: "Unknown" },
+  ], options), []);
+});
+
 test("discount warnings only describe visible offers at the displayed prices", () => {
   const offer = { storeId: 2, cost: 6, retailCost: 8 };
   const visibleFlag = { ...offer, verdict: "Exaggerated" };
