@@ -8,6 +8,7 @@ import { build } from "vite";
 
 const origin = "https://app.example.test";
 const expired = "Your session has expired. Sign in again to continue.";
+const credentialsRejected = "This email may not be registered, or the password may be incorrect.";
 const saved = "/account/saved-baskets?from=account#result";
 const mock = fileURLToPath(new URL("./auth0.mjs", import.meta.url));
 const assets = new Map();
@@ -239,6 +240,27 @@ test("signup errors stay local and a failed login after creation offers sign-in 
   assert.equal(authRequests.length, 3);
 });
 
+test("a rejected email sign-in offers signup with the email retained and the password cleared", async (t) => {
+  const { page, see, button, authRequests } = await open(t, "/sign-in", {
+    "/co/authenticate": { status: 403, json: { error: "access_denied", error_description: "Wrong email or password." } },
+  }, (appOrigin) => {
+    if (location.origin === appOrigin) sessionStorage.setItem("mock.signedOut", "true");
+  });
+  const email = page.getByLabel("Email address");
+  const password = page.getByLabel("Password", { exact: true });
+  await email.fill("new@example.test");
+  await password.fill("not-the-password");
+  await button("Sign in").click();
+  await see(credentialsRejected);
+  assert.equal(await page.getByText("New to Pricebasket?").count(), 0);
+  await button("Create an account").click();
+  await see("Create your account");
+  assert.equal(await email.inputValue(), "new@example.test");
+  assert.equal(await password.inputValue(), "");
+  assert.equal(await page.getByRole("alert").count(), 0);
+  assert.deepEqual(authRequests.map(({ path }) => path), ["/co/authenticate"]);
+});
+
 test("a password rejection stays on the form and a second 401 stops at the original URL", async (t) => {
   const { page, see, button, count } = await open(t, saved, { "GET /saved-baskets": 401 });
   await see(expired);
@@ -246,7 +268,7 @@ test("a password rejection stays on the form and a second 401 stops at the origi
   const password = page.getByLabel("Password", { exact: true });
   await password.fill("wrong-password");
   await button("Sign in").click();
-  await see("Sign-in was declined. Check your email and password or continue on Auth0.");
+  await see(credentialsRejected);
   assert.equal(page.url(), origin + "/sign-in");
   assert.equal(await password.inputValue(), "");
   assert.equal(count("GET /saved-baskets"), 1);
