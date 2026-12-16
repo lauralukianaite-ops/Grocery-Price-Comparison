@@ -18,16 +18,17 @@ import { signInRecovery } from "../features/account/signInRecovery";
 import { checkSignupPassword, minimumCharacters } from "../features/account/signupPassword";
 import { APP_ROUTES } from "../router/routes";
 
-function passwordErrorMessage(error) {
+function passwordSignInFeedback(error) {
   const code = error?.code ?? error?.error;
-  if (["invalid_user_password", "wrong_email_or_password"].includes(code)) {
-    return "The email or password is incorrect.";
+  // Auth0 doesn't distinguish an unknown email from a wrong password here.
+  if (["invalid_user_password", "wrong_email_or_password", "access_denied", "invalid_grant"].includes(code)) {
+    return {
+      error: "This email may not be registered, or the password may be incorrect.",
+      offerSignup: true,
+    };
   }
-  if (code === "access_denied" || code === "invalid_grant") {
-    return "Sign-in was declined. Check your email and password or continue on Auth0.";
-  }
-  if (code === "too_many_attempts") return "Too many sign-in attempts. Please try again later.";
-  return "Could not sign in with email. Please try again or continue on Auth0.";
+  if (code === "too_many_attempts") return { error: "Too many sign-in attempts. Please try again later." };
+  return { error: "Could not sign in with email. Please try again or continue on Auth0." };
 }
 
 function signUpErrorMessage(error) {
@@ -148,7 +149,7 @@ export default function SignInPage() {
       if (accountCreated) {
         setFeedback({ message: "Account created. Automatic sign-in failed. If you received a verification email, follow its link before signing in." });
       } else {
-        setFeedback({ error: creatingAccount ? signUpErrorMessage(failure) : passwordErrorMessage(failure) });
+        setFeedback(creatingAccount ? { error: signUpErrorMessage(failure) } : passwordSignInFeedback(failure));
       }
     } finally {
       setPendingAction(null);
@@ -185,6 +186,18 @@ export default function SignInPage() {
       setPendingAction(null);
     }
   }
+
+  const switchModeButton = (
+    <Button
+      type="button"
+      variant="link"
+      className="h-auto p-0"
+      disabled={Boolean(pendingAction)}
+      onClick={switchMode}
+    >
+      {creatingAccount ? "Sign in" : "Create an account"}
+    </Button>
+  );
 
   return (
     <main id="main-content" tabIndex={-1} className="bg-muted/40 px-4 py-10 sm:px-6 sm:py-16">
@@ -225,6 +238,7 @@ export default function SignInPage() {
                         id="sign-in-email"
                         name="email"
                         type="email"
+                        onChange={() => { if (feedback?.offerSignup) setFeedback({}); }}
                         autoComplete="username"
                         autoCapitalize="none"
                         required
@@ -304,9 +318,12 @@ export default function SignInPage() {
                   <div className="space-y-1">
                     <p role="alert" className="text-sm text-destructive">{formError}</p>
                     {!creatingAccount && (
-                      <Button type="button" variant="link" className="h-auto p-0" onClick={() => startHostedSignIn({})}>
-                        Continue on Auth0
-                      </Button>
+                      <div className="flex flex-wrap gap-x-4 gap-y-1">
+                        {feedback?.offerSignup && switchModeButton}
+                        <Button type="button" variant="link" className="h-auto p-0" onClick={() => startHostedSignIn({})}>
+                          Continue on Auth0
+                        </Button>
+                      </div>
                     )}
                   </div>
                 )}
@@ -319,18 +336,12 @@ export default function SignInPage() {
                 >
                   Continue with Google
                 </Button>
-                <div className="flex flex-wrap items-baseline justify-center gap-1 border-t pt-3">
-                  <span>{creatingAccount ? "Already have an account?" : "New to Pricebasket?"}</span>
-                  <Button
-                    type="button"
-                    variant="link"
-                    className="h-auto p-0"
-                    disabled={Boolean(pendingAction)}
-                    onClick={switchMode}
-                  >
-                    {creatingAccount ? "Sign in" : "Create an account"}
-                  </Button>
-                </div>
+                {!feedback?.offerSignup && (
+                  <div className="flex flex-wrap items-baseline justify-center gap-1 border-t pt-3">
+                    <span>{creatingAccount ? "Already have an account?" : "New to Pricebasket?"}</span>
+                    {switchModeButton}
+                  </div>
+                )}
               </div>
             ) : (
               <p role="status" className="text-muted-foreground">Sign-in is unavailable in this environment.</p>
