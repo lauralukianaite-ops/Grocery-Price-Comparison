@@ -28,7 +28,7 @@ function passwordSignInFeedback(error) {
     };
   }
   if (code === "too_many_attempts") return { error: "Too many sign-in attempts. Please try again later." };
-  return { error: "Could not sign in with email. Please try again or continue on Auth0." };
+  return { error: "Could not sign in with email. Please try again." };
 }
 
 function signUpErrorMessage(error) {
@@ -167,19 +167,19 @@ export default function SignInPage() {
       await requestPasswordReset(client, email.value.trim());
       setFeedback({ message: "If an account exists for that email, you’ll receive a reset link." });
     } catch {
-      setFeedback({ error: "Could not request a reset link. Please try again or continue on Auth0." });
+      setFeedback({ error: "Could not request a reset link. Please try again." });
     } finally {
       setPendingAction(null);
     }
   }
 
-  async function startHostedSignIn(authorizationParams) {
+  async function signInWithGoogle() {
     setPendingAction("Opening sign-in…");
     setFeedback({});
     try {
-      await beginSignIn({
-        authorizationParams: reauthenticate ? { ...authorizationParams, prompt: "login" } : authorizationParams,
-      });
+      const authorizationParams = { connection: "google-oauth2" };
+      if (reauthenticate) authorizationParams.prompt = "login";
+      await beginSignIn({ authorizationParams });
     } catch {
       setFeedback({ error: "Could not open sign-in. Please try again." });
     } finally {
@@ -317,14 +317,7 @@ export default function SignInPage() {
                 {formError && (
                   <div className="space-y-1">
                     <p role="alert" className="text-sm text-destructive">{formError}</p>
-                    {!creatingAccount && (
-                      <div className="flex flex-wrap gap-x-4 gap-y-1">
-                        {feedback?.offerSignup && switchModeButton}
-                        <Button type="button" variant="link" className="h-auto p-0" onClick={() => startHostedSignIn({})}>
-                          Continue on Auth0
-                        </Button>
-                      </div>
-                    )}
+                    {feedback?.offerSignup && switchModeButton}
                   </div>
                 )}
                 <Button
@@ -332,7 +325,7 @@ export default function SignInPage() {
                   variant="outline"
                   className="h-11 w-full"
                   disabled={Boolean(pendingAction)}
-                  onClick={() => startHostedSignIn({ connection: "google-oauth2" })}
+                  onClick={signInWithGoogle}
                 >
                   Continue with Google
                 </Button>
