@@ -15,7 +15,11 @@ export const DEFAULT_CATALOG_STATE = Object.freeze({
   ...DEFAULT_CATALOG_FILTERS,
 });
 
-const SUPPORTED_SORTS = new Set(CATALOG_SORT_OPTIONS.map(({ value }) => value));
+export function getCatalogSort(query, requestedSort) {
+  const option = CATALOG_SORT_OPTIONS.find(({ value }) => value === requestedSort);
+  if (option && (!option.requiresSearch || query.trim())) return option.value;
+  return query.trim() ? "relevance" : DEFAULT_CATALOG_STATE.sort;
+}
 
 function parsePage(value) {
   const page = Number(value);
@@ -35,14 +39,14 @@ export function parseSelectedStores(value = "") {
 }
 
 export function parseCatalogSearchParams(searchParams) {
-  const requestedSort = searchParams.get("sort");
+  const query = searchParams.get("q") ?? "";
 
   return {
     page: parsePage(searchParams.get("page")),
-    query: searchParams.get("q") ?? "",
+    query,
     store: searchParams.get("store") ?? "",
     storeIds: parseSelectedStores(searchParams.get("stores") ?? "").join(","),
-    sort: SUPPORTED_SORTS.has(requestedSort) ? requestedSort : DEFAULT_CATALOG_STATE.sort,
+    sort: getCatalogSort(query, searchParams.get("sort")),
     minPrice: parsePrice(searchParams.get("minPrice")),
     maxPrice: parsePrice(searchParams.get("maxPrice")),
     discountedOnly: searchParams.get("deals") === "1",
@@ -55,7 +59,7 @@ export function buildCatalogSearchParams(currentSearchParams, catalogState) {
     q: catalogState.query,
     store: catalogState.store.trim(),
     stores: catalogState.storeIds,
-    sort: catalogState.sort === DEFAULT_CATALOG_STATE.sort ? "" : catalogState.sort,
+    sort: catalogState.sort === getCatalogSort(catalogState.query) ? "" : catalogState.sort,
     page: catalogState.page === DEFAULT_CATALOG_STATE.page ? "" : String(catalogState.page),
     minPrice: catalogState.minPrice,
     maxPrice: catalogState.maxPrice,

@@ -28,6 +28,30 @@ test("catalog opens with the highest discount unless a sort is selected", () => 
   assert.equal(buildCatalogSearchParams(emptyUrl, alphabeticalState).get("sort"), "name");
 });
 
+test("relevance is the default only for nonblank searches", () => {
+  for (const [parameters, expectedSort] of [
+    ["q=milk", "relevance"],
+    ["q=milk&sort=relevance", "relevance"],
+    ["q=milk&sort=invalid", "relevance"],
+    ["q=+++&sort=relevance", "discount-high"],
+    ["sort=relevance", "discount-high"],
+  ]) {
+    const url = new URLSearchParams(parameters);
+    const state = parseCatalogSearchParams(url);
+    assert.equal(state.sort, expectedSort, parameters);
+    const canonical = buildCatalogSearchParams(url, state);
+    assert.equal(canonical.has("sort"), false);
+    assert.deepEqual(parseCatalogSearchParams(canonical), state);
+  }
+});
+
+test("highest discount remains an explicit override in search links", () => {
+  const url = new URLSearchParams("q=milk&sort=discount-high");
+  const state = parseCatalogSearchParams(url);
+  assert.equal(state.sort, "discount-high");
+  assert.equal(buildCatalogSearchParams(url, state).get("sort"), "discount-high");
+});
+
 test("filters and descending name sorting round-trip through shareable URLs", () => {
   const parameters = new URLSearchParams({
     q: "milk",
@@ -87,6 +111,7 @@ test("all sorting directions use current offers and stable ordering", () => {
     { id: 4, name: "Banana", offers: [{ cost: 2, retailCost: null }] },
   ].map((product) => ({ ...product, bestOffer: getBestOffer(product.offers) }));
   const expectedOrders = [
+    ["relevance", [1, 2, 3, 4]],
     ["discount-high", [2, 1, 4, 3]],
     ["discount-low", [4, 1, 2, 3]],
     ["price-low", [2, 4, 1, 3]],

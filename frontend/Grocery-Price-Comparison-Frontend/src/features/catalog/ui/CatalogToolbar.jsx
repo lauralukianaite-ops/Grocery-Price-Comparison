@@ -19,7 +19,8 @@ export default function CatalogToolbar({
   onSortChange,
 }) {
   const sortLabelId = useId();
-  const selectedSortLabel = CATALOG_SORT_OPTIONS.find((option) => option.value === sort)?.label;
+  const sortOptions = CATALOG_SORT_OPTIONS.filter((option) => !option.requiresSearch || query.trim());
+  const selectedSortLabel = sortOptions.find((option) => option.value === sort)?.label;
   const productLabel = totalCount === 1 ? "product" : "products";
   const resultsLabel = isLoading
     ? "Finding products…"
@@ -54,7 +55,7 @@ export default function CatalogToolbar({
               <SelectValue>{selectedSortLabel}</SelectValue>
             </SelectTrigger>
             <SelectContent align="end">
-              {CATALOG_SORT_OPTIONS.map((option) => (
+              {sortOptions.map((option) => (
                 <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
               ))}
             </SelectContent>

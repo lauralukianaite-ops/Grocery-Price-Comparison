@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import {
   buildCatalogSearchParams,
   DEFAULT_CATALOG_FILTERS,
-  DEFAULT_CATALOG_STATE,
+  getCatalogSort,
   parseCatalogSearchParams,
 } from "../catalogSearchParams";
 import { CATALOG_PAGE_SIZE } from "../catalogConstants";
@@ -13,7 +13,7 @@ import { useStores } from "./useStores";
 export function useCatalogPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const catalogState = parseCatalogSearchParams(searchParams);
-  const { page, sort, store, storeIds, minPrice, maxPrice, discountedOnly } = catalogState;
+  const { page, store, storeIds, minPrice, maxPrice, discountedOnly } = catalogState;
   const storeRequest = useStores();
   const { items, totalCount, isLoading, error, retry } = useProducts({
     ...catalogState,
@@ -53,10 +53,12 @@ export function useCatalogPage() {
 
   function updateCatalogState(updates, navigationOptions) {
     setSearchParams(
-      (currentSearchParams) => buildCatalogSearchParams(currentSearchParams, {
-        ...parseCatalogSearchParams(currentSearchParams),
-        ...updates,
-      }),
+      (currentSearchParams) => {
+        const state = { ...parseCatalogSearchParams(currentSearchParams), ...updates };
+        // Only a sort explicitly chosen in the URL should carry over to a new query.
+        state.sort = getCatalogSort(state.query, updates.sort ?? currentSearchParams.get("sort"));
+        return buildCatalogSearchParams(currentSearchParams, state);
+      },
       navigationOptions,
     );
   }
@@ -80,7 +82,7 @@ export function useCatalogPage() {
   }
 
   function clearSearchAndFilters() {
-    updateCatalogState({ ...DEFAULT_CATALOG_STATE, sort });
+    updateCatalogState({ ...DEFAULT_CATALOG_FILTERS, query: "", page: 1 });
   }
 
   function changePage(nextPage) {
