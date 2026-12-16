@@ -12,6 +12,7 @@ import {
   getProductDiscountPercentage,
   getVisibleDiscountFlags,
 } from "../src/features/catalog/catalogProducts.js";
+import { formatDiscountVerdict } from "../src/features/catalog/productFormatting.js";
 import { getSeededProducts, getSeededStores } from "../src/features/catalog/seededProducts.js";
 
 test("catalog opens with the highest discount unless a sort is selected", () => {
@@ -115,6 +116,15 @@ test("the cheapest offer uses store ID to break price ties without changing the 
   assert.equal(getBestOffer(offers).storeId, 1);
   assert.deepEqual(offers, original);
   assert.equal(getBestOffer([]), null);
+});
+
+test("discount labels match each backend verdict and omit unknown values", () => {
+  assert.equal(formatDiscountVerdict("Real"), "Genuine discount");
+  assert.equal(formatDiscountVerdict("Exaggerated"), "Exaggerated discount");
+  assert.equal(formatDiscountVerdict("False"), "False discount");
+  assert.equal(formatDiscountVerdict("Unknown"), null);
+  assert.equal(formatDiscountVerdict(null), null);
+  assert.equal(formatDiscountVerdict(undefined), null);
 });
 
 test("discount warnings only describe visible offers at the displayed prices", () => {

@@ -50,7 +50,3 @@ export function useDiscountChecks(products) {
     (status === "ready" && [...productsById.keys()].some((id) => !Array.isArray(current.result[id])));
   return { getCheck, unavailable, retry: () => setAttempt((previous) => previous + 1) };
 }
-
-export function getDiscountFlagLabel(flag) {
-  return flag.verdict === "False" ? "False discount" : "Exaggerated discount";
-}

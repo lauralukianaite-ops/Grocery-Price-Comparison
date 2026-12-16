@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card"
 import { Separator } from "../components/ui/separator";
 import { BasketProductControls } from "../features/basket";
 import {
+  formatDiscountVerdict,
   formatPrice,
   formatUpdatedAt,
   getSeededProduct,
@@ -17,7 +18,7 @@ import { cn } from "../lib/utils";
 import SimilarProducts from "../features/catalog/ui/SimilarProducts";
 import ProductPriceHistory from "../features/catalog/ui/ProductPriceHistory";
 import { getProductsByIds } from "../features/catalog/api/catalogApi";
-import { getDiscountFlagLabel, useDiscountChecks } from "../features/catalog/model/useDiscountChecks";
+import { useDiscountChecks } from "../features/catalog/model/useDiscountChecks";
 import { useProductWithReportCounts } from "../features/catalog/model/useProductWithReportCounts";
 import DiscountCheckNotice from "../features/catalog/ui/DiscountCheckNotice";
 import OfferPriceReports from "../features/catalog/ui/OfferPriceReports";
@@ -33,6 +34,8 @@ function resolveProduct(productId, routeProduct) {
 }
 
 function StoreOfferCard({ product, offer, discountFlag }) {
+  const discountLabel = formatDiscountVerdict(discountFlag?.verdict);
+
   return (
     <Card>
       <CardHeader className="flex flex-wrap items-center justify-between gap-2">
@@ -46,8 +49,8 @@ function StoreOfferCard({ product, offer, discountFlag }) {
             <span className="text-sm text-muted-foreground line-through">{formatPrice(offer.retailCost)}</span>
           )}
         </div>
-        {discountFlag && (
-          <p className="mt-1 text-xs font-medium text-destructive">{getDiscountFlagLabel(discountFlag)}</p>
+        {discountLabel && (
+          <p className="mt-1 text-xs font-medium text-destructive">{discountLabel}</p>
         )}
       </CardContent>
     </Card>
