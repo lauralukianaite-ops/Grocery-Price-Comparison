@@ -62,6 +62,8 @@ function compareByName(left, right) {
 }
 
 export function compareCatalogProducts(left, right, sort) {
+  // The API ranks search matches before paging. Keep that order.
+  if (sort === "relevance") return 0;
   if (sort === "name") return compareByName(left, right);
   if (sort === "name-desc") {
     return right.name.localeCompare(left.name) || String(left.id).localeCompare(String(right.id));

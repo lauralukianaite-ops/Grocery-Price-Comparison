@@ -3,7 +3,6 @@ import { useSearchParams } from "react-router-dom";
 import {
   buildCatalogSearchParams,
   DEFAULT_CATALOG_FILTERS,
-  DEFAULT_CATALOG_STATE,
   parseCatalogSearchParams,
 } from "../catalogSearchParams";
 import { CATALOG_PAGE_SIZE } from "../catalogConstants";
@@ -13,7 +12,7 @@ import { useStores } from "./useStores";
 export function useCatalogPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const catalogState = parseCatalogSearchParams(searchParams);
-  const { page, sort, store, storeIds, minPrice, maxPrice, discountedOnly } = catalogState;
+  const { page, store, storeIds, minPrice, maxPrice, discountedOnly } = catalogState;
   const storeRequest = useStores();
   const { items, totalCount, isLoading, error, retry } = useProducts({
     ...catalogState,
@@ -66,7 +65,7 @@ export function useCatalogPage() {
   }
 
   function updateSort(sort) {
-    updateCatalogState({ sort, page: 1 });
+    updateCatalogState({ sort, hasSortOverride: sort !== "relevance", page: 1 });
   }
 
   function updateFilters(filters) {
@@ -80,7 +79,7 @@ export function useCatalogPage() {
   }
 
   function clearSearchAndFilters() {
-    updateCatalogState({ ...DEFAULT_CATALOG_STATE, sort });
+    updateCatalogState({ ...DEFAULT_CATALOG_FILTERS, query: "", page: 1 });
   }
 
   function changePage(nextPage) {
