@@ -45,11 +45,15 @@ test("relevance is the default only for nonblank searches", () => {
   }
 });
 
-test("highest discount remains an explicit override in search links", () => {
-  const url = new URLSearchParams("q=milk&sort=discount-high");
-  const state = parseCatalogSearchParams(url);
-  assert.equal(state.sort, "discount-high");
-  assert.equal(buildCatalogSearchParams(url, state).get("sort"), "discount-high");
+test("an explicit highest-discount sort survives blank searches and reloads", () => {
+  let url = new URLSearchParams("q=milk&sort=discount-high");
+  for (const query of ["", "bread", "   ", "tea"]) {
+    url = buildCatalogSearchParams(url, { ...parseCatalogSearchParams(url), query });
+    assert.equal(url.get("sort"), "discount-high");
+    const restored = parseCatalogSearchParams(url);
+    assert.equal(restored.sort, "discount-high");
+    assert.equal(buildCatalogSearchParams(url, restored).get("sort"), "discount-high");
+  }
 });
 
 test("filters and descending name sorting round-trip through shareable URLs", () => {

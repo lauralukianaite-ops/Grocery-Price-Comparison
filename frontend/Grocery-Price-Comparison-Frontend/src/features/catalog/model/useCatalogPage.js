@@ -3,7 +3,6 @@ import { useSearchParams } from "react-router-dom";
 import {
   buildCatalogSearchParams,
   DEFAULT_CATALOG_FILTERS,
-  getCatalogSort,
   parseCatalogSearchParams,
 } from "../catalogSearchParams";
 import { CATALOG_PAGE_SIZE } from "../catalogConstants";
@@ -53,12 +52,10 @@ export function useCatalogPage() {
 
   function updateCatalogState(updates, navigationOptions) {
     setSearchParams(
-      (currentSearchParams) => {
-        const state = { ...parseCatalogSearchParams(currentSearchParams), ...updates };
-        // Only a sort explicitly chosen in the URL should carry over to a new query.
-        state.sort = getCatalogSort(state.query, updates.sort ?? currentSearchParams.get("sort"));
-        return buildCatalogSearchParams(currentSearchParams, state);
-      },
+      (currentSearchParams) => buildCatalogSearchParams(currentSearchParams, {
+        ...parseCatalogSearchParams(currentSearchParams),
+        ...updates,
+      }),
       navigationOptions,
     );
   }
@@ -68,7 +65,7 @@ export function useCatalogPage() {
   }
 
   function updateSort(sort) {
-    updateCatalogState({ sort, page: 1 });
+    updateCatalogState({ sort, hasSortOverride: sort !== "relevance", page: 1 });
   }
 
   function updateFilters(filters) {

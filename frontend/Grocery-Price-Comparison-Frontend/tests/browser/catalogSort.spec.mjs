@@ -37,9 +37,17 @@ test("catalog requests relevance for searches and respects manual sorting", asyn
   await page.reload();
   await expect(sort).toContainText("Discount: highest first");
 
+  await search.clear();
+  await expectRequest(null, "discount-high");
+  await expect(page).toHaveURL("/products?sort=discount-high");
+  await page.reload();
+  await search.fill("bread");
+  await expectRequest("bread", "discount-high");
+  await expect(sort).toContainText("Discount: highest first");
+
   await sort.click();
   await relevance.click();
-  await expectRequest("whole milk", "relevance");
+  await expectRequest("bread", "relevance");
   await search.clear();
   await expectRequest(null, "discount-high");
   await expect(sort).toContainText("Discount: highest first");

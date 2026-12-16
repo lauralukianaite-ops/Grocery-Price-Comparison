@@ -40,13 +40,17 @@ export function parseSelectedStores(value = "") {
 
 export function parseCatalogSearchParams(searchParams) {
   const query = searchParams.get("q") ?? "";
+  const requestedSort = searchParams.get("sort");
+  const sort = getCatalogSort(query, requestedSort);
 
   return {
     page: parsePage(searchParams.get("page")),
     query,
     store: searchParams.get("store") ?? "",
     storeIds: parseSelectedStores(searchParams.get("stores") ?? "").join(","),
-    sort: getCatalogSort(query, searchParams.get("sort")),
+    sort,
+    // Relevance follows the query. A manual sort persists even when it matches the browsing default.
+    hasSortOverride: requestedSort === sort && sort !== "relevance",
     minPrice: parsePrice(searchParams.get("minPrice")),
     maxPrice: parsePrice(searchParams.get("maxPrice")),
     discountedOnly: searchParams.get("deals") === "1",
@@ -59,7 +63,7 @@ export function buildCatalogSearchParams(currentSearchParams, catalogState) {
     q: catalogState.query,
     store: catalogState.store.trim(),
     stores: catalogState.storeIds,
-    sort: catalogState.sort === getCatalogSort(catalogState.query) ? "" : catalogState.sort,
+    sort: catalogState.hasSortOverride ? catalogState.sort : "",
     page: catalogState.page === DEFAULT_CATALOG_STATE.page ? "" : String(catalogState.page),
     minPrice: catalogState.minPrice,
     maxPrice: catalogState.maxPrice,
