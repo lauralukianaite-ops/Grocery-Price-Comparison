@@ -11,17 +11,15 @@ const expired = "Your session has expired. Sign in again to continue.";
 const credentialsRejected = "This email may not be registered, or the password may be incorrect.";
 const saved = "/account/saved-baskets?from=account#result";
 const mock = fileURLToPath(new URL("./auth0.mjs", import.meta.url));
-const assets = new Map();
+let mockAssets, realAssets;
 let browser;
 
-before(async () => {
-  const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
-    ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : "playwright");
+async function buildAssets(alias) {
   const bundle = await build({
     root: fileURLToPath(new URL("../../", import.meta.url)),
     envDir: false,
     logLevel: "error",
-    resolve: { alias: { "@auth0/auth0-react": mock } },
+    resolve: { alias },
     define: {
       "import.meta.env.VITE_AUTH0_DOMAIN": JSON.stringify("tenant.example.test"),
       "import.meta.env.VITE_AUTH0_CLIENT_ID": JSON.stringify("test"),
@@ -30,12 +28,19 @@ before(async () => {
     },
     build: { write: false },
   });
-  for (const asset of bundle.output) assets.set("/" + asset.fileName, asset);
+  return new Map(bundle.output.map((asset) => ["/" + asset.fileName, asset]));
+}
+
+before(async () => {
+  const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
+    ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : "playwright");
+  mockAssets = await buildAssets({ "@auth0/auth0-react": mock });
+  realAssets = await buildAssets({});
   browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL });
 });
 after(() => browser?.close());
 
-async function open(t, path, responses, init) {
+async function open(t, path, responses, init, assets = mockAssets) {
   const page = await browser.newPage();
   const calls = [];
   const authRequests = [];
@@ -88,6 +93,43 @@ async function open(t, path, responses, init) {
     button: (name) => page.getByRole("button", { name, exact: true }),
     see: (text) => page.getByText(text, { exact: true }).waitFor(),
   };
+}
+
+// Use both real SDKs for redirect lifecycle tests. Only the HTTP responses are simulated.
+async function openSignup(t) {
+  const view = await open(t, "/sign-in", {
+    "/dbconnections/signup": { json: { _id: "created" } },
+    "/co/authenticate": { json: { login_ticket: "mock-ticket", co_id: "id", co_verifier: "verifier" } },
+  }, undefined, realAssets);
+  await view.button("Create an account").click();
+  await view.page.getByLabel("Email address").fill("new@example.test");
+  await view.page.getByLabel("Password", { exact: true }).fill("New-Password!42");
+  await view.page.getByLabel("Confirm password").fill("New-Password!42");
+  return view;
+}
+
+for (const path of ["/dbconnections/signup", "/co/authenticate"]) {
+  test("leaving the form during " + path + " cancels the rest of the login", async (t) => {
+    const { page, button, authRequests } = await openSignup(t);
+    const release = Promise.withResolvers();
+    const url = "https://tenant.example.test" + path;
+    await page.route(url, async (route) => {
+      await release.promise;
+      await route.fallback();
+    });
+    const started = page.waitForRequest(url);
+    await button("Create account").click();
+    await started;
+    await page.getByRole("link", { name: "Back to products" }).click();
+    await page.waitForURL(origin + "/products");
+    const finished = page.waitForResponse(url);
+    release.resolve();
+    await (await finished).finished();
+    await page.waitForLoadState("networkidle");
+    assert.equal(page.url(), origin + "/products");
+    assert.equal(authRequests.at(-1).path, path);
+    assert.equal(await page.evaluate(() => sessionStorage.getItem("pricebasket.sign-in")), null);
+  });
 }
 
 test("signup updates the password rules while typing and prevents invalid submissions", async (t) => {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useAuth0 } from "@auth0/auth0-react";
 import { ArrowLeft, ArrowRight, Circle, CircleCheck, CircleX, Mail, ShoppingBasket } from "lucide-react";
 import { Link, Navigate, useLocation } from "react-router-dom";
@@ -67,25 +67,36 @@ export default function SignInPage() {
   const [creatingAccount, setCreatingAccount] = useState(false);
   const [checks, setChecks] = useState(emptyChecks);
   const emailInput = useRef(null);
+  const lifetime = useRef(null);
   const [pendingAction, setPendingAction] = useState(null);
   const [feedback, setFeedback] = useState(null);
   const [passwordVisible, setPasswordVisible] = useState(false);
   const formError = feedback?.error ?? (error && !feedback ? "Could not complete sign-in. Please try again." : null);
   const invalidLength = checks.tooLarge || (feedback?.submitted && !checks.longEnough);
 
-  // The router now owns the destination, including after a cancelled callback.
-  useEffect(() => { signInRecovery.clear(); }, []);
+  useLayoutEffect(() => {
+    const controller = new AbortController();
+    lifetime.current = controller;
+    // The router now owns the destination, including after a cancelled callback.
+    signInRecovery.clear();
+    return () => {
+      controller.abort();
+      signInRecovery.clear();
+    };
+  }, []);
 
   if (isAccountConfigured && isLoading) return <PageLoadingFallback />;
   if (isAccountConfigured && isAuthenticated && !reauthenticate) return <Navigate to={returnTo} replace />;
 
   async function beginSignIn(options) {
+    const { signal } = lifetime.current;
+    signal.throwIfAborted();
     const appState = reauthenticate ? { returnTo, reauthenticate, operation: state.operation } : { returnTo };
     signInRecovery.start(appState);
     try {
       await loginWithRedirect({ ...options, appState });
     } catch (failure) {
-      signInRecovery.clear();
+      if (!signal.aborted) signInRecovery.clear();
       throw failure;
     }
   }
@@ -106,6 +117,14 @@ export default function SignInPage() {
 
   async function submitCredentials(event) {
     event.preventDefault();
+    const controller = lifetime.current;
+    const { signal } = controller;
+    const formPath = window.location.pathname;
+    function checkActive() {
+      // The URL can change before React unmounts the form during a route transition.
+      if (window.location.pathname !== formPath) controller.abort();
+      signal.throwIfAborted();
+    }
     const form = event.currentTarget;
     const data = new FormData(form);
     const email = data.get("email").trim();
@@ -132,8 +151,10 @@ export default function SignInPage() {
     let accountCreated = false;
     try {
       const client = await createEmbeddedAuthClient();
+      checkActive();
       if (creatingAccount) {
         await signUpWithPassword(client, email, password);
+        checkActive();
         accountCreated = true;
         setCreatingAccount(false);
         setPendingAction("Account created. Signing in…");
@@ -144,15 +165,17 @@ export default function SignInPage() {
         returnTo,
         email,
         password,
+        checkActive,
       });
     } catch (failure) {
+      if (signal.aborted) return;
       if (accountCreated) {
         setFeedback({ message: "Account created. Automatic sign-in failed. If you received a verification email, follow its link before signing in." });
       } else {
         setFeedback(creatingAccount ? { error: signUpErrorMessage(failure) } : passwordSignInFeedback(failure));
       }
     } finally {
-      setPendingAction(null);
+      if (!signal.aborted) setPendingAction(null);
     }
   }
 
