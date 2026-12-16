@@ -13,5 +13,7 @@ public class BasketItem
     public decimal UnitCost { get; set; }
     public decimal RowTotal { get; set; }
     public DiscountVerdict Verdict { get; set; }
+    public int? StoreId { get; set; }
+    public string? StoreName { get; set; }
     public Basket? Basket { get; set; }
 }
