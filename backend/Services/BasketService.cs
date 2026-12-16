@@ -66,8 +66,9 @@ public class BasketService : IBasketService
         var freshPrices = await _itemsRepository.GetLatestOffersAsync(
             candidateIds, now.Date.AddDays(-PriceFreshness.Days), CancellationToken.None);
 
-        // 2. Build one basket for each store that can fill every row.
-        var baskets = CompleteBaskets(freshPrices, rows, scores, CancellationToken.None);
+        // 2. One basket per store with the rows it can fill; only a store that fills every row can be a result on its own.
+        var storeBaskets = StoreBaskets(freshPrices, rows, scores, CancellationToken.None);
+        var baskets = storeBaskets.Where(basket => basket.Items.Count == rows.Count).ToList();
         if (baskets.Count == 0) return new BasketResult(BasketOutcome.NoCompleteBasket, null);
 
         // 3. Only with a location: the nearest shop of each store, left out when beyond max km by straight line.
@@ -256,7 +257,8 @@ public class BasketService : IBasketService
         return scores;
     }
 
-    private static List<Basket> CompleteBaskets(
+    // A store that lacks some rows still gets a basket with the rows it has.
+    private static List<Basket> StoreBaskets(
         List<Price> freshPrices, List<BasketRequestItem> rows,
         IReadOnlyDictionary<int, Dictionary<int, double>> scores, CancellationToken cancellationToken)
     {
@@ -268,10 +270,8 @@ public class BasketService : IBasketService
             foreach (var row in rows)
             {
                 var match = CheapestItem(row, group, scores[row.ItemId]);
-                if (match is null) break;
-                items.Add(match);
+                if (match is not null) items.Add(match);
             }
-            if (items.Count != rows.Count) continue;
 
             var store = group.First().Store!;
             baskets.Add(new Basket
@@ -302,7 +302,9 @@ public class BasketService : IBasketService
             ItemName = price.Item!.Name,
             Quantity = row.Quantity,
             UnitCost = price.Cost,
-            RowTotal = price.Cost * row.Quantity
+            RowTotal = price.Cost * row.Quantity,
+            StoreId = price.StoreId,
+            StoreName = price.Store!.Name
         };
     }
     
