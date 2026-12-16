@@ -83,7 +83,8 @@ export default function WatchDialog({
   const conflict = dirty && !adding && draft?.base !== savedTarget;
   const verifying = Boolean(entry?.id && !missing && !checkAgain && (refreshing || retryRefresh));
   const busy = pending || preferences.isSaving;
-  const unsaved = !busy && (dirty || settingsDirty);
+  // Saving notification settings leaves the target draft unsaved.
+  const unsaved = (dirty && !pending) || (settingsDirty && !preferences.isSaving);
   const blocker = useBlocker(({ nextLocation }) => unsaved && nextLocation.pathname !== APP_ROUTES.signIn);
   const leaving = blocker.state === "blocked";
   const confirming = discard || leaving;
