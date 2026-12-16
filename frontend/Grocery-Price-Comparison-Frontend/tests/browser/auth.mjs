@@ -89,6 +89,54 @@ async function open(t, path, responses, init) {
   };
 }
 
+test("signup updates the password rules while typing and prevents invalid submissions", async (t) => {
+  const { page, button, see, authRequests } = await open(t, saved, { "GET /saved-baskets": 401 });
+  await see(expired);
+  const requirements = page.locator("#password-requirements");
+  assert.equal(await requirements.count(), 0);
+  await button("Create an account").click();
+  await see("At least 15 characters");
+  await see("Up to 72 bytes");
+  await see("Passwords must match");
+  await page.getByLabel("Email address").fill("new@example.test");
+  const password = page.getByLabel("Password", { exact: true });
+  const confirm = page.getByLabel("Confirm password");
+  const short = "a".repeat(14);
+  await password.fill(short);
+  await confirm.fill(short);
+  await see("Passwords match");
+  await see("1 more");
+  assert.equal(await requirements.getByText("Met", { exact: true }).count(), 1);
+  await button("Create account").click();
+  assert.equal(await password.getAttribute("aria-invalid"), "true");
+  assert.equal(await password.inputValue(), short);
+  await password.press("b");
+  await see("15 typed");
+  await see("Passwords do not match");
+  assert.equal(await requirements.getByText("Met", { exact: true }).count(), 2);
+  const limit = "ę".repeat(36);
+  await password.fill(limit);
+  await see("72 / 72");
+  assert.equal(await requirements.getByText("Met", { exact: true }).count(), 2);
+  await password.fill(limit + "x");
+  await confirm.fill(limit + "x");
+  await see("1 over");
+  await see("Passwords match");
+  assert.equal(await password.getAttribute("aria-invalid"), "true");
+  await button("Create account").click();
+  assert.deepEqual(authRequests, []);
+  await password.fill(limit);
+  await confirm.fill(limit);
+  assert.equal(await requirements.getByText("Met", { exact: true }).count(), 2);
+  await button("Create account").click();
+  await page.getByRole("alert").waitFor();
+  assert.equal(authRequests.length, 1);
+  assert.equal(authRequests[0].body.password, limit);
+  await see("Passwords must match");
+  await button("Sign in").click();
+  assert.equal(await requirements.count(), 0);
+});
+
 test("signup validates confirmation locally and signs in with the same database connection", async (t) => {
   const { page, button, see, authRequests } = await open(t, saved, {
     "/dbconnections/signup": { json: { _id: "created" } },
@@ -110,7 +158,7 @@ test("signup validates confirmation locally and signs in with the same database 
   await field.fill(password);
   await page.getByLabel("Confirm password").fill("mismatch");
   await button("Create account").click();
-  await see("Passwords do not match. Please try again.");
+  await see("Passwords do not match");
   assert.deepEqual(authRequests, []);
   await page.getByLabel("Confirm password").fill(password);
   await button("Create account").click();
@@ -157,10 +205,10 @@ test("signup errors stay local and a failed login after creation offers sign-in 
   await page.getByLabel("Email address").fill("new@example.test");
   const password = page.getByLabel("Password", { exact: true });
   const confirm = page.getByLabel("Confirm password");
-  await password.fill("short");
-  await confirm.fill("short");
+  await password.fill("a rejected passphrase");
+  await confirm.fill("a rejected passphrase");
   await button("Create account").click();
-  await page.getByRole("alert").filter({ hasText: "Choose a stronger" }).waitFor();
+  await page.getByRole("alert").filter({ hasText: "This password was declined" }).waitFor();
   assert.equal(await page.getByText("private details").count(), 0);
   assert.equal(await button("Continue on Auth0").count(), 0);
   assert.equal(await password.inputValue(), "");

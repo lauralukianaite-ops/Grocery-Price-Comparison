@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useAuth0 } from "@auth0/auth0-react";
-import { ArrowLeft, ArrowRight, Mail, ShoppingBasket } from "lucide-react";
+import { ArrowLeft, ArrowRight, Circle, CircleCheck, CircleX, Mail, ShoppingBasket } from "lucide-react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import PageLoadingFallback from "../components/layout/PageLoadingFallback";
 import { Button, buttonVariants } from "../components/ui/button";
@@ -15,6 +15,7 @@ import {
 } from "../features/account/embeddedAuth";
 import { getSignInDestination } from "../features/account/signInDestination";
 import { signInRecovery } from "../features/account/signInRecovery";
+import { checkSignupPassword, maximumBytes, minimumCharacters } from "../features/account/signupPassword";
 import { APP_ROUTES } from "../router/routes";
 
 function passwordErrorMessage(error) {
@@ -31,8 +32,9 @@ function passwordErrorMessage(error) {
 
 function signUpErrorMessage(error) {
   const code = error?.code ?? error?.error;
-  if (["invalid_password", "password_strength_error", "password_leaked"].includes(code)) {
-    return "Choose a stronger, unique password. Try a longer mix of uppercase and lowercase letters, numbers and symbols.";
+  if (code === "password_leaked") return "This password has appeared in a data breach. Choose a different password.";
+  if (code === "invalid_password" || code === "password_strength_error") {
+    return "This password was declined. Try a different passphrase that you haven’t used before.";
   }
   if (code === "too_many_attempts" || error?.statusCode === 429) {
     return "Too many attempts. Please try again later.";
@@ -41,17 +43,34 @@ function signUpErrorMessage(error) {
   return "Could not create an account. Check your details or sign in if you already have an account.";
 }
 
+function PasswordRequirement({ met, children, count }) {
+  const Icon = met ? CircleCheck : met === false ? CircleX : Circle;
+  const color = met ? "text-emerald-700 dark:text-emerald-400" : met === false ? "text-red-700 dark:text-red-400" : "text-muted-foreground";
+  return (
+    <div className={`flex items-center gap-2 text-xs leading-5 ${color}`}>
+      <Icon aria-hidden="true" className="size-3.5 shrink-0" />
+      <span className="sr-only">{met ? "Met" : met === false ? "Unmet" : "Pending"}</span>
+      <span>{children}</span>
+      {count != null && <span aria-hidden="true" className="ml-auto tabular-nums">{count}</span>}
+    </div>
+  );
+}
+
+const emptyChecks = checkSignupPassword("", "");
+
 export default function SignInPage() {
   const { error, isAuthenticated, isLoading, loginWithRedirect } = useAuth0();
   const { state } = useLocation();
   const returnTo = getSignInDestination(state?.returnTo, window.location.origin);
   const reauthenticate = state?.reauthenticate === true;
   const [creatingAccount, setCreatingAccount] = useState(false);
+  const [checks, setChecks] = useState(emptyChecks);
   const emailInput = useRef(null);
   const [pendingAction, setPendingAction] = useState(null);
   const [feedback, setFeedback] = useState(null);
   const [passwordVisible, setPasswordVisible] = useState(false);
   const formError = feedback?.error ?? (error && !feedback ? "Could not complete sign-in. Please try again." : null);
+  const invalidLength = checks.tooLarge || (feedback?.submitted && !checks.longEnough);
 
   // The router now owns the destination, including after a cancelled callback.
   useEffect(() => { signInRecovery.clear(); }, []);
@@ -72,9 +91,16 @@ export default function SignInPage() {
 
   function switchMode() {
     setCreatingAccount(!creatingAccount);
+    setChecks(emptyChecks);
     setPasswordVisible(false);
     setFeedback({});
     emailInput.current.focus();
+  }
+
+  function updateSignupChecks(event) {
+    const { password, confirmPassword } = event.currentTarget.elements;
+    setChecks(checkSignupPassword(password.value, confirmPassword.value));
+    if (feedback?.error || feedback?.submitted) setFeedback({});
   }
 
   async function submitCredentials(event) {
@@ -83,14 +109,21 @@ export default function SignInPage() {
     const data = new FormData(form);
     const email = data.get("email").trim();
     const password = data.get("password");
-    if (creatingAccount && password !== data.get("confirmPassword")) {
-      setFeedback({ error: "Passwords do not match. Please try again." });
-      form.elements.confirmPassword.focus();
-      return;
+    if (creatingAccount) {
+      // Recheck the submitted values, including autofill that did not fire an input event.
+      const current = checkSignupPassword(password, data.get("confirmPassword"));
+      if (!current.longEnough || current.tooLarge || !current.matches) {
+        setChecks(current);
+        setFeedback({ submitted: true });
+        const invalid = !current.longEnough || current.tooLarge ? form.elements.password : form.elements.confirmPassword;
+        invalid.focus();
+        return;
+      }
+      form.elements.confirmPassword.value = "";
+      setChecks(emptyChecks);
     }
 
     form.elements.password.value = "";
-    if (creatingAccount) form.elements.confirmPassword.value = "";
     setPasswordVisible(false);
     setPendingAction(creatingAccount ? "Creating your account…" : "Signing in…");
     setFeedback({});
@@ -183,7 +216,7 @@ export default function SignInPage() {
           <CardContent>
             {isAccountConfigured ? (
               <div className="space-y-3">
-                <form method="post" onSubmit={submitCredentials}>
+                <form method="post" onSubmit={submitCredentials} onInput={creatingAccount ? updateSignupChecks : undefined}>
                   <fieldset disabled={Boolean(pendingAction)} className="space-y-3">
                     <div className="space-y-1.5">
                       <label className="font-medium" htmlFor="sign-in-email">Email address</label>
@@ -210,9 +243,30 @@ export default function SignInPage() {
                         name="password"
                         type={passwordVisible ? "text" : "password"}
                         autoComplete={creatingAccount ? "new-password" : "current-password"}
+                        aria-describedby={creatingAccount ? "password-requirements" : undefined}
+                        aria-invalid={invalidLength || undefined}
                         required
                         className="h-10"
                       />
+                      {creatingAccount && (
+                        <div id="password-requirements" aria-live="polite" className="space-y-1 pt-1">
+                          <PasswordRequirement
+                            met={checks.longEnough || (feedback?.submitted ? false : null)}
+                            count={checks.longEnough ? `${checks.characters} typed` : `${minimumCharacters - checks.characters} more`}
+                          >
+                            At least {minimumCharacters} characters
+                          </PasswordRequirement>
+                          <PasswordRequirement
+                            met={checks.bytes ? !checks.tooLarge : null}
+                            count={checks.tooLarge ? `${checks.bytes - maximumBytes} over` : `${checks.bytes} / ${maximumBytes}`}
+                          >
+                            Up to {maximumBytes} bytes
+                          </PasswordRequirement>
+                          {checks.bytes !== checks.characters && (
+                            <p className="text-xs text-muted-foreground">Accented letters and emoji can use more than one byte.</p>
+                          )}
+                        </div>
+                      )}
                     </div>
                     {creatingAccount ? (
                       <div className="space-y-1.5">
@@ -222,9 +276,16 @@ export default function SignInPage() {
                           name="confirmPassword"
                           type={passwordVisible ? "text" : "password"}
                           autoComplete="new-password"
+                          aria-describedby="password-match"
+                          aria-invalid={checks.matches === false || undefined}
                           required
                           className="h-10"
                         />
+                        <div id="password-match" aria-live="polite">
+                          <PasswordRequirement met={checks.matches}>
+                            {checks.matches === null ? "Passwords must match" : checks.matches ? "Passwords match" : "Passwords do not match"}
+                          </PasswordRequirement>
+                        </div>
                       </div>
                     ) : (
                       <Button type="button" variant="link" className="h-auto p-0 text-xs" onClick={resetPassword}>
