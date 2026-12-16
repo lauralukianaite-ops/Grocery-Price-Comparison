@@ -12,9 +12,9 @@ import {
   getDiscountPercentage,
   getProductDiscountPercentage,
   getVisibleDiscountFlags,
+  isCatalogProductId,
 } from "../src/features/catalog/catalogProducts.js";
 import { formatDiscountVerdict } from "../src/features/catalog/productFormatting.js";
-import { getSeededProducts, getSeededStores } from "../src/features/catalog/seededProducts.js";
 
 test("catalog opens with the highest discount unless a sort is selected", () => {
   const emptyUrl = new URLSearchParams();
@@ -187,18 +187,9 @@ test("discount warnings only describe visible offers at the displayed prices", (
   );
 });
 
-test("sample filters use only the selected stores' prices and discounts", () => {
-  const products = getSeededProducts({
-    storeIds: "sample-fresh-market",
-    minPrice: "3",
-    discountedOnly: true,
-  });
-
-  assert.equal(getSeededStores().length, 3);
-  assert.equal(products.length, 1);
-  assert.equal(products[0].id, "sample-free-range-eggs");
-  assert.equal(products[0].bestOffer.cost, 3.99);
-  assert.equal(products[0].offers.length, 1);
-  assert.deepEqual(getSeededProducts({ minPrice: "100" }), []);
-  assert.equal(getSeededProducts({ store: "Fresh Market" }).length, 2);
+test("catalog lookups accept only positive 32-bit product IDs", () => {
+  for (const id of [1, "12", 2147483647]) assert.equal(isCatalogProductId(id), true);
+  for (const id of [null, undefined, "", "invalid", "12|18", 0, -1, 1.5, 2147483648]) {
+    assert.equal(isCatalogProductId(id), false);
+  }
 });

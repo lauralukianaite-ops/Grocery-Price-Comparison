@@ -1,31 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getProductsByIds } from "../../catalog/api/catalogApi";
-import { getSeededProduct } from "../../catalog/seededProducts";
-
-function resolveSeededProducts(productIds) {
-  return productIds.map(getSeededProduct).filter(Boolean);
-}
+import { isCatalogProductId } from "../../catalog/catalogProducts";
 
 export function useBasketProducts(items) {
-  const productIds = useMemo(
-    () => items.map((item) => item.productId),
-    [items],
-  );
   const [requestVersion, setRequestVersion] = useState(0);
-  const seededProducts = useMemo(
-    () => resolveSeededProducts(productIds),
-    [productIds],
-  );
-  const unresolvedIdsKey = useMemo(() => {
-    const seededIds = new Set(
-      seededProducts.map((product) => String(product.id)),
-    );
-
-    return productIds
-      .filter((productId) => !seededIds.has(productId))
-      .join("|");
-  }, [productIds, seededProducts]);
-  const requestKey = `${unresolvedIdsKey}:${requestVersion}`;
+  // Keep unavailable items removable without sending invalid IDs to the catalog.
+  const idsKey = items.map((item) => item.productId).filter(isCatalogProductId).join("|");
+  const requestKey = `${idsKey}:${requestVersion}`;
   const [requestState, setRequestState] = useState({
     key: "",
     products: [],
@@ -37,13 +18,13 @@ export function useBasketProducts(items) {
   }, []);
 
   useEffect(() => {
-    if (!unresolvedIdsKey) {
+    if (!idsKey) {
       return undefined;
     }
 
     const controller = new AbortController();
 
-    getProductsByIds(unresolvedIdsKey.split("|"), controller.signal)
+    getProductsByIds(idsKey.split("|"), controller.signal)
       .then((products) => {
         setRequestState({ key: requestKey, products, error: "" });
       })
@@ -58,24 +39,17 @@ export function useBasketProducts(items) {
       });
 
     return () => controller.abort();
-  }, [requestKey, unresolvedIdsKey]);
+  }, [requestKey, idsKey]);
 
   const hasCurrentResponse = requestState.key === requestKey;
   const error = hasCurrentResponse ? requestState.error : "";
-  const isLoading = Boolean(unresolvedIdsKey) && !hasCurrentResponse;
+  const isLoading = Boolean(idsKey) && !hasCurrentResponse;
 
-  const products = useMemo(
-    () => [
-      ...seededProducts,
-      ...(hasCurrentResponse ? requestState.products : []),
-    ],
-    [hasCurrentResponse, requestState.products, seededProducts],
-  );
   const productsById = useMemo(
-    () => new Map(products.map((product) => [String(product.id), product])),
-    [products],
+    () => new Map(requestState.products.map((product) => [String(product.id), product])),
+    [requestState.products],
   );
-  const lines = items.flatMap((item) => {
+  const lines = !hasCurrentResponse ? [] : items.flatMap((item) => {
     const product = productsById.get(item.productId);
     return product ? [{ ...item, product }] : [];
   });

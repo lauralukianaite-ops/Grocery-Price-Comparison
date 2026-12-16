@@ -14,7 +14,7 @@ function toBasketRequest({ items, excludedProductIds, travel, location, strictne
     quantity,
   }));
   if (requestItems.some(({ itemId }) => !Number.isInteger(itemId) || itemId < 1 || itemId > 2147483647)) {
-    throw new Error("Remove sample or invalid products before calculating the basket.");
+    throw new Error("Remove invalid products before calculating the basket.");
   }
   return {
     items: requestItems,

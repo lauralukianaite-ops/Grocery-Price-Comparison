@@ -3,6 +3,7 @@ import { priceReportHistory } from "../../price-reports/model/priceReportStore.j
 import { getBestOffer } from "../catalogProducts";
 import { CATALOG_PAGE_SIZE } from "../catalogConstants";
 import { DEFAULT_CATALOG_STATE } from "../catalogSearchParams";
+import { normalizePriceHistory } from "../model/priceHistory.js";
 
 function normalizeOffer(price) {
   return {
@@ -15,15 +16,6 @@ function normalizeOffer(price) {
         ? null
         : Number(price.retailCost),
     recordedAt: price.recordedAt ?? null,
-  };
-}
-
-function normalizePriceHistoryPoint(point) {
-  return {
-    storeId: point.storeId ?? point.store?.id,
-    storeName: point.storeName ?? point.store?.name ?? "Unknown store",
-    cost: Number(point.cost ?? point.price),
-    recordedAt: point.recordedAt ?? point.date ?? point.timestamp ?? null,
   };
 }
 
@@ -158,8 +150,7 @@ export async function searchItems(itemName, threshold, signal) {
 
 export async function getItemPriceHistory(itemId, signal) {
   const points = await get(`/items/${encodeURIComponent(String(itemId))}/price-history`, { signal });
-  return points.map(normalizePriceHistoryPoint)
-    .filter((point) => Number.isFinite(point.cost) && Boolean(point.recordedAt));
+  return normalizePriceHistory(points);
 }
 
 export function getItemDiscountChecks(itemIds, signal) {
