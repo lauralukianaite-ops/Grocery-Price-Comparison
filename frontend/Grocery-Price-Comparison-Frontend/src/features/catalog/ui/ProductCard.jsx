@@ -12,10 +12,13 @@ import {
 import { formatPrice, formatUpdatedAt } from "../productFormatting";
 import { getDiscountPercentage, getProductDiscountPercentage } from "../catalogProducts";
 import { getDiscountFlagLabel } from "../model/useDiscountChecks";
+import { useProductWithReportCounts } from "../model/useProductWithReportCounts";
+import OfferPriceReports from "./OfferPriceReports";
 import ProductVisual from "./ProductVisual";
 
 export default function ProductCard({ product, actions, discountCheck }) {
   const { bestOffer } = product;
+  const linkProduct = useProductWithReportCounts(product);
   const hasDiscount = getDiscountPercentage(bestOffer) > 0;
   const discountPercentage = getProductDiscountPercentage(product);
   const flags = discountCheck.flags;
@@ -28,7 +31,7 @@ export default function ProductCard({ product, actions, discountCheck }) {
       <Link
         className="block flex-1 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         to={getProductRoute(product.id)}
-        state={{ product }}
+        state={{ product: linkProduct }}
         aria-label={`View ${product.name}`}
       >
         <ProductVisual product={product} />
@@ -55,7 +58,7 @@ export default function ProductCard({ product, actions, discountCheck }) {
             </p>
           )}
         </CardHeader>
-        <CardContent className="px-3 pb-4">
+        <CardContent className="px-3 pb-2">
           <div className="flex items-end justify-between gap-3">
             <div>
               <p className="text-xs text-muted-foreground">Best price</p>
@@ -83,7 +86,8 @@ export default function ProductCard({ product, actions, discountCheck }) {
           </div>
         </CardContent>
       </Link>
-      <CardFooter className="border-0 bg-transparent p-3 pt-0">
+      <CardFooter className="flex-col items-start gap-2 border-0 bg-transparent p-3 pt-0">
+        <OfferPriceReports product={product} offer={bestOffer} />
         {actions}
       </CardFooter>
     </Card>
