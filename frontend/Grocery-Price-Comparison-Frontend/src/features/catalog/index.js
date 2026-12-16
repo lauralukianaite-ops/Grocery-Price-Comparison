@@ -5,7 +5,7 @@ export { default as CatalogResults } from "./ui/CatalogResults";
 export { default as CatalogToolbar } from "./ui/CatalogToolbar";
 export { default as ItemSearchDropdown } from "./ui/ItemSearchDropdown";
 export { default as ProductVisual } from "./ui/ProductVisual";
-export { formatPrice, formatUpdatedAt } from "./productFormatting";
+export { formatDiscountVerdict, formatPrice, formatUpdatedAt } from "./productFormatting";
 export { getSeededProduct } from "./seededProducts";
 export { useCatalogPage } from "./model/useCatalogPage";
 export { useItemSearch } from "./model/useItemSearch";
