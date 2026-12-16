@@ -33,4 +33,23 @@ public class AccessTokenEventsTests
 
         Assert.Equal(rejected, context.Result?.Failure != null);
     }
+
+    [Fact]
+    public async Task RejectTokenWithoutUserClaims_AcceptsMachineTokenWithoutEmail()
+    {
+        var claims = new List<Claim>
+        {
+            new Claim("sub", "scraper-app@clients"),
+            new Claim("gty", "client-credentials")
+        };
+        var scheme = new AuthenticationScheme(JwtBearerDefaults.AuthenticationScheme, null, typeof(JwtBearerHandler));
+        var context = new TokenValidatedContext(new DefaultHttpContext(), scheme, new JwtBearerOptions())
+        {
+            Principal = new ClaimsPrincipal(new ClaimsIdentity(claims, "Bearer"))
+        };
+
+        await AccessTokenEvents.RejectTokenWithoutUserClaims(context);
+
+        Assert.Null(context.Result?.Failure);
+    }
 }
