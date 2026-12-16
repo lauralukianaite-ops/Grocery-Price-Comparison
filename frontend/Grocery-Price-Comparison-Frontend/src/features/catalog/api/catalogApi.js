@@ -2,7 +2,7 @@ import { get } from "../../../shared/api/apiClient";
 import { priceReportHistory } from "../../price-reports/model/priceReportStore.js";
 import { getBestOffer } from "../catalogProducts";
 import { CATALOG_PAGE_SIZE } from "../catalogConstants";
-import { DEFAULT_CATALOG_STATE } from "../catalogSearchParams";
+import { getCatalogSort } from "../catalogSearchParams";
 import { normalizePriceHistory } from "../model/priceHistory.js";
 
 function normalizeOffer(price) {
@@ -60,7 +60,7 @@ export async function getCatalog(
     query = "",
     store = "",
     storeIds = "",
-    sort = DEFAULT_CATALOG_STATE.sort,
+    sort = getCatalogSort(query),
     minPrice = "",
     maxPrice = "",
     discountedOnly = false,

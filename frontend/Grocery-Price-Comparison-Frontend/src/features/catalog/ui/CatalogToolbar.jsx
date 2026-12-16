@@ -19,7 +19,9 @@ export default function CatalogToolbar({
   onSortChange,
 }) {
   const sortLabelId = useId();
-  const selectedSortLabel = CATALOG_SORT_OPTIONS.find((option) => option.value === sort)?.label;
+  const hasSearch = Boolean(query.trim());
+  const sortOptions = CATALOG_SORT_OPTIONS.filter((option) => !option.requiresSearch || hasSearch);
+  const selectedSortLabel = sortOptions.find((option) => option.value === sort)?.label;
   const productLabel = totalCount === 1 ? "product" : "products";
   const resultsLabel = isLoading
     ? "Finding products…"
@@ -49,12 +51,13 @@ export default function CatalogToolbar({
             <ArrowDownWideNarrow className="size-3.5" aria-hidden="true" />
             Sort by
           </span>
-          <Select value={sort} onValueChange={onSortChange}>
+          {/* Reset the select's option list so removing Relevance cannot trigger a manual sort. */}
+          <Select key={hasSearch ? "search" : "browse"} value={sort} onValueChange={onSortChange}>
             <SelectTrigger aria-labelledby={sortLabelId} className="h-9 w-full bg-background sm:w-[14rem]">
               <SelectValue>{selectedSortLabel}</SelectValue>
             </SelectTrigger>
             <SelectContent align="end">
-              {CATALOG_SORT_OPTIONS.map((option) => (
+              {sortOptions.map((option) => (
                 <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
               ))}
             </SelectContent>
