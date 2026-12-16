@@ -5,6 +5,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Button, buttonVariants } from "../../../components/ui/button";
 import { Skeleton } from "../../../components/ui/skeleton";
 import { APP_ROUTES } from "../../../router/routes";
+import { classifyApiError, isTransientApiError } from "../../../shared/api/apiErrors";
 import ApiErrorState from "../../../shared/ui/ApiErrorState";
 import { isAccountConfigured } from "../../account/authConfig";
 import { useWatchlist } from "../model/useWatchlistSession";
@@ -32,6 +33,7 @@ function WatchScope({ list, product, products, loading, children }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { subject, byItem, error } = list;
+  const errorKind = error && classifyApiError(error, error.status ? "api" : "silent-token");
   const [selection, setSelection] = useState(() => {
     const params = new URLSearchParams(location.search);
     const itemId = positiveId(params.get("watchItem"));
@@ -69,11 +71,20 @@ function WatchScope({ list, product, products, loading, children }) {
     if (message) setNotice({ itemId: active.itemId, storeId, message });
   }
 
+  function signInAgain() {
+    const returnTo = location.pathname + location.search + location.hash;
+    navigate(APP_ROUTES.signIn, {
+      state: { returnTo, reauthenticate: true, operation: "watchlist-read" },
+    });
+  }
+
   return (
     <Actions.Provider value={{ product, byItem, busy, error, unavailable, subject, open, notice }}>
       {unavailable && <ApiErrorState kind="verification-failed" />}
-      {error && !active && <ApiErrorState error={error} onRetry={list.refresh}
-        message={error.status === 403 ? undefined : "Couldn’t load your watchlist. You can still browse and use your basket."} />}
+      {error && !active && (
+        <ApiErrorState kind={errorKind} onSignIn={signInAgain} onRetry={list.refresh}
+          message={isTransientApiError(errorKind) ? "Couldn’t load your watchlist. You can still browse and use your basket." : undefined} />
+      )}
       {active && !options.length && (
         <p role="status" className="my-3 rounded-xl bg-muted p-4 text-sm">This offer is no longer available.</p>
       )}
