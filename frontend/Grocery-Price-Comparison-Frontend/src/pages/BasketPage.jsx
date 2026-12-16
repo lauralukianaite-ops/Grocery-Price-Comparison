@@ -7,7 +7,9 @@ import BasketRoutePanel from "../features/basket/ui/BasketRoutePanel";
 import BasketTravelSettings from "../features/basket/ui/BasketTravelSettings";
 import { getBasketStops, getTravelStartingPointProblem, initialTravelSettings } from "../features/basket/model/basketTravel";
 import { useBasketCalculation } from "../features/basket/model/useBasketCalculation";
+import { useBasketStoreSelection } from "../features/basket/model/useBasketStoreSelection";
 import { useLocationStore } from "../features/location";
+import ApiErrorState from "../shared/ui/ApiErrorState";
 import {
   BasketEmptyState,
   BasketHeader,
@@ -26,8 +28,8 @@ export default function BasketPage() {
 
 function BasketDraft({ items }) {
   const [travel, setTravel] = useState(initialTravelSettings);
-  const { data: savedTravelSettings } = useSavedTravelSettings();
-  const savedTrip = readSavedTravelOverrides(savedTravelSettings);
+  const savedSettings = useSavedTravelSettings({ optional: true });
+  const savedTrip = readSavedTravelOverrides(savedSettings.data);
   const maximumStores = 1;
   const [startingPoint, setStartingPoint] = useState(null);
   const [addressDraft, setAddressDraft] = useState(null);
@@ -53,7 +55,8 @@ function BasketDraft({ items }) {
     items, travel, location: travelOrigin, maximumStores, onExclusionsChange: setExcludedProductIds,
     strictness,
   });
-  const routeStops = useMemo(() => getBasketStops(result), [result]);
+  const { selectedStore, onSelectStore } = useBasketStoreSelection(result);
+  const routeStops = useMemo(() => getBasketStops(selectedStore), [selectedStore]);
 
   const selectOrigin = useCallback((point) => {
     setStartingPoint(point);
@@ -82,6 +85,8 @@ function BasketDraft({ items }) {
         <div className="min-w-0 space-y-5">
           <BasketResultPanel
             result={result}
+            selectedStore={selectedStore}
+            onSelectStore={onSelectStore}
             resultActions={result?.id && <SaveBasketAction basketId={result.id} />}
             calculationBlock={calculationBlock}
             includeTravel={travel.enabled}
@@ -120,6 +125,13 @@ function BasketDraft({ items }) {
             addressDraft={addressDraft}
             onAddressDraftChange={setAddressDraft}
             onOriginChange={selectOrigin}
+          />
+          <ApiErrorState
+            kind={savedSettings.errorKind}
+            message="Saved travel settings are unavailable. You can still enter your trip details below."
+            onSignIn={savedSettings.signIn}
+            onRetry={savedSettings.retry}
+            retryLabel="Retry travel settings"
           />
           <BasketTravelSettings
             settings={travel}

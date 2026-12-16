@@ -13,7 +13,6 @@ public class BasketService : IBasketService
 {
     public const int MaxRows = 100;
     public const int MaxItemQuantity = 1000;
-    public const int FreshnessDays = 14;
     public const decimal DefaultCostPerKm = 0.2m;
     public const double DefaultMaxKm = 100;
     
@@ -24,16 +23,22 @@ public class BasketService : IBasketService
     private readonly IFakeDiscountService _fakeDiscountService;
     private readonly IItemSimilarityIndex _similarityIndex;
     private readonly IDistanceProvider _distanceProvider;
+    private readonly IPriceReportsRepository _priceReportsRepository;
 
-    public BasketService(IItemsRepository itemsRepository, IBasketsRepository basketsRepository,
-        IFakeDiscountService fakeDiscountService, IItemSimilarityIndex similarityIndex,
-        IDistanceProvider distanceProvider)
+    public BasketService(
+        IItemsRepository itemsRepository,
+        IBasketsRepository basketsRepository,
+        IFakeDiscountService fakeDiscountService,
+        IItemSimilarityIndex similarityIndex,
+        IDistanceProvider distanceProvider,
+        IPriceReportsRepository priceReportsRepository)
     {
         _itemsRepository = itemsRepository;
         _basketsRepository = basketsRepository;
         _fakeDiscountService = fakeDiscountService;
         _similarityIndex = similarityIndex;
         _distanceProvider = distanceProvider;
+        _priceReportsRepository = priceReportsRepository;
     }
 
     // Builds and saves the cheapest basket with alternatives, or returns why none could be calculated.
@@ -58,7 +63,7 @@ public class BasketService : IBasketService
 
         var candidateIds = scores.Values.SelectMany(row => row.Keys).Distinct().ToArray();
         var freshPrices = await _itemsRepository.GetLatestOffersAsync(
-            candidateIds, now.Date.AddDays(-FreshnessDays), CancellationToken.None);
+            candidateIds, now.Date.AddDays(-PriceFreshness.Days), CancellationToken.None);
 
         // 2. Build one basket for each store that can fill every row.
         var baskets = CompleteBaskets(freshPrices, rows, scores, CancellationToken.None);
@@ -127,7 +132,13 @@ public class BasketService : IBasketService
     {
         var basket = await _basketsRepository.GetByIdAsync(id);
         if (basket is null) return null;
-        return ToResponse(basket);
+
+        var reportCounts = await _priceReportsRepository.CountRecentForBasketAsync(
+            basket,
+            CancellationToken.None)
+            ?? new Dictionary<(int ItemId, int StoreId), int>();
+
+        return ToResponse(basket, reportCounts);
     }
 
     private async Task<List<string>> FindProblemsAsync(BasketRequestDto request, bool catalogReady)
@@ -374,6 +385,27 @@ public class BasketService : IBasketService
     // Both create and open answer from the stored basket, so the two can never differ.
     public BasketResponseDto ToResponse(Basket basket)
     {
+        return ToResponse(
+            basket,
+            new Dictionary<(int ItemId, int StoreId), int>());
+    }
+
+    private static BasketResponseDto ToResponse(
+        Basket basket,
+        IReadOnlyDictionary<(int ItemId, int StoreId), int> reportCounts)
+    {
+        var rows = basket.Items
+            .Select((BasketItem item) => new BasketRowDto(
+                item.Position,
+                item.ItemId,
+                item.ItemName,
+                item.Quantity,
+                item.UnitCost,
+                item.RowTotal,
+                item.Verdict,
+                reportCounts.GetValueOrDefault((item.ItemId, basket.StoreId))))
+            .ToList();
+
         return new BasketResponseDto(
             basket.Id,
             basket.StoreId,
@@ -385,7 +417,7 @@ public class BasketService : IBasketService
             basket.GroceriesTotal + basket.TravelCost,
             basket.CreatedAt,
             basket.Strictness,
-            basket.Items.Select(i => new BasketRowDto(i.Position, i.ItemId, i.ItemName, i.Quantity, i.UnitCost, i.RowTotal, i.Verdict)).ToList(),
+            rows,
             basket.RequestItems.Select(r => new BasketRequestItemDto(r.ItemId, r.Quantity)).ToList(),
             basket.BannedItems.Select(i => i.ItemId).ToList(),
             basket.Alternatives.Select(a => new AlternativeBasketDto(
@@ -396,7 +428,15 @@ public class BasketService : IBasketService
                 a.DistanceKm,
                 a.LocationAddress,
                 a.GroceriesTotal + a.TravelCost,
-                a.Items.Select(i => new BasketRowDto(i.Position, i.ItemId, i.ItemName, i.Quantity, i.UnitCost, i.RowTotal, i.Verdict)).ToList()
+                a.Items.Select(i => new BasketRowDto(
+                    i.Position,
+                    i.ItemId,
+                    i.ItemName,
+                    i.Quantity,
+                    i.UnitCost,
+                    i.RowTotal,
+                    i.Verdict,
+                    reportCounts.GetValueOrDefault((i.ItemId, a.StoreId)))).ToList()
             )).ToList()
         );
     }

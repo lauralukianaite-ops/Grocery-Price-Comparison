@@ -1,0 +1,164 @@
+// Run with node --test tests/browser/auth.mjs and an existing Playwright installation.
+// PLAYWRIGHT_MODULE can point to the Playwright index.mjs bundled with the scraper.
+// Set PLAYWRIGHT_CHANNEL=chrome to use installed Chrome instead of bundled Chromium.
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { build } from "vite";
+
+const origin = "https://app.example.test";
+const expired = "Your session has expired. Sign in again to continue.";
+const saved = "/account/saved-baskets?from=account#result";
+const mock = fileURLToPath(new URL("./auth0.mjs", import.meta.url));
+const assets = new Map();
+let browser;
+
+before(async () => {
+  const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
+    ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : "playwright");
+  const bundle = await build({
+    root: fileURLToPath(new URL("../../", import.meta.url)),
+    envDir: false,
+    logLevel: "error",
+    resolve: { alias: { "@auth0/auth0-react": mock, "auth0-js": mock } },
+    define: {
+      "import.meta.env.VITE_AUTH0_DOMAIN": JSON.stringify("tenant.example.test"),
+      "import.meta.env.VITE_AUTH0_CLIENT_ID": JSON.stringify("test"),
+      "import.meta.env.VITE_AUTH0_AUDIENCE": JSON.stringify("test"),
+      "import.meta.env.VITE_PRODUCTION_API_URL": JSON.stringify(origin + "/api"),
+    },
+    build: { write: false },
+  });
+  for (const asset of bundle.output) assets.set("/" + asset.fileName, asset);
+  browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL });
+});
+after(() => browser?.close());
+
+async function open(t, path, responses, init) {
+  const page = await browser.newPage();
+  const calls = [];
+  const errors = [];
+  page.setDefaultTimeout(5000);
+  page.on("pageerror", (error) => errors.push(error.message));
+  t.after(async () => {
+    await page.close();
+    assert.deepEqual(errors, []);
+  });
+
+  // Serve the production bundle and API in memory. No request leaves the browser.
+  await page.route("**/*", (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin !== origin) return route.abort();
+    if (url.pathname.startsWith("/api/")) {
+      const key = request.method() + " " + url.pathname.slice(4);
+      calls.push(key);
+      const response = responses[key] ?? [];
+      if (response === "network") return route.abort();
+      if (typeof response === "number") return route.fulfill({ status: response, body: "" });
+      return route.fulfill({ json: response });
+    }
+    const asset = assets.get(request.isNavigationRequest() ? "/index.html" : url.pathname);
+    if (!asset) return route.abort();
+    const type = asset.fileName.split(".").pop();
+    const contentType = { html: "text/html", js: "text/javascript", css: "text/css" }[type];
+    return route.fulfill({ contentType, body: asset.code ?? Buffer.from(asset.source) });
+  });
+  if (init) await page.addInitScript(init, origin);
+  await page.goto(origin + path);
+  return {
+    page,
+    count: (key) => calls.filter((call) => call === key).length,
+    button: (name) => page.getByRole("button", { name, exact: true }),
+    see: (text) => page.getByText(text, { exact: true }).waitFor(),
+  };
+}
+
+test("a password rejection stays on the form and a second 401 stops at the original URL", async (t) => {
+  const { page, see, button, count } = await open(t, saved, { "GET /saved-baskets": 401 });
+  await see(expired);
+  await page.getByLabel("Email address").fill("user@example.test");
+  const password = page.getByLabel("Password", { exact: true });
+  await password.fill("wrong-password");
+  await button("Sign in").click();
+  await see("Sign-in was declined. Check your email and password or continue on Auth0.");
+  assert.equal(page.url(), origin + "/sign-in");
+  assert.equal(await password.inputValue(), "");
+  assert.equal(count("GET /saved-baskets"), 1);
+
+  await button("Continue on Auth0").click();
+  await see("We couldn't verify your account");
+  assert.equal(page.url(), origin + saved);
+  assert.equal(count("GET /saved-baskets"), 2);
+  assert.equal(await button("Retry").count(), 0);
+  assert.equal(await button("Sign in").count(), 0);
+});
+
+test("a successful read after login allows recovery from a later session expiry", async (t) => {
+  const responses = { "GET /saved-baskets": 401 };
+  const { page, see, button, count } = await open(t, saved, responses);
+  await see(expired);
+  responses["GET /saved-baskets"] = [];
+  await button("Continue with Google").click();
+  await see("No saved baskets yet");
+  assert.equal(page.url(), origin + saved);
+
+  responses["GET /saved-baskets"] = 401;
+  await page.reload();
+  await see(expired);
+  assert.equal(count("GET /saved-baskets"), 3);
+});
+
+test("403 leaves the user on the protected page without a retry", async (t) => {
+  const { page, see, button } = await open(t, saved, { "GET /saved-baskets": 403 });
+  await see("Access denied");
+  assert.equal(page.url(), origin + saved);
+  assert.equal(await button("Retry").count(), 0);
+});
+
+for (const failure of [503, "network"]) {
+  test(failure + " failure retries a protected read only on request", async (t) => {
+    const responses = { "GET /saved-baskets": failure };
+    const { button, count, see } = await open(t, saved, responses);
+    await button("Retry").waitFor();
+    assert.equal(count("GET /saved-baskets"), 1);
+    responses["GET /saved-baskets"] = [];
+    await button("Retry").click();
+    await see("No saved baskets yet");
+    assert.equal(count("GET /saved-baskets"), 2);
+  });
+}
+
+test("an optional 401 keeps the public basket open until the user chooses sign-in", async (t) => {
+  const { page, button, see, count } = await open(t, "/basket", { "GET /users/me/settings": 401 }, (appOrigin) => {
+    if (window !== window.top || location.origin !== appOrigin) return;
+    localStorage.setItem("pricebasket-basket", JSON.stringify({
+      version: 3,
+      state: { items: [{ productId: "11", quantity: 1 }], excludedProductIds: [], strictness: "normal" },
+    }));
+  });
+  await button("Sign in").waitFor();
+  assert.equal(count("GET /users/me/settings"), 1);
+  assert.equal(page.url(), origin + "/basket");
+  await button("Sign in").click();
+  await see(expired);
+  assert.equal(page.url(), origin + "/sign-in");
+});
+
+test("re-authentication returns to the shared basket without replaying the save", async (t) => {
+  const id = "c17471b8-9dfe-4abb-9783-f86c02f191c0";
+  const path = "/basket/" + id + "?from=share#result";
+  const { page, button, see, count } = await open(t, path, {
+    ["GET /baskets/" + id]: { id, rows: [], grandTotal: 8, groceriesTotal: 8, storeName: "Store A" },
+    "POST /saved-baskets": 401,
+  });
+  await button("Save basket").click();
+  await page.getByLabel("Basket name").fill("Weekly");
+  await page.getByRole("dialog").getByRole("button", { name: "Save basket" }).click();
+  await see(expired);
+  await button("Continue with Google").click();
+  await button("Save basket").waitFor();
+  assert.equal(page.url(), origin + path);
+  assert.equal(count("POST /saved-baskets"), 1);
+  assert.equal(await page.getByRole("dialog").count(), 0);
+});

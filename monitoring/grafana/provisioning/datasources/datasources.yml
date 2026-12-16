@@ -1,0 +1,21 @@
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: PBFA97CFB590B2093
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+
+  - name: PostgreSQL
+    uid: scraper-postgres
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: ${GRAFANA_DB_HOST}:${GRAFANA_DB_PORT}
+    user: ${GRAFANA_DB_USER}
+    jsonData:
+      database: ${GRAFANA_DB_NAME}
+      sslmode: require
+    secureJsonData:
+      password: ${GRAFANA_DB_PASSWORD}

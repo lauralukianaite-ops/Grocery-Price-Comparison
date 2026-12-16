@@ -25,6 +25,8 @@ public class AppDbContext : DbContext
     public DbSet<Alert> Alerts { get; set; }
     public DbSet<SavedBasket> SavedBaskets { get; set; }
     public DbSet<UserSettings> UserSettings { get; set; }
+    public DbSet<PriceReport> PriceReports { get; set; }
+    public DbSet<ScrapeRun> ScrapeRuns { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -182,6 +184,42 @@ public class AppDbContext : DbContext
             entity.Property(s => s.StartAddress).HasMaxLength(300);
             entity.Property(s => s.CostPerKm).HasPrecision(10, 3);
             entity.Property(s => s.FuelPricePerLitre).HasPrecision(10, 3);
+        });
+
+        modelBuilder.Entity<PriceReport>(entity =>
+        {
+            entity.Property(report => report.ReportedPrice)
+                .HasPrecision(10, 2);
+
+            entity.HasOne(report => report.Item)
+                .WithMany()
+                .HasForeignKey(report => report.ItemId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(report => report.AppUser)
+                .WithMany()
+                .HasForeignKey(report => report.AppUserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(report => report.Store)
+                .WithMany()
+                .HasForeignKey(report => report.StoreId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(report => new
+            {
+                report.AppUserId,
+                report.ItemId,
+                report.StoreId,
+                report.ReportDate
+            }).IsUnique();
+        });
+
+        modelBuilder.Entity<ScrapeRun>(entity =>
+        {
+            entity.Property(run => run.StoreName).HasMaxLength(100);
+            entity.Property(run => run.ErrorMessage).HasMaxLength(2000);
+            entity.HasIndex(run => new { run.StoreName, run.StartedAt });
         });
     }
 }

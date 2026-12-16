@@ -1,3 +1,4 @@
+using backend.Common;
 using backend.DTOs;
 using backend.Entities;
 using backend.Repositories;
@@ -93,7 +94,7 @@ public class WatchlistService : IWatchlistService
     // A price older than the basket's freshness window does not count, the same rule as the basket.
     public static DateTime FreshPricesSince()
     {
-        return DateTime.UtcNow.Date.AddDays(-BasketService.FreshnessDays);
+        return DateTime.UtcNow.Date.AddDays(-PriceFreshness.Days);
     }
 
     private static WatchlistItemDto ToDto(WatchlistItem watch, List<CatalogCurrentPrice> currentPrices)

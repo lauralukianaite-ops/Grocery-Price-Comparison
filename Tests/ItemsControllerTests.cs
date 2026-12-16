@@ -14,13 +14,15 @@ namespace backend.Tests;
 
 public class ItemsControllerTests
 {
+    private static readonly DateTime Today = DateTime.UtcNow.Date;
+
     [Theory]
     [InlineData(-1, 5)]
     [InlineData(0, -1)]
     [InlineData(10, 1)]
     public async Task GetItems_RejectsInvalidPriceRanges(int minPrice, int maxPrice)
     {
-        var controller = new ItemsController(null!, null!, null!, null!);
+        var controller = new ItemsController(null!, null!, null!, null!, null!);
 
         var result = await controller.GetItems(minPrice: minPrice, maxPrice: maxPrice);
 
@@ -30,7 +32,7 @@ public class ItemsControllerTests
     [Fact]
     public async Task GetItems_RejectsInvalidStoreIds()
     {
-        var controller = new ItemsController(null!, null!, null!, null!);
+        var controller = new ItemsController(null!, null!, null!, null!, null!);
 
         var result = await controller.GetItems(storeIds: "invalid");
 
@@ -60,7 +62,7 @@ public class ItemsControllerTests
                         StoreId = store.Id,
                         Store = store,
                         Cost = 10.00m,
-                        RecordedAt = new DateTime(2026, 1, 1)
+                        RecordedAt = Today.AddDays(-2)
                     },
                     new Price
                     {
@@ -68,7 +70,7 @@ public class ItemsControllerTests
                         StoreId = store.Id,
                         Store = store,
                         Cost = 1.50m,
-                        RecordedAt = new DateTime(2026, 1, 2)
+                        RecordedAt = Today.AddDays(-1)
                     }
                 ]
             },
@@ -84,7 +86,7 @@ public class ItemsControllerTests
                         StoreId = store.Id,
                         Store = store,
                         Cost = 2.00m,
-                        RecordedAt = new DateTime(2026, 1, 2)
+                        RecordedAt = Today.AddDays(-1)
                     }
                 ]
             });
@@ -95,7 +97,7 @@ public class ItemsControllerTests
                 StoreId = store.Id,
                 PriceId = 2,
                 Cost = 1.50m,
-                RecordedAt = new DateTime(2026, 1, 2)
+                RecordedAt = Today.AddDays(-1)
             },
             new CatalogCurrentPrice
             {
@@ -103,15 +105,16 @@ public class ItemsControllerTests
                 StoreId = store.Id,
                 PriceId = 3,
                 Cost = 2.00m,
-                RecordedAt = new DateTime(2026, 1, 2)
+                RecordedAt = Today.AddDays(-1)
             });
         await context.SaveChangesAsync();
 
         var catalogService = new CatalogService(
             new CatalogRepository(context),
-            new StoresRepository(context));
+            new StoresRepository(context),
+            new PriceReportsRepository(context));
 
-        var controller = new ItemsController(null!, null!, null!, catalogService);
+        var controller = new ItemsController(null!, null!, null!, catalogService, null!);
 
         var actionResult = await controller.GetItems(page: 2, pageSize: 1, sort: "price-high");
 

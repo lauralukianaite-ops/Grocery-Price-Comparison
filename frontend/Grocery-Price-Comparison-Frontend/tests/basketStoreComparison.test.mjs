@@ -26,8 +26,10 @@ const alternative = {
 
 let server;
 let BasketResultDetails;
+let BasketResultRows;
 let BasketResultPanel;
 let BasketSummary;
+let SharedBasketCard;
 
 before(async () => {
   server = await createServer({
@@ -35,9 +37,10 @@ before(async () => {
     appType: "custom",
     server: { middlewareMode: true, hmr: false, ws: false },
   });
-  ({ default: BasketResultDetails } = await server.ssrLoadModule("/src/features/basket/ui/BasketResultDetails.jsx"));
+  ({ default: BasketResultDetails, BasketResultRows } = await server.ssrLoadModule("/src/features/basket/ui/BasketResultDetails.jsx"));
   ({ default: BasketResultPanel } = await server.ssrLoadModule("/src/features/basket/ui/BasketResultPanel.jsx"));
   ({ default: BasketSummary } = await server.ssrLoadModule("/src/features/basket/ui/BasketSummary.jsx"));
+  ({ SharedBasketCard } = await server.ssrLoadModule("/src/pages/SharedBasketPage.jsx"));
 });
 
 after(async () => server?.close());
@@ -74,7 +77,38 @@ test("the lowest-total store is selected and its products are shown in the share
   assert.equal(buttons[1][1], detailsId);
   assert.ok(html.includes(`id="${detailsId}"`));
   assert.match(html, /Matched products at Rimi.*Apples/);
-  assert.doesNotMatch(html, /Granny Smith apples/);
+  assert.doesNotMatch(html, /Granny Smith apples|Instead of:/);
+});
+
+test("alternative products show the cheapest basket's names by position and keep discount warnings", () => {
+  const milk = { ...basket.rows[0], position: 2, itemId: 20, itemName: "Milk 1 L" };
+  const html = renderInRouter(BasketResultRows, {
+    cheapestRows: [...basket.rows, milk],
+    rows: [
+      { ...milk, itemId: 21, itemName: "Milk 900 ml", verdict: "False" },
+      { ...alternative.rows[0], verdict: "Exaggerated" },
+    ],
+    stops: [],
+  });
+
+  const [milkRow, appleRow] = html.split("</li>");
+  assert.match(milkRow, /Milk 900 ml.*Instead of: Milk 1 L.*False discount/);
+  assert.match(appleRow, /Granny Smith apples.*Instead of: Apples.*Exaggerated discount/);
+  assert.doesNotMatch(html, /Different match/);
+});
+
+test("matching names with different IDs and rows without a counterpart need no comparison", () => {
+  const html = renderInRouter(BasketResultRows, {
+    cheapestRows: basket.rows,
+    rows: [
+      { ...basket.rows[0], itemId: 11 },
+      { ...basket.rows[0], position: 2, itemId: 12, itemName: "Pears" },
+    ],
+    stops: [],
+  });
+
+  assert.match(html, /Apples.*Pears/);
+  assert.doesNotMatch(html, /Instead of:|Different match/);
 });
 
 test("travel is included when a distance is available even if it costs nothing", () => {
@@ -88,6 +122,31 @@ test("travel is included when a distance is available even if it costs nothing",
   assert.match(html, /Matched products at Rimi.*Travel · 4\.0 km round trip.*0,00\s€/);
   assert.doesNotMatch(html, /Groceries only/);
   assert.doesNotMatch(html, /Suggested branch|Directions to Rimi/);
+});
+
+test("selecting a store changes products and directions while keeping the cheapest total as the baseline", () => {
+  const selectedStore = {
+    ...alternative, grandTotal: 25, groceriesTotal: 24, travelCost: 1, distanceKm: 2,
+    locationAddress: "Vilniaus g. 12",
+  };
+  const html = renderInRouter(BasketResultPanel, {
+    result: {
+      ...basket, distanceKm: 1, stops: [{ storeId: 1, storeName: "Rimi", address: "Vilniaus g. 5" }],
+      alternatives: [selectedStore],
+    },
+    selectedStore,
+    startingPoint: { latitude: 54.68, longitude: 25.27 },
+    onExclude() {},
+  });
+
+  assert.match(html, /Lowest basket total.*22,97\s€.*Maxima.*25,00\s€.*2,03\s€ more/);
+  assert.match(html, /Matched products at Maxima.*4\.0 km round trip.*Directions to Maxima/);
+  assert.match(html, /Granny Smith apples.*Instead of: Apples/);
+  assert.doesNotMatch(html, /Vilniaus g\. 5|Open route in Google Maps|Exclude and recalculate/);
+  const [, href] = html.match(/href="(https:\/\/www\.google\.com\/maps\/dir\/[^"]+)"/);
+  const directions = new URL(href.replaceAll("&amp;", "&"));
+  assert.equal(directions.searchParams.get("waypoints"), selectedStore.locationAddress);
+  assert.equal(directions.searchParams.get("destination"), "54.68,25.27");
 });
 
 test("a suggested branch has a directions link for its own address", () => {
@@ -167,7 +226,41 @@ test("a response without alternatives still displays the basket", () => {
   assert.doesNotMatch(html, /Compare stores|Only one complete basket/);
 });
 
-test("the shared result details only display the comparison when enabled", () => {
+function renderSharedBasket(alternatives) {
+  // CopyBasketLink builds the share URL from the browser origin.
+  globalThis.window = { location: { origin: "https://example.test" } };
+  try {
+    return renderInRouter(SharedBasketCard, {
+      basket: {
+        ...basket,
+        id: "11111111-2222-3333-4444-555555555555",
+        requestItems: [{ itemId: 10, quantity: 1 }],
+        alternatives,
+      },
+    });
+  } finally {
+    delete globalThis.window;
+  }
+}
+
+test("a shared basket lets recipients compare stores while keeping the result read-only", () => {
+  const html = renderSharedBasket([alternative]);
+
+  assert.match(html, /Compare stores.*Rimi.*Maxima.*Matched products at Rimi.*Apples/);
+  assert.match(html, /Copy basket link.*Edit a copy/);
+  assert.doesNotMatch(html, /Exclude|Recalculate|Calculate basket/i);
+});
+
+test("shared baskets still show the original products when no other store is available", () => {
+  for (const alternatives of [[], undefined]) {
+    const html = renderSharedBasket(alternatives);
+
+    assert.match(html, /Basket total.*Apples.*Copy basket link.*Edit a copy/);
+    assert.doesNotMatch(html, /Compare stores|Exclude|Recalculate/i);
+  }
+});
+
+test("result details without comparison enabled omit the single-store message", () => {
   const html = renderResult({ ...basket, alternatives: [] }, BasketResultDetails);
 
   assert.match(html, /Apples/);

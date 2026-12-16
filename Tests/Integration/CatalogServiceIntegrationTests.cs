@@ -17,6 +17,7 @@ namespace backend.Tests;
 
 public class CatalogServiceIntegrationTests
 {
+    private static readonly DateTime Today = DateTime.UtcNow.Date;
     private static AppDbContext CreateContext() =>
         new(new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
@@ -41,32 +42,38 @@ public class CatalogServiceIntegrationTests
             new Item { Id = 1, Name = "Ananasas" },
             new Item
             {
-                Id = 2, Name = "Bananas",
+                Id = 2,
+                Name = "Bananas",
                 Prices =
                 [
-                    new Price { Id = 1, StoreId = 1, Store = iki, Cost = 5m, RetailCost = 5m, RecordedAt = new DateTime(2026, 1, 1) },
-                    new Price { Id = 2, StoreId = 1, Store = iki, Cost = 1m, RetailCost = 2m, RecordedAt = new DateTime(2026, 1, 2) },
-                    new Price { Id = 3, StoreId = 2, Store = rimi, Cost = 1.5m, RetailCost = null, RecordedAt = new DateTime(2026, 1, 2) }
+                    new Price { Id = 1, StoreId = 1, Store = iki, Cost = 5m, RetailCost = 5m, RecordedAt = Today.AddDays(-2) },
+                    new Price { Id = 2, StoreId = 1, Store = iki, Cost = 1m, RetailCost = 2m, RecordedAt = Today.AddDays(-1) },
+                    new Price { Id = 3, StoreId = 2, Store = rimi, Cost = 1.5m, RetailCost = null, RecordedAt = Today.AddDays(-1) }
                 ]
             },
             new Item
             {
-                Id = 3, Name = "Citrina",
+                Id = 3,
+                Name = "Citrina",
                 Prices =
                 [
-                    new Price { Id = 4, StoreId = 2, Store = rimi, Cost = 9m, RetailCost = 10m, RecordedAt = new DateTime(2026, 1, 2) }
+                    new Price { Id = 4, StoreId = 2, Store = rimi, Cost = 9m, RetailCost = 10m, RecordedAt = Today.AddDays(-1) }
                 ]
             },
             new Item
             {
-                Id = 4, Name = "Datule",
+                Id = 4,
+                Name = "Datule",
                 Prices =
                 [
-                    new Price { Id = 5, StoreId = 1, Store = iki, Cost = 3m, RetailCost = null, RecordedAt = new DateTime(2026, 1, 2) }
+                    new Price { Id = 5, StoreId = 1, Store = iki, Cost = 3m, RetailCost = null, RecordedAt = Today.AddDays(-1) }
                 ]
             });
         await SaveWithCurrentPricesAsync(context);
-        return (context, new CatalogService(new CatalogRepository(context), new StoresRepository(context)));
+        return (context, new CatalogService(
+            new CatalogRepository(context),
+            new StoresRepository(context),
+            new PriceReportsRepository(context)));
     }
 
     private static async Task SaveWithCurrentPricesAsync(AppDbContext context)
@@ -128,7 +135,7 @@ public class CatalogServiceIntegrationTests
             StoreId = 1,
             Cost = 2m,
             RetailCost = 2m,
-            RecordedAt = new DateTime(2026, 1, 2)
+            RecordedAt = Today.AddDays(-1)
         });
         await SaveWithCurrentPricesAsync(context);
 
@@ -324,7 +331,7 @@ public class CatalogServiceIntegrationTests
             StoreId = 1,
             Cost = 1m,
             RetailCost = 1m,
-            RecordedAt = new DateTime(2026, 1, 3)
+            RecordedAt = Today
         });
         await SaveWithCurrentPricesAsync(context);
 
@@ -339,5 +346,36 @@ public class CatalogServiceIntegrationTests
             StoreIds = [1]
         });
         Assert.Equal("Bananas", Assert.Single(selectedStore.Items).Name);
+    }
+
+    [Fact]
+    public async Task GetCatalogAsync_WhenLatestPriceIsOlderThan14Days_HidesItem()
+    {
+        var (context, service) = await SeedAsync();
+        await using var _ = context;
+        var price = await context.Prices.SingleAsync(p => p.Id == 4);
+        price.RecordedAt = Today.AddDays(-15);
+        await SaveWithCurrentPricesAsync(context);
+
+        var result = await service.GetCatalogAsync(Query());
+
+        Assert.DoesNotContain(result.Items, item => item.Id == 3);
+        Assert.Equal(2, result.TotalCount);
+    }
+
+    [Fact]
+    public async Task GetCatalogAsync_WhenLookingUpByIdWithOldPrice_StillReturnsItem()
+    {
+        var (context, service) = await SeedAsync();
+        await using var _ = context;
+        var price = await context.Prices.SingleAsync(p => p.Id == 4);
+        price.RecordedAt = Today.AddDays(-15);
+        await SaveWithCurrentPricesAsync(context);
+
+        var result = await service.GetCatalogAsync(Query(ids: [3]));
+
+        var item = Assert.Single(result.Items);
+        Assert.Equal("Citrina", item.Name);
+        Assert.Equal(Today.AddDays(-15), Assert.Single(item.Offers).RecordedAt);
     }
 }

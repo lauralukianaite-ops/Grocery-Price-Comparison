@@ -7,6 +7,8 @@ using backend.Services.Interfaces;
 using System.Text.Json.Serialization;
 using System.Diagnostics;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Metrics;
 
 var startup = Stopwatch.StartNew();
 DotNetEnv.Env.Load();
@@ -47,6 +49,7 @@ builder.Services.AddScoped<ISavedBasketsRepository, SavedBasketsRepository>();
 builder.Services.AddScoped<IStoresRepository, StoresRepository>();
 builder.Services.AddScoped<IDiscountBatchLookup, FakeDiscountService>();
 builder.Services.AddScoped<IUsersRepository, UsersRepository>();
+builder.Services.AddScoped<IPriceReportsRepository, PriceReportsRepository>();
 builder.Services.AddScoped<IUserSettingsRepository, UserSettingsRepository>();
 builder.Services.AddScoped<IWatchlistRepository, WatchlistRepository>();
 builder.Services.AddScoped<IItemPriceHistoryService, ItemPriceHistoryService>();
@@ -55,6 +58,7 @@ builder.Services.AddScoped<ICatalogService, CatalogService>();
 builder.Services.AddScoped<IFakeDiscountService, FakeDiscountService>();
 builder.Services.AddScoped<IBasketService, BasketService>();
 builder.Services.AddScoped<IUserService, UserService>();
+builder.Services.AddScoped<IPriceReportService, PriceReportService>();
 builder.Services.AddScoped<ISavedBasketsService, SavedBasketsService>();
 builder.Services.AddScoped<IUserSettingsService, UserSettingsService>();
 builder.Services.AddScoped<IWatchlistService, WatchlistService>();
@@ -86,6 +90,7 @@ builder.Services.AddCors(options =>
 });
 
 builder.Services.AddOpenApi();
+builder.Services.AddProblemDetails();
 builder.Services.AddControllers()
     .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddHttpClient<IDistanceProvider, GoogleDistanceProvider>();
@@ -97,8 +102,30 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         options.Authority = $"https://{auth0Domain}/";
         options.Audience = auth0Audience;
         options.MapInboundClaims = false;
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = AccessTokenEvents.RejectTokenWithoutUserClaims
+        };
     });
 builder.Services.AddAuthorization(SimilarityIndexAuthorization.Configure);
+
+builder.Services.AddOpenTelemetry()
+    .ConfigureResource(resource => resource.AddService("grocery-backend"))
+    .WithMetrics(metrics =>
+    {
+        metrics
+            .AddAspNetCoreInstrumentation()
+            .AddHttpClientInstrumentation()
+            .AddRuntimeInstrumentation()
+            .AddPrometheusExporter();
+
+        // On Render there is no Prometheus to scrape /metrics, so push to Grafana Cloud instead.
+        if (!string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]))
+            metrics.AddOtlpExporter();
+    });
+
+builder.Services.AddHealthChecks()
+    .AddDbContextCheck<AppDbContext>();
 
 var app = builder.Build();
 app.Lifetime.ApplicationStarted.Register(() =>
@@ -119,6 +146,12 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
+// A crash answers a JSON 500 without the stack trace; in development the answer keeps the stack trace.
+if (!app.Environment.IsDevelopment())
+    app.UseExceptionHandler();
+// Error answers without a body (401, 403, unknown route) get the same JSON shape.
+app.UseStatusCodePages();
+
 app.UseHttpsRedirection();
 app.UseCors(FrontendCors);
 
@@ -126,4 +159,6 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapPrometheusScrapingEndpoint();
+app.MapHealthChecks("/health");
 app.Run();
