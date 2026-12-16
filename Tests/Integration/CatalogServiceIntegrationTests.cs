@@ -378,4 +378,31 @@ public class CatalogServiceIntegrationTests
         Assert.Equal("Citrina", item.Name);
         Assert.Equal(Today.AddDays(-15), Assert.Single(item.Offers).RecordedAt);
     }
+
+    [Fact]
+    public async Task GetCatalogAsync_WhenSortIsRelevance_RanksNameMatchesBeforeDiscount()
+    {
+        var (context, service) = await SeedAsync();
+        await using var _ = context;
+        var rimi = (await context.Stores.FindAsync(2))!;
+        context.Items.AddRange(
+            ItemWithPrice(10, "Saldainiai pienasaldis", cost: 1m, retail: 4m, rimi),   // inside a word, 75 % off
+            ItemWithPrice(11, "Rokiskio pienas", cost: 1m, retail: 2m, rimi),          // whole word, 50 % off
+            ItemWithPrice(12, "Pienas 2,5 %", cost: 1m, retail: null, rimi),           // starts the name, no discount
+            ItemWithPrice(13, "Pienas Dvaro", cost: 9m, retail: 10m, rimi));           // starts the name, 10 % off
+        await SaveWithCurrentPricesAsync(context);
+
+        var result = await service.GetCatalogAsync(Query(CatalogSort.Relevance, search: "pienas"));
+
+        Assert.Equal(
+            ["Pienas Dvaro", "Pienas 2,5 %", "Rokiskio pienas", "Saldainiai pienasaldis"],
+            result.Items.Select(item => item.Name));
+    }
+
+    private static Item ItemWithPrice(int id, string name, decimal cost, decimal? retail, Store store) => new()
+    {
+        Id = id,
+        Name = name,
+        Prices = [new Price { Id = id, StoreId = store.Id, Store = store, Cost = cost, RetailCost = retail, RecordedAt = Today }]
+    };
 }
