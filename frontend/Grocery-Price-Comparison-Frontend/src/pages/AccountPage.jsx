@@ -8,6 +8,7 @@ import { getAccount } from "../features/account/accountApi";
 import { signInRecovery } from "../features/account/signInRecovery";
 import { useAccountApi } from "../features/account/useAccountApi";
 import { useSavedTravelSettings } from "../features/account/useSavedTravelSettings";
+import UnreadAlertBadge from "../features/watchlist/ui/UnreadAlertBadge";
 import { APP_ROUTES } from "../router/routes";
 import { useApiRead } from "../shared/api/useApiRead";
 import ApiErrorState from "../shared/ui/ApiErrorState";
@@ -42,8 +43,12 @@ function AccountSettings() {
           <h1 className="text-3xl font-semibold">Your account</h1>
           {account.data && <p className="text-sm text-muted-foreground">{account.data.email}</p>}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link to={APP_ROUTES.watchlist} className={buttonVariants({ variant: "ghost", className: "max-md:min-h-11" })}>
+            Watchlist
+          </Link>
           <Link to={APP_ROUTES.savedBaskets} className={buttonVariants({ variant: "ghost" })}>Saved baskets</Link>
+          <UnreadAlertBadge linkToInbox />
           <Button type="button" variant="outline" onClick={signOut}>Sign out</Button>
         </div>
       </header>

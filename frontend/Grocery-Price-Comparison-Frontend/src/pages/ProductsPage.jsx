@@ -8,6 +8,7 @@ import {
   useCatalogPage,
 } from "../features/catalog";
 import { LocationPreference } from "../features/location";
+import WatchAction, { WatchActions } from "../features/watchlist/ui/WatchAction";
 
 export default function ProductsPage() {
   const catalog = useCatalogPage();
@@ -50,15 +51,22 @@ export default function ProductsPage() {
               onQueryChange={catalog.updateQuery}
               onSortChange={catalog.updateSort}
             />
-            <CatalogResults
-              items={catalog.items}
-              hasSearchOrFilters={Boolean(catalog.query) || catalog.hasActiveFilters}
-              isLoading={catalog.isLoading}
-              error={catalog.error}
-              onRetry={catalog.retry}
-              onClearSearchAndFilters={catalog.clearSearchAndFilters}
-              renderProductActions={(product) => <BasketProductControls product={product} />}
-            />
+            <WatchActions products={catalog.items} loading={catalog.isLoading || Boolean(catalog.error)}>
+              <CatalogResults
+                items={catalog.items}
+                hasSearchOrFilters={Boolean(catalog.query) || catalog.hasActiveFilters}
+                isLoading={catalog.isLoading}
+                error={catalog.error}
+                onRetry={catalog.retry}
+                onClearSearchAndFilters={catalog.clearSearchAndFilters}
+                renderProductActions={(product) => (
+                  <div className="w-full">
+                    <BasketProductControls product={product} />
+                    <WatchAction product={product} />
+                  </div>
+                )}
+              />
+            </WatchActions>
             {!catalog.isLoading && !catalog.error && (
               <CatalogPagination
                 page={catalog.page}

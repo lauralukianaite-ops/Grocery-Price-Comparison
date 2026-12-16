@@ -5,6 +5,7 @@ import {
   selectBasketItemCount,
   useBasketStore,
 } from "../../features/basket";
+import UnreadAlertBadge from "../../features/watchlist/ui/UnreadAlertBadge";
 import { APP_ROUTES, PRIMARY_NAVIGATION } from "../../router/routes";
 import { cn } from "../../lib/utils";
 import { Badge } from "../ui/badge";
@@ -72,6 +73,7 @@ export default function NavigationBar() {
           <div className="ml-auto flex items-center gap-2">
             <NavLink className={navigationLinkClass} to={APP_ROUTES.account}>
               Account
+              <UnreadAlertBadge />
             </NavLink>
             <Link
               className={cn(buttonVariants({ variant: "outline" }), "relative")}

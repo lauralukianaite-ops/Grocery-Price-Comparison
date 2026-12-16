@@ -46,7 +46,8 @@ function FailedSignInRedirect() {
 
   const params = new URLSearchParams(search);
   if (!params.has("state") || !(params.has("error") || params.has("code"))) return null;
-  return <Navigate to={APP_ROUTES.signIn} state={signInRecovery.failed(error.appState)} replace />;
+  const state = { ...signInRecovery.failed(error.appState), callbackState: params.get("state") };
+  return <Navigate to={APP_ROUTES.signIn} state={state} replace />;
 }
 
 export default function AccountProvider({ children }) {

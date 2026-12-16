@@ -1,27 +1,21 @@
 import { get } from "../../../shared/api/apiClient";
+import { priceReportHistory } from "../../price-reports/model/priceReportStore.js";
 import { getBestOffer } from "../catalogProducts";
 import { CATALOG_PAGE_SIZE } from "../catalogConstants";
 import { DEFAULT_CATALOG_STATE } from "../catalogSearchParams";
+import { normalizePriceHistory } from "../model/priceHistory.js";
 
 function normalizeOffer(price) {
   return {
     storeId: price.storeId ?? price.store?.id,
     storeName: price.storeName ?? price.store?.name ?? "Unknown store",
+    priceReportCount: price.priceReportCount ?? null,
     cost: Number(price.cost),
     retailCost:
       price.retailCost === null || price.retailCost === undefined
         ? null
         : Number(price.retailCost),
     recordedAt: price.recordedAt ?? null,
-  };
-}
-
-function normalizePriceHistoryPoint(point) {
-  return {
-    storeId: point.storeId ?? point.store?.id,
-    storeName: point.storeName ?? point.store?.name ?? "Unknown store",
-    cost: Number(point.cost ?? point.price),
-    recordedAt: point.recordedAt ?? point.date ?? point.timestamp ?? null,
   };
 }
 
@@ -45,6 +39,13 @@ function normalizeProduct(item) {
 
 function getResponseItems(response) {
   return Array.isArray(response) ? response : (response?.items ?? []);
+}
+
+function updateReportCounts(items, updateCount, signal) {
+  if (signal?.aborted) return;
+  for (const item of items) {
+    for (const offer of item.offers) updateCount(item.id, offer.storeId, offer.priceReportCount);
+  }
 }
 
 export async function getStores(signal) {
@@ -93,11 +94,13 @@ export async function getCatalog(
     searchParams.set("discountedOnly", "true");
   }
 
+  const updateCount = priceReportHistory.beginCountUpdate();
   const response = await get(`/items?${searchParams.toString()}`, { signal });
-  const items = getResponseItems(response);
+  const items = getResponseItems(response).map(normalizeProduct);
+  updateReportCounts(items, updateCount, signal);
 
   return {
-    items: items.map(normalizeProduct),
+    items,
     totalCount: Array.isArray(response)
       ? response.length
       : (response?.totalCount ?? items.length),
@@ -116,12 +119,15 @@ export async function getProductsByIds(productIds, signal) {
   }
 
   const searchParams = new URLSearchParams({ ids: normalizedIds.join(",") });
+  const updateCount = priceReportHistory.beginCountUpdate();
   const response = await get(`/items?${searchParams.toString()}`, { signal });
   const requestedIds = new Set(normalizedIds);
 
-  return getResponseItems(response)
+  const products = getResponseItems(response)
     .map(normalizeProduct)
     .filter((product) => requestedIds.has(String(product.id)));
+  updateReportCounts(products, updateCount, signal);
+  return products;
 }
 
 export async function searchItems(itemName, threshold, signal) {
@@ -144,8 +150,7 @@ export async function searchItems(itemName, threshold, signal) {
 
 export async function getItemPriceHistory(itemId, signal) {
   const points = await get(`/items/${encodeURIComponent(String(itemId))}/price-history`, { signal });
-  return points.map(normalizePriceHistoryPoint)
-    .filter((point) => Number.isFinite(point.cost) && Boolean(point.recordedAt));
+  return normalizePriceHistory(points);
 }
 
 export function getItemDiscountChecks(itemIds, signal) {

@@ -67,6 +67,33 @@ test("failed callbacks retain a safe destination even if Auth0 omits appState", 
   assert.equal(browser.data.size, 0);
 });
 
+test("signup email is limited to the matching pending callback and never becomes verification state", () => {
+  const browser = tab();
+  const page = createSignInRecovery(browser);
+  page.start(recovery);
+  page.rememberSignup("signup-state", "new@example.test");
+  const callback = createSignInRecovery(browser);
+  assert.equal(callback.signupEmail(undefined), undefined);
+  assert.equal(callback.signupEmail("another-state"), undefined);
+  assert.equal(callback.signupEmail("signup-state"), "new@example.test");
+  assert.deepEqual(callback.failed(undefined), recovery);
+  assert.equal(callback.finish({}, "alice"), returnTo);
+  assert.equal(callback.signupEmail("signup-state"), undefined);
+  assert.equal(callback.verifying(returnTo, "alice"), true);
+  assert.doesNotMatch([...browser.data.values()].join(""), /new@example/);
+});
+
+test("expired signup recovery discards the email", () => {
+  const browser = tab();
+  const page = createSignInRecovery(browser);
+  page.start({ returnTo });
+  page.rememberSignup("signup-state", "new@example.test");
+  const [[key, value]] = browser.data;
+  browser.data.set(key, JSON.stringify({ ...JSON.parse(value), expiresAt: 1 }));
+  assert.equal(page.signupEmail("signup-state"), undefined);
+  assert.equal(browser.data.size, 0);
+});
+
 test("ordinary sign-in and cancellation leave no pending verification", () => {
   const page = createSignInRecovery(tab());
   page.start({ returnTo });

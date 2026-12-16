@@ -1,15 +1,17 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, Clock3, Store } from "lucide-react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { Badge } from "../components/ui/badge";
 import { buttonVariants } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { Separator } from "../components/ui/separator";
 import { BasketProductControls } from "../features/basket";
+import WatchAction, { WatchActions } from "../features/watchlist/ui/WatchAction";
 import {
+  formatDiscountVerdict,
   formatPrice,
   formatUpdatedAt,
-  getSeededProduct,
+  isCatalogProductId,
   ProductVisual,
 } from "../features/catalog";
 import { APP_ROUTES } from "../router/routes";
@@ -17,24 +19,19 @@ import { cn } from "../lib/utils";
 import SimilarProducts from "../features/catalog/ui/SimilarProducts";
 import ProductPriceHistory from "../features/catalog/ui/ProductPriceHistory";
 import { getProductsByIds } from "../features/catalog/api/catalogApi";
-import { getDiscountFlagLabel, useDiscountChecks } from "../features/catalog/model/useDiscountChecks";
+import { useDiscountChecks } from "../features/catalog/model/useDiscountChecks";
+import { useProductWithReportCounts } from "../features/catalog/model/useProductWithReportCounts";
 import DiscountCheckNotice from "../features/catalog/ui/DiscountCheckNotice";
+import OfferPriceReports from "../features/catalog/ui/OfferPriceReports";
 
-function resolveProduct(productId, routeProduct) {
-  const requestedId = String(productId);
+function StoreOfferCard({ product, offer, discountFlag }) {
+  const discountLabel = formatDiscountVerdict(discountFlag?.verdict);
 
-  if (routeProduct && String(routeProduct.id) === requestedId) {
-    return routeProduct;
-  }
-
-  return getSeededProduct(requestedId);
-}
-
-function StoreOfferCard({ offer, discountFlag }) {
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="flex flex-wrap items-center justify-between gap-2">
         <CardTitle className="text-base">{offer.storeName}</CardTitle>
+        <OfferPriceReports product={product} offer={offer} />
       </CardHeader>
       <CardContent>
         <div className="flex items-baseline gap-2">
@@ -43,22 +40,38 @@ function StoreOfferCard({ offer, discountFlag }) {
             <span className="text-sm text-muted-foreground line-through">{formatPrice(offer.retailCost)}</span>
           )}
         </div>
-        {discountFlag && (
-          <p className="mt-1 text-xs font-medium text-destructive">{getDiscountFlagLabel(discountFlag)}</p>
+        {discountLabel && (
+          <p className="mt-1 text-xs font-medium text-destructive">{discountLabel}</p>
         )}
+        <WatchAction offer={offer} />
       </CardContent>
     </Card>
   );
 }
 
+function StorePriceSection({ product, children }) {
+  return (
+    <section aria-labelledby="store-prices">
+      <WatchActions key={product.id} product={product}>{children}</WatchActions>
+    </section>
+  );
+}
+
 export default function ProductDetailPage() {
   const { productId } = useParams();
-  const { state } = useLocation();
-  const initialProduct = resolveProduct(productId, state?.product);
-  const canLoad = /^\d+$/.test(productId) && Number(productId) > 0 && Number(productId) <= 2147483647;
+  const navigate = useNavigate();
+  const { pathname, search, hash, state } = useLocation();
+  const canLoad = isCatalogProductId(productId);
+  const initialProduct = canLoad && String(state?.product?.id) === productId ? state.product : null;
+  const snapshot = useProductWithReportCounts(initialProduct);
   const [request, setRequest] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const requestKey = `${productId}:${attempt}`;
+
+  useEffect(() => {
+    if (!snapshot || snapshot === state.product) return;
+    navigate({ pathname, search, hash }, { replace: true, state: { ...state, product: snapshot } });
+  }, [navigate, pathname, search, hash, state, snapshot]);
 
   useEffect(() => {
     if (initialProduct || !canLoad) return;
@@ -159,7 +172,7 @@ export default function ProductDetailPage() {
 
       <Separator className="my-10" />
 
-      <section aria-labelledby="store-prices">
+      <StorePriceSection product={product}>
         <div className="flex items-end justify-between gap-4">
           <div>
             <h2 id="store-prices" className="text-xl font-semibold">
@@ -178,7 +191,12 @@ export default function ProductDetailPage() {
         {offers.length > 0 ? (
           <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {offers.map((offer) => (
-              <StoreOfferCard key={offer.storeId} offer={offer} discountFlag={flagsByStore.get(offer.storeId)} />
+              <StoreOfferCard
+                key={offer.storeId}
+                product={product}
+                offer={offer}
+                discountFlag={flagsByStore.get(offer.storeId)}
+              />
             ))}
           </div>
         ) : (
@@ -188,11 +206,11 @@ export default function ProductDetailPage() {
             </CardContent>
           </Card>
         )}
-      </section>
+      </StorePriceSection>
 
       <SimilarProducts key={product.id} product={product} />
 
-      <ProductPriceHistory key={product.id} product={product} />
+      <ProductPriceHistory key={product.id} productId={product.id} />
     </main>
   );
 }
