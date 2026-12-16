@@ -14,6 +14,19 @@ export function formatPrice(price) {
   return Number.isFinite(amount) ? priceFormatter.format(amount) : "—";
 }
 
+export function formatDiscountPercentage(percentage) {
+  return percentage < 1 ? "<1% off" : `−${Math.round(percentage)}%`;
+}
+
+export function formatDiscountVerdict(verdict) {
+  switch (verdict) {
+    case "Real": return "Genuine discount";
+    case "Exaggerated": return "Exaggerated discount";
+    case "False": return "False discount";
+    default: return null;
+  }
+}
+
 export function formatUpdatedAt(value) {
   if (!value) return "Update time unavailable";
 

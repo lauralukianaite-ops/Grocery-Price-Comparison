@@ -1,38 +1,33 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { getItemDiscountChecks } from "../api/catalogApi";
-import { getProductDiscountPercentage, getVisibleDiscountFlags } from "../catalogProducts";
+import { getDiscountCheckBatch, getVisibleDiscountFlags } from "../catalogProducts";
 
 const noFlags = [];
 
-export function useDiscountChecks(products) {
+export function useDiscountChecks(products, options) {
   const [request, setRequest] = useState(null);
   const [attempt, setAttempt] = useState(0);
-  const productsById = new Map(
-    products
-      .filter((product) => product && getProductDiscountPercentage(product) > 0)
-      .map((product) => [String(product.id), product])
-      .filter(([id]) => /^[1-9]\d*$/.test(id)),
-  );
-  const idsKey = [...productsById.keys()].sort().join(",");
-  const requestKey = `${idsKey}:${attempt}`;
+  const { productsById, idsKey, offersKey } = useMemo(() => getDiscountCheckBatch(products), [products]);
+  // Returning to a previous set of offers must wait for its new check, too.
+  const batch = useMemo(() => ({ idsKey, offersKey, attempt }), [idsKey, offersKey, attempt]);
 
   useEffect(() => {
-    if (!idsKey) return;
+    if (!batch.idsKey) return;
     const controller = new AbortController();
-    getItemDiscountChecks(idsKey.split(","), controller.signal)
+    getItemDiscountChecks(batch.idsKey.split(","), controller.signal)
       .then((result) => {
         if (!result || typeof result !== "object" || Array.isArray(result)) {
           throw new Error("Invalid discount response.");
         }
-        if (!controller.signal.aborted) setRequest({ key: requestKey, result });
+        if (!controller.signal.aborted) setRequest({ batch, result });
       })
       .catch(() => {
-        if (!controller.signal.aborted) setRequest({ key: requestKey, result: null });
+        if (!controller.signal.aborted) setRequest({ batch, result: null });
       });
     return () => controller.abort();
-  }, [idsKey, requestKey]);
+  }, [batch]);
 
-  const current = request?.key === requestKey ? request : null;
+  const current = request?.batch === batch ? request : null;
   const status = !idsKey ? "idle" : !current ? "loading" : current.result ? "ready" : "unavailable";
 
   function getCheck(itemId) {
@@ -43,14 +38,10 @@ export function useDiscountChecks(products) {
 
     const result = current.result[id];
     if (!Array.isArray(result)) return { status: "unavailable", flags: noFlags };
-    return { status: "ready", flags: getVisibleDiscountFlags(product, result) };
+    return { status: "ready", flags: getVisibleDiscountFlags(product, result, options) };
   }
 
   const unavailable = status === "unavailable" ||
     (status === "ready" && [...productsById.keys()].some((id) => !Array.isArray(current.result[id])));
   return { getCheck, unavailable, retry: () => setAttempt((previous) => previous + 1) };
-}
-
-export function getDiscountFlagLabel(flag) {
-  return flag.verdict === "False" ? "False discount" : "Exaggerated discount";
 }

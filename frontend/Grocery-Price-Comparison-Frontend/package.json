@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
+    "test:discounts": "playwright test tests/browser/discountCards.spec.mjs --output=test-results/discounts",
     "test:price-reports": "playwright test tests/browser/priceReports.spec.mjs --output=test-results/price-reports",
     "preview": "vite preview"
   },

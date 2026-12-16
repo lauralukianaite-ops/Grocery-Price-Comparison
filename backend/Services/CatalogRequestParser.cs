@@ -4,13 +4,15 @@ namespace backend.Services;
 
 public static class CatalogRequestParser
 {
-    public static CatalogSort ParseSort(string? value) => value switch
+    public static CatalogSort ParseSort(string? value, bool hasSearch = false) => value switch
     {
+        "relevance" => CatalogSort.Relevance,
         "price-low" => CatalogSort.PriceLow,
         "price-high" => CatalogSort.PriceHigh,
         "name" => CatalogSort.Name,
         "name-desc" => CatalogSort.NameDescending,
         "discount-low" => CatalogSort.DiscountLow,
+        null or "" when hasSearch => CatalogSort.Relevance,
         _ => CatalogSort.DiscountHigh
     };
 

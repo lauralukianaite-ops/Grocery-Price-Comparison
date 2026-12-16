@@ -7,5 +7,6 @@ public enum CatalogSort
     PriceHigh,
     Name,
     NameDescending,
-    DiscountLow
+    DiscountLow,
+    Relevance
 }
