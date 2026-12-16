@@ -154,6 +154,32 @@ for (const result of ["error=access_denied", "code=failed-exchange"]) {
   });
 }
 
+for (const action of ["Create account", "Continue with Google"]) {
+  test(action + " keeps the form locked through redirect and unlocks on page restoration", async (t) => {
+    const { page, button } = await openSignup(t);
+    // Keep the outgoing document alive so we can inspect it after the SDK resolves.
+    const authorize = "https://tenant.example.test/authorize?*";
+    await page.route(authorize, (route) => route.fulfill({ status: 204 }));
+    const response = page.waitForResponse(authorize);
+    await button(action).click();
+    await response;
+    const email = page.getByLabel("Email address");
+    const submit = action === "Create account" ? "Sign in" : "Create account";
+    assert.equal(await email.isDisabled(), true);
+    assert.equal(await button(submit).isDisabled(), true);
+    assert.equal(await button("Continue with Google").isDisabled(), true);
+    assert.equal(await button(action === "Create account" ? "Create an account" : "Sign in").isDisabled(), true);
+    await page.evaluate(() => {
+      window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+      window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    });
+    assert.equal(await email.isEnabled(), true);
+    assert.equal(await button(submit).isEnabled(), true);
+    assert.equal(await button("Continue with Google").isEnabled(), true);
+    assert.equal(await page.evaluate(() => sessionStorage.getItem("pricebasket.sign-in")), null);
+  });
+}
+
 test("signup updates the password rules while typing and prevents invalid submissions", async (t) => {
   const { page, button, see, authRequests } = await open(t, saved, { "GET /saved-baskets": 401 });
   await see(expired);

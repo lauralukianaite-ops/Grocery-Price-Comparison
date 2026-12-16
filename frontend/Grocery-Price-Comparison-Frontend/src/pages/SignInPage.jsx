@@ -77,12 +77,26 @@ export default function SignInPage() {
   const invalidLength = checks.tooLarge || (feedback?.submitted && !checks.longEnough);
 
   useLayoutEffect(() => {
-    const controller = new AbortController();
-    lifetime.current = controller;
+    lifetime.current = new AbortController();
     // The router now owns the destination, including after a cancelled callback.
     signInRecovery.clear();
+    function onPageHide() {
+      lifetime.current.abort();
+    }
+    function onPageShow(event) {
+      // Back can restore the still-disabled form from the browser's page cache.
+      if (event.persisted) {
+        lifetime.current = new AbortController();
+        signInRecovery.clear();
+        setPendingAction(null);
+      }
+    }
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("pageshow", onPageShow);
     return () => {
-      controller.abort();
+      window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("pageshow", onPageShow);
+      lifetime.current.abort();
       signInRecovery.clear();
     };
   }, []);
@@ -119,6 +133,7 @@ export default function SignInPage() {
 
   async function submitCredentials(event) {
     event.preventDefault();
+    if (pendingAction) return;
     const controller = lifetime.current;
     const { signal } = controller;
     const formPath = window.location.pathname;
@@ -161,6 +176,7 @@ export default function SignInPage() {
         setCreatingAccount(false);
         setPendingAction("Account created. Signing in…");
       }
+      // The SDK resolves when navigation starts. Keep the form locked until we leave.
       await signInWithPassword({
         client,
         loginWithRedirect: beginSignIn,
@@ -172,17 +188,17 @@ export default function SignInPage() {
       });
     } catch (failure) {
       if (signal.aborted) return;
+      setPendingAction(null);
       if (accountCreated) {
         setFeedback({ message: signupComplete });
       } else {
         setFeedback(creatingAccount ? { error: signUpErrorMessage(failure) } : passwordSignInFeedback(failure));
       }
-    } finally {
-      if (!signal.aborted) setPendingAction(null);
     }
   }
 
   async function resetPassword(event) {
+    const { signal } = lifetime.current;
     const email = event.currentTarget.form.elements.email;
     if (!email.reportValidity()) return;
 
@@ -190,12 +206,14 @@ export default function SignInPage() {
     setFeedback({});
     try {
       const client = await createEmbeddedAuthClient();
+      signal.throwIfAborted();
       await requestPasswordReset(client, email.value.trim());
+      if (signal.aborted) return;
       setFeedback({ message: "If an account exists for that email, you’ll receive a reset link." });
     } catch {
-      setFeedback({ error: "Could not request a reset link. Please try again." });
+      if (!signal.aborted) setFeedback({ error: "Could not request a reset link. Please try again." });
     } finally {
-      setPendingAction(null);
+      if (!signal.aborted) setPendingAction(null);
     }
   }
 
@@ -207,9 +225,8 @@ export default function SignInPage() {
       if (reauthenticate) authorizationParams.prompt = "login";
       await beginSignIn({ authorizationParams });
     } catch {
-      setFeedback({ error: "Could not open sign-in. Please try again." });
-    } finally {
       setPendingAction(null);
+      setFeedback({ error: "Could not open sign-in. Please try again." });
     }
   }
 
