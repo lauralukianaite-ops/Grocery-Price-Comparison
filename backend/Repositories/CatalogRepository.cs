@@ -22,8 +22,13 @@ public class CatalogRepository : ICatalogRepository, ISimilarityFallbackReposito
         var items = _context.Items.AsNoTracking();
         if (query.ItemIds is not null)
             items = items.Where(item => query.ItemIds.Contains(item.Id));
+
+        IQueryable<SearchableItem>? rankedMatches = null;
         if (!string.IsNullOrWhiteSpace(query.Search))
-            items = FindMatchingNames(items, TextSimilarity.Normalize(query.Search)).Select(match => match.Item);
+        {
+            rankedMatches = FindMatchingNames(items, TextSimilarity.Normalize(query.Search));
+            items = rankedMatches.Select(match => match.Item);
+        }
 
         var freshSince = DateTime.UtcNow.Date.AddDays(-PriceFreshness.Days);
         var matchingPrices = _context.CatalogCurrentPrices.AsNoTracking();
@@ -67,7 +72,10 @@ public class CatalogRepository : ICatalogRepository, ISimilarityFallbackReposito
             if (hasPriceFilters)
                 itemsToCount = matches.Select(entry => entry.Item);
 
-            sortedItems = SortByCatalogOrder(matches, query.Sort).Select(entry => entry.Item);
+            var orderedMatches = query.Sort == CatalogSort.Relevance && rankedMatches is not null
+               ? SortByRelevance(matches, rankedMatches)
+               : SortByCatalogOrder(matches, query.Sort);
+            sortedItems = orderedMatches.Select(entry => entry.Item);
         }
 
         var totalCount = await itemsToCount.CountAsync(cancellationToken);
@@ -123,6 +131,13 @@ public class CatalogRepository : ICatalogRepository, ISimilarityFallbackReposito
                 .ThenBy(entry => entry.BestPrice).ThenBy(entry => entry.Item.Name).ThenBy(entry => entry.Item.Id)
         };
 
+    private static IQueryable<CatalogItemStats> SortByRelevance(
+        IQueryable<CatalogItemStats> items, IQueryable<SearchableItem> rankedMatches) =>
+        from entry in items
+        join match in rankedMatches on entry.Item.Id equals match.Item.Id
+        orderby match.Rank, entry.BestDiscount descending, entry.BestPrice, entry.Item.Name, entry.Item.Id
+        select entry;
+
     public async Task<List<Item>> FindSimilarityFallbackItemsAsync(
         string normalizedName, int limit, CancellationToken cancellationToken)
     {
@@ -159,13 +174,24 @@ public class CatalogRepository : ICatalogRepository, ISimilarityFallbackReposito
             });
         }
 
-        return searchableItems.Where(item => item.NormalizedName.Contains(term));
+        // 0: the name starts with the search, 1: the search is a whole word, 2: the search sits inside a longer word.
+        return searchableItems
+            .Where(item => item.NormalizedName.Contains(term))
+            .Select(item => new SearchableItem
+            {
+                Item = item.Item,
+                NormalizedName = item.NormalizedName,
+                Rank = item.NormalizedName == term || item.NormalizedName.StartsWith(term + " ") ? 0
+                    : (" " + item.NormalizedName + " ").Contains(" " + term + " ") ? 1
+                    : 2
+            });
     }
 
     private sealed class SearchableItem
     {
         public required Item Item { get; init; }
         public required string NormalizedName { get; init; }
+        public int Rank { get; init; }
     }
 
     private sealed class CatalogItemStats
