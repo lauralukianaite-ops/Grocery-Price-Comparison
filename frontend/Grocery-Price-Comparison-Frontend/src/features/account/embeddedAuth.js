@@ -14,7 +14,7 @@ export function signUpWithPassword(client, email, password) {
   });
 }
 
-export function signInWithPassword({ client, loginWithRedirect, returnTo, email, password, checkActive }) {
+export function signInWithPassword({ client, loginWithRedirect, returnTo, email, password, checkActive, beforeRedirect }) {
   return loginWithRedirect({
     appState: { returnTo },
     // The React SDK creates and redeems the PKCE transaction. Auth0.js supplies the login ticket.
@@ -46,6 +46,7 @@ export function signInWithPassword({ client, loginWithRedirect, returnTo, email,
           onRedirecting(continueSignIn) {
             try {
               checkActive?.();
+              beforeRedirect?.(state);
               continueSignIn();
               resolve();
             } catch (error) {

@@ -132,6 +132,28 @@ for (const path of ["/dbconnections/signup", "/co/authenticate"]) {
   });
 }
 
+for (const result of ["error=access_denied", "code=failed-exchange"]) {
+  test("signup survives an automatic sign-in callback failure with " + result, async (t) => {
+    const { page, button, authRequests } = await openSignup(t);
+    await page.route("https://tenant.example.test/authorize?*", (route) => {
+      const state = new URL(route.request().url()).searchParams.get("state");
+      return route.fulfill({ status: 302, headers: { location: origin + "/?" + result + "&state=" + encodeURIComponent(state) } });
+    });
+    await button("Create account").click();
+    await page.getByRole("status").filter({ hasText: "Account created. Automatic sign-in failed." }).waitFor();
+    assert.equal(page.url(), origin + "/sign-in");
+    assert.equal(await page.getByLabel("Email address").inputValue(), "new@example.test");
+    assert.equal(await page.getByLabel("Password", { exact: true }).inputValue(), "");
+    assert.equal(await page.getByRole("alert").count(), 0);
+    assert.equal(await button("Sign in").isEnabled(), true);
+    assert.equal(authRequests.filter(({ path }) => path === "/dbconnections/signup").length, 1);
+    assert.equal(await page.evaluate(() => sessionStorage.getItem("pricebasket.sign-in")), null);
+    await page.reload();
+    await button("Sign in").waitFor();
+    assert.equal(await page.getByText(/Account created/).count(), 0);
+  });
+}
+
 test("signup updates the password rules while typing and prevents invalid submissions", async (t) => {
   const { page, button, see, authRequests } = await open(t, saved, { "GET /saved-baskets": 401 });
   await see(expired);

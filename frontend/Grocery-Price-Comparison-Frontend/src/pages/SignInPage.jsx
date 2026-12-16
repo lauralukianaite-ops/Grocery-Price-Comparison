@@ -58,6 +58,7 @@ function PasswordRequirement({ met, children, count }) {
 }
 
 const emptyChecks = checkSignupPassword("", "");
+const signupComplete = "Account created. Automatic sign-in failed. If you received a verification email, follow its link before signing in.";
 
 export default function SignInPage() {
   const { error, isAuthenticated, isLoading, loginWithRedirect } = useAuth0();
@@ -69,7 +70,8 @@ export default function SignInPage() {
   const emailInput = useRef(null);
   const lifetime = useRef(null);
   const [pendingAction, setPendingAction] = useState(null);
-  const [feedback, setFeedback] = useState(null);
+  const [createdEmail] = useState(() => signInRecovery.signupEmail(state?.callbackState));
+  const [feedback, setFeedback] = useState(createdEmail ? { message: signupComplete } : null);
   const [passwordVisible, setPasswordVisible] = useState(false);
   const formError = feedback?.error ?? (error && !feedback ? "Could not complete sign-in. Please try again." : null);
   const invalidLength = checks.tooLarge || (feedback?.submitted && !checks.longEnough);
@@ -166,11 +168,12 @@ export default function SignInPage() {
         email,
         password,
         checkActive,
+        beforeRedirect: accountCreated ? (callbackState) => signInRecovery.rememberSignup(callbackState, email) : undefined,
       });
     } catch (failure) {
       if (signal.aborted) return;
       if (accountCreated) {
-        setFeedback({ message: "Account created. Automatic sign-in failed. If you received a verification email, follow its link before signing in." });
+        setFeedback({ message: signupComplete });
       } else {
         setFeedback(creatingAccount ? { error: signUpErrorMessage(failure) } : passwordSignInFeedback(failure));
       }
@@ -261,6 +264,7 @@ export default function SignInPage() {
                         id="sign-in-email"
                         name="email"
                         type="email"
+                        defaultValue={createdEmail}
                         onChange={() => { if (feedback?.offerSignup) setFeedback({}); }}
                         autoComplete="username"
                         autoCapitalize="none"
