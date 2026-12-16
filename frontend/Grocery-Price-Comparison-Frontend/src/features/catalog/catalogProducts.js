@@ -7,12 +7,35 @@ export function getProductDiscountPercentage(product) {
   return Math.max(0, ...product.offers.map(getDiscountPercentage));
 }
 
+function canCheckDiscount(offer) {
+  return Number.isInteger(offer?.storeId) && offer.storeId > 0 &&
+    Number.isFinite(offer.cost) && Number.isFinite(offer.retailCost) &&
+    getDiscountPercentage(offer) > 0;
+}
+
+export function getDiscountCheckBatch(products) {
+  const productsById = new Map();
+  for (const product of products) {
+    if (!product || !/^[1-9]\d*$/.test(product.id)) continue;
+    if (product.offers.some(canCheckDiscount)) productsById.set(String(product.id), product);
+  }
+
+  // Only a change to an advertised offer should invalidate the batch, regardless of display order.
+  const ids = [...productsById.keys()].sort();
+  const offers = ids.map((id) => productsById.get(id).offers
+    .filter(canCheckDiscount)
+    .sort((a, b) => a.storeId - b.storeId)
+    .map(({ storeId, cost, retailCost, recordedAt }) => [storeId, cost, retailCost, recordedAt]));
+  return { productsById, idsKey: ids.join(","), offersKey: JSON.stringify(offers) };
+}
+
 export function getVisibleDiscountFlags(product, flags) {
   return flags.filter(
     (flag) =>
       (flag?.verdict === "False" || flag?.verdict === "Exaggerated") &&
       product.offers.some(
         (offer) =>
+          canCheckDiscount(offer) &&
           offer.storeId === flag.storeId &&
           offer.cost === flag.cost &&
           offer.retailCost === flag.retailCost,

@@ -8,6 +8,7 @@ import {
 import {
   compareCatalogProducts,
   getBestOffer,
+  getDiscountCheckBatch,
   getDiscountPercentage,
   getProductDiscountPercentage,
   getVisibleDiscountFlags,
@@ -127,6 +128,33 @@ test("discount labels match each backend verdict and omit unknown values", () =>
   assert.equal(formatDiscountVerdict(undefined), null);
 });
 
+test("discount batches track each store's prices and recording time even when item IDs stay the same", () => {
+  const offer = { storeId: 2, cost: 6, retailCost: 8, recordedAt: "2026-01-01" };
+  const batch = (changes) => getDiscountCheckBatch([{ id: 12, offers: [{ ...offer, ...changes }] }]);
+  const original = batch({});
+  for (const change of [{ storeId: 3 }, { cost: 5 }, { retailCost: 9 }, { recordedAt: "2026-01-02" }]) {
+    const updated = batch(change);
+    assert.equal(updated.idsKey, original.idsKey);
+    assert.notEqual(updated.offersKey, original.offersKey);
+  }
+  assert.equal(batch({ cost: 8 }).idsKey, "");
+});
+
+test("discount batches ignore ordering, duplicate IDs, report counts and undiscounted offers", () => {
+  const offer = { storeId: 2, cost: 6, retailCost: 8 };
+  const otherStore = { ...offer, storeId: 1 };
+  const milk = { id: 12, offers: [offer, otherStore] };
+  const bread = { id: 18, offers: [otherStore] };
+  const original = getDiscountCheckBatch([milk, bread]);
+  const updated = getDiscountCheckBatch([
+    null, { ...milk, id: "sample" }, bread, bread,
+    { ...milk, offers: [otherStore, { ...offer, priceReportCount: 2 }, { storeId: 3, cost: 5 }] },
+  ]);
+  assert.equal(updated.idsKey, "12,18");
+  assert.equal(updated.offersKey, original.offersKey);
+  assert.equal(milk.offers[0], offer);
+});
+
 test("discount warnings only describe visible offers at the displayed prices", () => {
   const offer = { storeId: 2, cost: 6, retailCost: 8 };
   const visibleFlag = { ...offer, verdict: "Exaggerated" };
@@ -134,9 +162,12 @@ test("discount warnings only describe visible offers at the displayed prices", (
   const olderPriceFlag = { ...offer, cost: 5, verdict: "False" };
   const olderRetailPriceFlag = { ...offer, retailCost: 7, verdict: "False" };
   const realDiscount = { ...offer, verdict: "Real" };
+  const regularPrice = { storeId: 3, cost: 8, retailCost: 8 };
+  const missingStore = { cost: 6, retailCost: 8 };
 
   assert.deepEqual(
-    getVisibleDiscountFlags({ offers: [offer] }, [
+    getVisibleDiscountFlags({ offers: [offer, regularPrice, missingStore] }, [
+      { ...regularPrice, verdict: "False" }, { ...missingStore, verdict: "False" },
       excludedStoreFlag, olderPriceFlag, olderRetailPriceFlag, realDiscount, visibleFlag,
     ]),
     [visibleFlag],
