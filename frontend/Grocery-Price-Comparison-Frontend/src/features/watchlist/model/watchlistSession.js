@@ -184,9 +184,14 @@ export function createWatchlistSession(subject) {
     return result;
   }
 
-  function applyMutation(key, saved) {
+  function applyMutation(key, saved, watchId) {
     const { watches, mutations } = store.getState();
     const position = watches.findIndex((row) => watchKey(row.itemId, row.storeId) === key);
+    // A refresh may have loaded a new watch for this pair while DELETE was in flight.
+    if (!saved && watches[position]?.id !== watchId) {
+      setMutation(key, null);
+      return;
+    }
     const rows = watches.slice();
     if (position === -1) {
       if (saved) rows.unshift(saved);
@@ -212,7 +217,7 @@ export function createWatchlistSession(subject) {
     if (mutations.has(key)) return { status: "unconfirmed", error };
     const watch = byItem.get(item.itemId)?.get(item.storeId);
     const matches = action === "remove"
-      ? !watch
+      ? watch?.id !== item.id
       : (action === "add" || watch?.id === item.id) && watch?.targetPrice === item.targetPrice;
     return matches ? { status: "success", watch } : { status: "error", error };
   }
@@ -248,7 +253,7 @@ export function createWatchlistSession(subject) {
         return reconcile(action, item, key, new TypeError("Invalid watchlist response"));
       }
       const saved = action === "remove" ? null : snapshotWatch(result, requestedAt);
-      applyMutation(key, saved);
+      applyMutation(key, saved, item.id);
       return { status: "success", watch: saved };
     } catch (error) {
       if (generation !== account) return { status: "cancelled" };
