@@ -4,6 +4,7 @@ import { buttonVariants } from "../components/ui/button";
 import { AccountRequired } from "../features/account/AccountAccess";
 import AlertInbox from "../features/watchlist/ui/AlertInbox";
 import AlertSettingsForm from "../features/watchlist/ui/AlertSettingsForm";
+import UnreadAlertBadge from "../features/watchlist/ui/UnreadAlertBadge";
 import WatchlistItems from "../features/watchlist/ui/WatchlistItems";
 import { APP_ROUTES, getWatchlistTab, WATCHLIST_SECTIONS } from "../router/routes";
 
@@ -31,8 +32,9 @@ export default function WatchlistPage() {
         <nav aria-label="Watchlist" className="my-6 flex gap-5 border-b border-border">
           {WATCHLIST_SECTIONS.map((section) => (
             <Link key={section.tab} to={section.to} aria-current={tab === section.tab ? "page" : undefined}
-              className="-mb-px flex min-h-12 flex-1 items-center justify-center border-b-2 border-transparent px-1 font-medium text-muted-foreground hover:text-foreground focus-visible:outline-ring aria-[current=page]:border-foreground aria-[current=page]:text-foreground min-[601px]:flex-none">
+              className="-mb-px flex min-h-12 flex-1 items-center justify-center gap-1.5 border-b-2 border-transparent px-1 font-medium text-muted-foreground hover:text-foreground focus-visible:outline-ring aria-[current=page]:border-foreground aria-[current=page]:text-foreground min-[601px]:flex-none">
               {section.label}
+              {section.tab === "alerts" && <UnreadAlertBadge />}
             </Link>
           ))}
         </nav>

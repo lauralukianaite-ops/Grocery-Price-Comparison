@@ -8,6 +8,7 @@ import { getAccount } from "../features/account/accountApi";
 import { signInRecovery } from "../features/account/signInRecovery";
 import { useAccountApi } from "../features/account/useAccountApi";
 import { useSavedTravelSettings } from "../features/account/useSavedTravelSettings";
+import UnreadAlertBadge from "../features/watchlist/ui/UnreadAlertBadge";
 import { APP_ROUTES } from "../router/routes";
 import { useApiRead } from "../shared/api/useApiRead";
 import ApiErrorState from "../shared/ui/ApiErrorState";
@@ -47,6 +48,7 @@ function AccountSettings() {
             Watchlist
           </Link>
           <Link to={APP_ROUTES.savedBaskets} className={buttonVariants({ variant: "ghost" })}>Saved baskets</Link>
+          <UnreadAlertBadge linkToInbox />
           <Button type="button" variant="outline" onClick={signOut}>Sign out</Button>
         </div>
       </header>
