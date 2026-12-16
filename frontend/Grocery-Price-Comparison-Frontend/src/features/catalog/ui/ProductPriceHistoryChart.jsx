@@ -10,6 +10,7 @@ import {
   ChartTooltipContent,
 } from "../../../components/ui/chart";
 import { formatPrice } from "../productFormatting";
+import { buildPriceHistoryModel } from "../model/priceHistory.js";
 
 const SERIES_COLORS = [
   "#171717",
@@ -46,77 +47,14 @@ function formatDate(value, formatter) {
   return date ? formatter.format(date) : "Unknown date";
 }
 
-function getDateKey(value) {
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
-
-  const date = parseDate(value);
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
-}
-
-function buildChartModel(priceHistory) {
-  const sortedHistory = [...priceHistory]
-    .filter(
-      (point) =>
-        Number.isFinite(Number(point.cost)) && parseDate(point.recordedAt),
-    )
-    .sort(
-      (left, right) =>
-        parseDate(left.recordedAt).getTime() -
-        parseDate(right.recordedAt).getTime(),
-    );
-  const stores = [];
-  const storeIndexes = new Map();
-
-  sortedHistory.forEach((point) => {
-    const storeIdentity = String(point.storeId ?? point.storeName);
-
-    if (!storeIndexes.has(storeIdentity)) {
-      storeIndexes.set(storeIdentity, stores.length);
-      stores.push({
-        id: storeIdentity,
-        key: `store${stores.length + 1}`,
-        name: point.storeName,
-      });
-    }
-  });
-
-  const rowsByDate = new Map();
-
-  sortedHistory.forEach((point) => {
-    const dateKey = getDateKey(point.recordedAt);
-    const storeIndex = storeIndexes.get(
-      String(point.storeId ?? point.storeName),
-    );
-    const store = stores[storeIndex];
-    const row = rowsByDate.get(dateKey) ?? { recordedAt: dateKey };
-
-    row[store.key] = Number(point.cost);
-    rowsByDate.set(dateKey, row);
-  });
-
-  const series = stores.map((store, index) => ({
-    ...store,
-    color: SERIES_COLORS[index % SERIES_COLORS.length],
-  }));
-
-  return {
-    data: [...rowsByDate.values()],
-    series,
-    config: Object.fromEntries(
-      series.map((store) => [
-        store.key,
-        { label: store.name, color: store.color },
-      ]),
-    ),
-  };
-}
-
 export default function ProductPriceHistoryChart({ priceHistory = [] }) {
-  const { data, series, config } = buildChartModel(priceHistory);
+  const { data, series } = buildPriceHistoryModel(priceHistory);
+  const config = Object.fromEntries(
+    series.map((store, index) => [
+      store.key,
+      { label: store.name, color: SERIES_COLORS[index % SERIES_COLORS.length] },
+    ]),
+  );
 
   return (
     <section className="mt-10" aria-labelledby="price-history-title">
