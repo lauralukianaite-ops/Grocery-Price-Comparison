@@ -1,11 +1,19 @@
 import { ArrowLeft, Plus } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { buttonVariants } from "../components/ui/button";
 import { AccountRequired } from "../features/account/AccountAccess";
+import AlertSettingsForm from "../features/watchlist/ui/AlertSettingsForm";
 import WatchlistItems from "../features/watchlist/ui/WatchlistItems";
-import { APP_ROUTES } from "../router/routes";
+import { APP_ROUTES, getWatchlistTab } from "../router/routes";
+
+const sections = [
+  { tab: "items", label: "Items", to: APP_ROUTES.watchlist },
+  { tab: "settings", label: "Settings", to: APP_ROUTES.watchlistSettings },
+];
 
 export default function WatchlistPage() {
+  const { search } = useLocation();
+  const tab = getWatchlistTab(search);
   return (
     <AccountRequired>
       <main id="main-content" tabIndex={-1} className="mx-auto max-w-[1108px] px-4 pt-4 pb-12 text-sm sm:px-6 sm:pt-7">
@@ -25,12 +33,14 @@ export default function WatchlistPage() {
           </Link>
         </header>
         <nav aria-label="Watchlist" className="my-6 flex gap-5 border-b border-border">
-          <Link to={APP_ROUTES.watchlist} aria-current="page"
-            className="-mb-px flex min-h-12 items-center border-b-2 border-foreground px-1 font-medium focus-visible:outline-ring">
-            Items
-          </Link>
+          {sections.map((section) => (
+            <Link key={section.tab} to={section.to} aria-current={tab === section.tab ? "page" : undefined}
+              className="-mb-px flex min-h-12 flex-1 items-center justify-center border-b-2 border-transparent px-1 font-medium text-muted-foreground hover:text-foreground focus-visible:outline-ring aria-[current=page]:border-foreground aria-[current=page]:text-foreground min-[601px]:flex-none">
+              {section.label}
+            </Link>
+          ))}
         </nav>
-        <WatchlistItems />
+        {tab === "settings" ? <AlertSettingsForm /> : <WatchlistItems />}
       </main>
     </AccountRequired>
   );

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { matchPath, Outlet, useLocation } from "react-router-dom";
 import { WatchlistContext, useWatchlistSession } from "../../features/watchlist/model/useWatchlistSession";
-import { APP_ROUTE_PATHS, APP_ROUTES } from "../../router/routes";
+import { APP_ROUTE_PATHS, APP_ROUTES, getWatchlistTab } from "../../router/routes";
 import NavigationBar from "./NavigationBar";
 import WebsiteFooter from "./WebsiteFooter";
 
@@ -13,7 +13,7 @@ const PAGE_TITLES = {
   [APP_ROUTES.signIn]: "Sign in — Pricebasket",
 };
 
-function getPageTitle(pathname) {
+function getPageTitle(pathname, watchlistTab) {
   if (pathname.startsWith(`${APP_ROUTES.products}/`)) {
     return "Product details — Pricebasket";
   }
@@ -22,8 +22,9 @@ function getPageTitle(pathname) {
     return "Shared basket — Pricebasket";
   }
 
-  if (matchPath(APP_ROUTES.watchlist, pathname)) {
-    return "Items — Watchlist — Pricebasket";
+  if (watchlistTab) {
+    const section = watchlistTab === "settings" ? "Settings" : "Items";
+    return `${section} — Watchlist — Pricebasket`;
   }
 
   if (matchPath(APP_ROUTES.savedBaskets, pathname)) {
@@ -38,13 +39,14 @@ function getPageTitle(pathname) {
 }
 
 export default function AppShell() {
-  const { pathname, key } = useLocation();
+  const { pathname, search, key } = useLocation();
   const watchlist = useWatchlistSession();
   const watchlistKey = matchPath(APP_ROUTES.watchlist, pathname) ? key : null;
+  const watchlistTab = watchlistKey ? getWatchlistTab(search) : null;
   const lastWatchlist = useRef(null);
 
   useLayoutEffect(() => {
-    document.title = getPageTitle(pathname);
+    document.title = getPageTitle(pathname, watchlistTab);
     const top = lastWatchlist.current?.key === watchlistKey ? lastWatchlist.current.top : 0;
     window.scrollTo({ top, left: 0, behavior: "auto" });
     if (watchlistKey) {
@@ -52,7 +54,7 @@ export default function AppShell() {
         lastWatchlist.current = { key: watchlistKey, top: window.scrollY };
       };
     }
-  }, [pathname, watchlistKey]);
+  }, [pathname, watchlistKey, watchlistTab]);
 
   return (
     <div className="flex min-h-screen flex-col bg-background">

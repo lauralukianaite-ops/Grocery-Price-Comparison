@@ -16,9 +16,14 @@ export const APP_ROUTES = Object.freeze({
   basket: `/${APP_ROUTE_PATHS.basket}`,
   account: `/${APP_ROUTE_PATHS.account}`,
   watchlist: `/${APP_ROUTE_PATHS.watchlist}`,
+  watchlistSettings: `/${APP_ROUTE_PATHS.watchlist}?tab=settings`,
   savedBaskets: `/${APP_ROUTE_PATHS.savedBaskets}`,
   signIn: `/${APP_ROUTE_PATHS.signIn}`,
 });
+
+export function getWatchlistTab(search) {
+  return new URLSearchParams(search).get("tab") === "settings" ? "settings" : "items";
+}
 
 export function getProductRoute(productId) {
   return `${APP_ROUTES.products}/${encodeURIComponent(String(productId))}`;
