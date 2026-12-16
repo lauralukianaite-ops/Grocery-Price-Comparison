@@ -6,6 +6,7 @@ import { buttonVariants } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { Separator } from "../components/ui/separator";
 import { BasketProductControls } from "../features/basket";
+import WatchAction, { WatchActions } from "../features/watchlist/ui/WatchAction";
 import {
   formatPrice,
   formatUpdatedAt,
@@ -49,8 +50,17 @@ function StoreOfferCard({ product, offer, discountFlag }) {
         {discountFlag && (
           <p className="mt-1 text-xs font-medium text-destructive">{getDiscountFlagLabel(discountFlag)}</p>
         )}
+        <WatchAction offer={offer} />
       </CardContent>
     </Card>
+  );
+}
+
+function StorePriceSection({ product, children }) {
+  return (
+    <section aria-labelledby="store-prices">
+      <WatchActions key={product.id} product={product}>{children}</WatchActions>
+    </section>
   );
 }
 
@@ -169,7 +179,7 @@ export default function ProductDetailPage() {
 
       <Separator className="my-10" />
 
-      <section aria-labelledby="store-prices">
+      <StorePriceSection product={product}>
         <div className="flex items-end justify-between gap-4">
           <div>
             <h2 id="store-prices" className="text-xl font-semibold">
@@ -203,7 +213,7 @@ export default function ProductDetailPage() {
             </CardContent>
           </Card>
         )}
-      </section>
+      </StorePriceSection>
 
       <SimilarProducts key={product.id} product={product} />
 
