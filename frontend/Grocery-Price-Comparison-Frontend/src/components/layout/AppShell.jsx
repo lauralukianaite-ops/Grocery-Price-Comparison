@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { matchPath, Outlet, useLocation } from "react-router-dom";
 import { WatchlistContext, useWatchlistSession } from "../../features/watchlist/model/useWatchlistSession";
-import { APP_ROUTE_PATHS, APP_ROUTES, getWatchlistTab } from "../../router/routes";
+import { APP_ROUTE_PATHS, APP_ROUTES, getWatchlistTab, WATCHLIST_SECTIONS } from "../../router/routes";
 import NavigationBar from "./NavigationBar";
 import WebsiteFooter from "./WebsiteFooter";
 
@@ -23,8 +23,8 @@ function getPageTitle(pathname, watchlistTab) {
   }
 
   if (watchlistTab) {
-    const section = watchlistTab === "settings" ? "Settings" : "Items";
-    return `${section} — Watchlist — Pricebasket`;
+    const section = WATCHLIST_SECTIONS.find(({ tab }) => tab === watchlistTab);
+    return `${section.label} — Watchlist — Pricebasket`;
   }
 
   if (matchPath(APP_ROUTES.savedBaskets, pathname)) {
