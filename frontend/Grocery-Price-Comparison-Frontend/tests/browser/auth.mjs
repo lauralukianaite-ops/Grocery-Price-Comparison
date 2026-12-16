@@ -252,6 +252,7 @@ test("a rejected email sign-in offers signup with the email retained and the pas
   await password.fill("not-the-password");
   await button("Sign in").click();
   await see(credentialsRejected);
+  assert.equal(await page.getByText(/auth0/i).count(), 0);
   assert.equal(await page.getByText("New to Pricebasket?").count(), 0);
   await button("Create an account").click();
   await see("Create your account");
@@ -259,6 +260,23 @@ test("a rejected email sign-in offers signup with the email retained and the pas
   assert.equal(await password.inputValue(), "");
   assert.equal(await page.getByRole("alert").count(), 0);
   assert.deepEqual(authRequests.map(({ path }) => path), ["/co/authenticate"]);
+});
+
+test("email and reset failures offer a retry without directing users to Auth0", async (t) => {
+  const { page, see, button } = await open(t, saved, {
+    "GET /saved-baskets": 401,
+    "/co/authenticate": { status: 503, json: { error: "server_error" } },
+    "/dbconnections/change_password": { status: 503, json: { error: "server_error" } },
+  });
+  await see(expired);
+  await page.getByLabel("Email address").fill("user@example.test");
+  await page.getByLabel("Password", { exact: true }).fill("test-password");
+  await button("Sign in").click();
+  await see("Could not sign in with email. Please try again.");
+  assert.equal(await page.getByText(/auth0/i).count(), 0);
+  await button("Reset password").click();
+  await see("Could not request a reset link. Please try again.");
+  assert.equal(await page.getByText(/auth0/i).count(), 0);
 });
 
 test("a password rejection stays on the form and a second 401 stops at the original URL", async (t) => {
@@ -273,7 +291,7 @@ test("a password rejection stays on the form and a second 401 stops at the origi
   assert.equal(await password.inputValue(), "");
   assert.equal(count("GET /saved-baskets"), 1);
 
-  await button("Continue on Auth0").click();
+  await button("Continue with Google").click();
   await see("We couldn't verify your account");
   assert.equal(page.url(), origin + saved);
   assert.equal(count("GET /saved-baskets"), 2);
