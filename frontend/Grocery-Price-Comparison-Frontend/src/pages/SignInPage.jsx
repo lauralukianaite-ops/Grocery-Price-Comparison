@@ -15,7 +15,7 @@ import {
 } from "../features/account/embeddedAuth";
 import { getSignInDestination } from "../features/account/signInDestination";
 import { signInRecovery } from "../features/account/signInRecovery";
-import { checkSignupPassword, maximumBytes, minimumCharacters } from "../features/account/signupPassword";
+import { checkSignupPassword, minimumCharacters } from "../features/account/signupPassword";
 import { APP_ROUTES } from "../router/routes";
 
 function passwordErrorMessage(error) {
@@ -256,15 +256,14 @@ export default function SignInPage() {
                           >
                             At least {minimumCharacters} characters
                           </PasswordRequirement>
-                          <PasswordRequirement
-                            met={checks.bytes ? !checks.tooLarge : null}
-                            count={checks.tooLarge ? `${checks.bytes - maximumBytes} over` : `${checks.bytes} / ${maximumBytes}`}
-                          >
-                            Up to {maximumBytes} bytes
-                          </PasswordRequirement>
-                          {checks.bytes !== checks.characters && (
-                            <p className="text-xs text-muted-foreground">Accented letters and emoji can use more than one byte.</p>
+                          {checks.tooLarge && (
+                            <PasswordRequirement met={false}>This password is too long. Shorten it to continue.</PasswordRequirement>
                           )}
+                          <p className="pt-1 text-xs font-medium">Optional password tips</p>
+                          <PasswordRequirement met={checks.hasUppercase || null}>At least one uppercase letter</PasswordRequirement>
+                          <PasswordRequirement met={checks.hasLowercase || null}>At least one lowercase letter</PasswordRequirement>
+                          <PasswordRequirement met={checks.hasNumber || null}>At least one number</PasswordRequirement>
+                          <PasswordRequirement met={checks.hasSpecial || null}>At least one special character (e.g. ! @ #)</PasswordRequirement>
                         </div>
                       )}
                     </div>
