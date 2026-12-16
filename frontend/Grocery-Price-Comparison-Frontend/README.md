@@ -2,7 +2,7 @@
 
 ## Price discrepancy reports
 
-Select the people icon next to an offer to see the last seven days of shopper reports. Each entry shows the price and the date and time in Vilnius. A zero count still opens the dialog so a shopper can submit the first report. Sample products have no report action.
+Select the people icon next to an offer to see the last seven days of shopper reports. Each entry shows the price and the date and time in Vilnius. A zero count still opens the dialog so a shopper can submit the first report.
 
 - A catalogue card shows the count for the lowest displayed price after filtering. Open the product to see reports for other store chains.
 - Basket rows use the matched product and store. For example, if the basket shows two cartons at €1.29 each, the dialog shows a basket price of €1.29. The row total stays €2.58. Selecting another store can change both the matched product and its reports.

@@ -3,14 +3,11 @@ import { Button } from "../../../components/ui/button";
 import { getItemPriceHistory } from "../api/catalogApi";
 import ProductPriceHistoryChart from "./ProductPriceHistoryChart";
 
-export default function ProductPriceHistory({ product }) {
+export default function ProductPriceHistory({ productId }) {
   const [request, setRequest] = useState(null);
   const [attempt, setAttempt] = useState(0);
-  const isLiveProduct = Number.isInteger(Number(product.id)) && Number(product.id) > 0;
-  const productId = product.id;
 
   useEffect(() => {
-    if (!isLiveProduct) return;
     const controller = new AbortController();
     getItemPriceHistory(productId, controller.signal)
       .then((points) => {
@@ -20,9 +17,8 @@ export default function ProductPriceHistory({ product }) {
         if (!controller.signal.aborted) setRequest({ attempt, failed: true });
       });
     return () => controller.abort();
-  }, [productId, isLiveProduct, attempt]);
+  }, [productId, attempt]);
 
-  if (!isLiveProduct) return <ProductPriceHistoryChart priceHistory={product.priceHistory} />;
   if (request?.attempt !== attempt) {
     return <p className="mt-10 text-sm text-muted-foreground" role="status">Loading price history…</p>;
   }
