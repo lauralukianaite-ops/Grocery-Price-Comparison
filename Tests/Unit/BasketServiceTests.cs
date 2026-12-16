@@ -135,6 +135,21 @@ public class BasketServiceTests
         Assert.Contains("Strictness must be one of: broad, normal, strict.", problems);
     }
 
+    // Max stores 0 and 4 are rejected; 1, 3 and no value at all are fine.
+    [Fact]
+    public void MaxStoresOutsideOneToThree_IsReported()
+    {
+        var items = new List<BasketRequestItemDto> { new(1, 1) };
+        var existing = new List<int> { 1 };
+        var message = new List<string> { "Maximum number of stores must be between 1 and 3." };
+
+        Assert.Equal(message, Service.FindProblems(new BasketRequestDto(items, "normal", MaxStores: 0), existing));
+        Assert.Equal(message, Service.FindProblems(new BasketRequestDto(items, "normal", MaxStores: 4), existing));
+        Assert.Empty(Service.FindProblems(new BasketRequestDto(items, "normal", MaxStores: 1), existing));
+        Assert.Empty(Service.FindProblems(new BasketRequestDto(items, "normal", MaxStores: 3), existing));
+        Assert.Empty(Service.FindProblems(new BasketRequestDto(items, "normal"), existing));
+    }
+
     // [7x2, 3x1, 7x3] becomes [7x5 at position 1, 3x1 at position 2]: summed, first appearance first.
     [Fact]
     public void DuplicateIds_MergeIntoOneEntry_InFirstAppearanceOrder()

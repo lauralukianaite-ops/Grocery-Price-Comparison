@@ -15,6 +15,7 @@ public class BasketService : IBasketService
     public const int MaxItemQuantity = 1000;
     public const decimal DefaultCostPerKm = 0.2m;
     public const double DefaultMaxKm = 100;
+    public const int MaxStoresLimit = 3;
     
     private static readonly List<string> StrictnessWords = new() { "broad", "normal", "strict" };
 
@@ -162,6 +163,8 @@ public class BasketService : IBasketService
             problems.Add("The cost per km must be at least 0.");
         if (request.MaxKm <= 0)
             problems.Add("Max kilometers must be over 0.");
+        if (request.MaxStores < 1 || request.MaxStores > MaxStoresLimit)
+            problems.Add($"Maximum number of stores must be between 1 and {MaxStoresLimit}.");
         if (request.Latitude is null && request.Longitude is not null)
             problems.Add("Latitude not provided.");
         if (request.Latitude is not null && request.Longitude is null)
