@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth0 } from "@auth0/auth0-react";
 import { ArrowLeft, ArrowRight, Mail, ShoppingBasket } from "lucide-react";
 import { Link, Navigate, useLocation } from "react-router-dom";
@@ -7,7 +7,12 @@ import { Button, buttonVariants } from "../components/ui/button";
 import { Card, CardContent, CardHeader } from "../components/ui/card";
 import { Input } from "../components/ui/input";
 import { isAccountConfigured } from "../features/account/authConfig";
-import { createEmbeddedAuthClient, requestPasswordReset, signInWithPassword } from "../features/account/embeddedAuth";
+import {
+  createEmbeddedAuthClient,
+  requestPasswordReset,
+  signInWithPassword,
+  signUpWithPassword,
+} from "../features/account/embeddedAuth";
 import { getSignInDestination } from "../features/account/signInDestination";
 import { signInRecovery } from "../features/account/signInRecovery";
 import { APP_ROUTES } from "../router/routes";
@@ -24,15 +29,29 @@ function passwordErrorMessage(error) {
   return "Could not sign in with email. Please try again or continue on Auth0.";
 }
 
+function signUpErrorMessage(error) {
+  const code = error?.code ?? error?.error;
+  if (["invalid_password", "password_strength_error", "password_leaked"].includes(code)) {
+    return "Choose a stronger, unique password. Try a longer mix of uppercase and lowercase letters, numbers and symbols.";
+  }
+  if (code === "too_many_attempts" || error?.statusCode === 429) {
+    return "Too many attempts. Please try again later.";
+  }
+  if (code === "signup_disabled") return "Account creation is currently unavailable.";
+  return "Could not create an account. Check your details or sign in if you already have an account.";
+}
+
 export default function SignInPage() {
   const { error, isAuthenticated, isLoading, loginWithRedirect } = useAuth0();
   const { state } = useLocation();
   const returnTo = getSignInDestination(state?.returnTo, window.location.origin);
   const reauthenticate = state?.reauthenticate === true;
+  const [creatingAccount, setCreatingAccount] = useState(false);
+  const emailInput = useRef(null);
   const [pendingAction, setPendingAction] = useState(null);
   const [feedback, setFeedback] = useState(null);
   const [passwordVisible, setPasswordVisible] = useState(false);
-  const signInError = feedback?.error ?? (error && !feedback ? "Could not complete sign-in. Please try again." : null);
+  const formError = feedback?.error ?? (error && !feedback ? "Could not complete sign-in. Please try again." : null);
 
   // The router now owns the destination, including after a cancelled callback.
   useEffect(() => { signInRecovery.clear(); }, []);
@@ -51,26 +70,53 @@ export default function SignInPage() {
     }
   }
 
+  function switchMode() {
+    setCreatingAccount(!creatingAccount);
+    setPasswordVisible(false);
+    setFeedback({});
+    emailInput.current.focus();
+  }
+
   async function submitCredentials(event) {
     event.preventDefault();
     const form = event.currentTarget;
     const data = new FormData(form);
+    const email = data.get("email").trim();
+    const password = data.get("password");
+    if (creatingAccount && password !== data.get("confirmPassword")) {
+      setFeedback({ error: "Passwords do not match. Please try again." });
+      form.elements.confirmPassword.focus();
+      return;
+    }
+
     form.elements.password.value = "";
+    if (creatingAccount) form.elements.confirmPassword.value = "";
     setPasswordVisible(false);
-    setPendingAction("Signing in…");
+    setPendingAction(creatingAccount ? "Creating your account…" : "Signing in…");
     setFeedback({});
 
+    let accountCreated = false;
     try {
       const client = await createEmbeddedAuthClient();
+      if (creatingAccount) {
+        await signUpWithPassword(client, email, password);
+        accountCreated = true;
+        setCreatingAccount(false);
+        setPendingAction("Account created. Signing in…");
+      }
       await signInWithPassword({
         client,
         loginWithRedirect: beginSignIn,
         returnTo,
-        email: data.get("email").trim(),
-        password: data.get("password"),
+        email,
+        password,
       });
     } catch (failure) {
-      setFeedback({ error: passwordErrorMessage(failure) });
+      if (accountCreated) {
+        setFeedback({ message: "Account created. Automatic sign-in failed. If you received a verification email, follow its link before signing in." });
+      } else {
+        setFeedback({ error: creatingAccount ? signUpErrorMessage(failure) : passwordErrorMessage(failure) });
+      }
     } finally {
       setPendingAction(null);
     }
@@ -123,11 +169,15 @@ export default function SignInPage() {
             <span className="mb-1 grid size-11 place-items-center rounded-xl bg-primary text-primary-foreground">
               <ShoppingBasket className="size-5" aria-hidden="true" />
             </span>
-            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Sign in to Pricebasket</h1>
+            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+              {creatingAccount ? "Create your account" : "Sign in to Pricebasket"}
+            </h1>
             <p className="leading-relaxed text-muted-foreground">
-              {reauthenticate
-                ? "Your session has expired. Sign in again to continue."
-                : "Manage your account and saved travel preferences."}
+              {creatingAccount
+                ? "Save your baskets and travel preferences in Pricebasket."
+                : reauthenticate
+                  ? "Your session has expired. Sign in again to continue."
+                  : "Manage your account and saved travel preferences."}
             </p>
           </CardHeader>
           <CardContent>
@@ -138,6 +188,7 @@ export default function SignInPage() {
                     <div className="space-y-1.5">
                       <label className="font-medium" htmlFor="sign-in-email">Email address</label>
                       <Input
+                        ref={emailInput}
                         id="sign-in-email"
                         name="email"
                         type="email"
@@ -147,7 +198,7 @@ export default function SignInPage() {
                         className="h-10"
                       />
                     </div>
-                    <div className="space-y-1.5">
+                    <div key={creatingAccount ? "signup" : "signin"} className="space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
                         <label className="font-medium" htmlFor="sign-in-password">Password</label>
                         <Button type="button" variant="link" className="h-auto p-0 text-xs" onClick={() => setPasswordVisible((visible) => !visible)}>
@@ -158,29 +209,45 @@ export default function SignInPage() {
                         id="sign-in-password"
                         name="password"
                         type={passwordVisible ? "text" : "password"}
-                        autoComplete="current-password"
+                        autoComplete={creatingAccount ? "new-password" : "current-password"}
                         required
                         className="h-10"
                       />
                     </div>
-                    <Button type="button" variant="link" className="h-auto p-0 text-xs" onClick={resetPassword}>
-                      Reset password
-                    </Button>
+                    {creatingAccount ? (
+                      <div className="space-y-1.5">
+                        <label className="font-medium" htmlFor="confirm-password">Confirm password</label>
+                        <Input
+                          id="confirm-password"
+                          name="confirmPassword"
+                          type={passwordVisible ? "text" : "password"}
+                          autoComplete="new-password"
+                          required
+                          className="h-10"
+                        />
+                      </div>
+                    ) : (
+                      <Button type="button" variant="link" className="h-auto p-0 text-xs" onClick={resetPassword}>
+                        Reset password
+                      </Button>
+                    )}
                     <Button type="submit" className="h-11 w-full gap-2">
                       <Mail aria-hidden="true" />
-                      Sign in
+                      {creatingAccount ? "Create account" : "Sign in"}
                       <ArrowRight aria-hidden="true" />
                     </Button>
                   </fieldset>
                 </form>
                 {pendingAction && <p role="status" className="text-sm text-muted-foreground">{pendingAction}</p>}
                 {feedback?.message && <p role="status" className="text-sm text-muted-foreground">{feedback.message}</p>}
-                {signInError && (
+                {formError && (
                   <div className="space-y-1">
-                    <p role="alert" className="text-sm text-destructive">{signInError}</p>
-                    <Button type="button" variant="link" className="h-auto p-0" onClick={() => startHostedSignIn({})}>
-                      Continue on Auth0
-                    </Button>
+                    <p role="alert" className="text-sm text-destructive">{formError}</p>
+                    {!creatingAccount && (
+                      <Button type="button" variant="link" className="h-auto p-0" onClick={() => startHostedSignIn({})}>
+                        Continue on Auth0
+                      </Button>
+                    )}
                   </div>
                 )}
                 <Button
@@ -193,15 +260,15 @@ export default function SignInPage() {
                   Continue with Google
                 </Button>
                 <div className="flex flex-wrap items-baseline justify-center gap-1 border-t pt-3">
-                  <span>New to Pricebasket?</span>
+                  <span>{creatingAccount ? "Already have an account?" : "New to Pricebasket?"}</span>
                   <Button
                     type="button"
                     variant="link"
                     className="h-auto p-0"
                     disabled={Boolean(pendingAction)}
-                    onClick={() => startHostedSignIn({ screen_hint: "signup" })}
+                    onClick={switchMode}
                   >
-                    Create an account
+                    {creatingAccount ? "Sign in" : "Create an account"}
                   </Button>
                 </div>
               </div>
