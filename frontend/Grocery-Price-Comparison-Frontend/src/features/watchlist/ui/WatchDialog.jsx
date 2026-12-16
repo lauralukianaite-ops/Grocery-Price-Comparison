@@ -64,25 +64,31 @@ export default function WatchDialog({
   const entry = watch ?? selected?.watch ?? selected;
   const adding = entry && !entry.id;
   const chooser = options.length > 1 || unavailableOffer;
-  const [text, setText] = useState(() => targetText(entry));
+  const [draft, setDraft] = useState(null);
   const [touched, setTouched] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsDirty, setSettingsDirty] = useState(false);
   const [discard, setDiscard] = useState(false);
   const preferences = useAlertSettings({ optional });
-  const { current, pending, missing, duplicate, problem, submit, checkAgain, resetAttempt } =
+  const { current, pending, missing, duplicate, problem, submit, checkAgain, resetAttempt, refreshing, retryRefresh } =
     useWatchChange(entry, onClose, optional);
+  // Follow the session until the shopper edits. Keep the saved value they started from.
+  const savedTarget = current?.targetPrice ?? null;
+  const text = draft?.text ?? targetText(current);
   const { value, error } = parseTargetPrice(text);
   const { currentPrice, status } = resolveWatchPrice({
     watch: adding ? null : current, offer: selected?.offer,
   }, value ?? null);
-  const dirty = !!entry && !missing && value !== (adding ? null : current.targetPrice);
+  const dirty = !!entry && !missing && value !== savedTarget;
+  const conflict = dirty && !adding && draft?.base !== savedTarget;
+  const verifying = Boolean(entry?.id && !missing && !checkAgain && (refreshing || retryRefresh));
   const busy = pending || preferences.isSaving;
   const unsaved = !busy && (dirty || settingsDirty);
   const blocker = useBlocker(({ nextLocation }) => unsaved && nextLocation.pathname !== APP_ROUTES.signIn);
   const leaving = blocker.state === "blocked";
   const confirming = discard || leaving;
-  const disabled = busy || !entry || !!duplicate || (!adding && !dirty) || (value != null && !preferences.canSaveTarget);
+  const disabled = busy || !entry || !!duplicate || verifying || conflict ||
+    (!adding && !dirty) || (value != null && !preferences.canSaveTarget);
 
   useBeforeUnload((event) => {
     if (unsaved) {
@@ -96,9 +102,13 @@ export default function WatchDialog({
     target.current?.focus();
   }, [confirming, settingsOpen]);
 
+  function changeTarget(text) {
+    setDraft({ text, base: conflict ? draft.base : savedTarget });
+  }
+
   function choose(option) {
     setSelected(option);
-    setText(targetText(option.watch));
+    setDraft(null);
     setTouched(false);
     setNextStore(null);
     setDiscard(false);
@@ -217,7 +227,7 @@ export default function WatchDialog({
               {current?.targetPrice != null && (
                 <button type="button" className="min-h-11 shrink-0 underline underline-offset-2 disabled:opacity-50"
                   disabled={busy || missing || !!checkAgain || !text}
-                  onClick={() => { setText(""); input.current?.focus(); }}>
+                  onClick={() => { changeTarget(""); input.current?.focus(); }}>
                   Clear target
                 </button>
               )}
@@ -225,7 +235,7 @@ export default function WatchDialog({
             <div className="relative">
               <Input ref={input} id={`${id}-target`} type="text" inputMode="decimal" placeholder="1,20"
                 autoComplete="off" className="h-12 pr-10 md:text-base aria-invalid:border-red-700"
-                value={text} onChange={(event) => setText(event.target.value)} onBlur={() => setTouched(true)}
+                value={text} onChange={(event) => changeTarget(event.target.value)} onBlur={() => setTouched(true)}
                 disabled={busy || missing || !!checkAgain} aria-invalid={touched && !!error}
                 aria-describedby={`${id}-hint`} />
               <span className="absolute inset-y-0 right-4 flex items-center text-muted-foreground">€</span>
@@ -236,6 +246,24 @@ export default function WatchDialog({
                 : "Leave blank to track the price without alerts."}
             </div>
           </div>}
+          {verifying && (refreshing ? <p role="status">Checking the saved target…</p> : (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p role="alert">Couldn’t check the saved target.</p>
+              <Button type="button" variant="outline" className="min-h-11" onClick={retryRefresh}>Retry</Button>
+            </div>
+          ))}
+          {conflict && !verifying && !checkAgain && (
+            <div className="space-y-2 rounded-xl bg-muted p-3">
+              <p role="alert">{savedTarget == null ? "The saved target was cleared."
+                : `The saved target changed to ${formatPrice(savedTarget)}.`} Choose which value to use before saving.</p>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="outline" className="min-h-11"
+                  onClick={() => { setDraft(null); input.current?.focus(); }}>Use saved target</Button>
+                <Button type="button" variant="outline" className="min-h-11"
+                  onClick={() => { setDraft({ text, base: savedTarget }); input.current?.focus(); }}>Keep my edit</Button>
+              </div>
+            </div>
+          )}
           {!duplicate && text.trim() && <NotificationSummary preferences={preferences} atTarget={status === "target-met"}
             onManage={() => setSettingsOpen(true)} />}
           {problem && <p role="alert" className="text-red-700">{problem}</p>}

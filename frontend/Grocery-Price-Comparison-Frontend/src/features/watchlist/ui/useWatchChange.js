@@ -49,6 +49,8 @@ export function useWatchChange(watch, onClose, optional = false) {
 
   return {
     current: missing ? watch : current, pending, missing, duplicate, problem, submit,
+    refreshing: list.isRefreshing,
+    retryRefresh: list.error ? list.refresh : null,
     resetAttempt: () => setAttempt(null),
     checkAgain: unconfirmed ? list.refresh : null,
   };
