@@ -6,7 +6,9 @@ import { buttonVariants } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { Separator } from "../components/ui/separator";
 import { BasketProductControls } from "../features/basket";
+import WatchAction, { WatchActions } from "../features/watchlist/ui/WatchAction";
 import {
+  formatDiscountVerdict,
   formatPrice,
   formatUpdatedAt,
   isCatalogProductId,
@@ -17,12 +19,14 @@ import { cn } from "../lib/utils";
 import SimilarProducts from "../features/catalog/ui/SimilarProducts";
 import ProductPriceHistory from "../features/catalog/ui/ProductPriceHistory";
 import { getProductsByIds } from "../features/catalog/api/catalogApi";
-import { getDiscountFlagLabel, useDiscountChecks } from "../features/catalog/model/useDiscountChecks";
+import { useDiscountChecks } from "../features/catalog/model/useDiscountChecks";
 import { useProductWithReportCounts } from "../features/catalog/model/useProductWithReportCounts";
 import DiscountCheckNotice from "../features/catalog/ui/DiscountCheckNotice";
 import OfferPriceReports from "../features/catalog/ui/OfferPriceReports";
 
 function StoreOfferCard({ product, offer, discountFlag }) {
+  const discountLabel = formatDiscountVerdict(discountFlag?.verdict);
+
   return (
     <Card>
       <CardHeader className="flex flex-wrap items-center justify-between gap-2">
@@ -36,11 +40,20 @@ function StoreOfferCard({ product, offer, discountFlag }) {
             <span className="text-sm text-muted-foreground line-through">{formatPrice(offer.retailCost)}</span>
           )}
         </div>
-        {discountFlag && (
-          <p className="mt-1 text-xs font-medium text-destructive">{getDiscountFlagLabel(discountFlag)}</p>
+        {discountLabel && (
+          <p className="mt-1 text-xs font-medium text-destructive">{discountLabel}</p>
         )}
+        <WatchAction offer={offer} />
       </CardContent>
     </Card>
+  );
+}
+
+function StorePriceSection({ product, children }) {
+  return (
+    <section aria-labelledby="store-prices">
+      <WatchActions key={product.id} product={product}>{children}</WatchActions>
+    </section>
   );
 }
 
@@ -159,7 +172,7 @@ export default function ProductDetailPage() {
 
       <Separator className="my-10" />
 
-      <section aria-labelledby="store-prices">
+      <StorePriceSection product={product}>
         <div className="flex items-end justify-between gap-4">
           <div>
             <h2 id="store-prices" className="text-xl font-semibold">
@@ -193,7 +206,7 @@ export default function ProductDetailPage() {
             </CardContent>
           </Card>
         )}
-      </section>
+      </StorePriceSection>
 
       <SimilarProducts key={product.id} product={product} />
 

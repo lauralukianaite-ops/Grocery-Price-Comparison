@@ -6,7 +6,7 @@ import ProductCard from "./ProductCard";
 
 export default function SimilarProducts({ product }) {
   const [state, setState] = useState({ loading: true, items: [], error: false });
-  const checks = useDiscountChecks(state.items);
+  const checks = useDiscountChecks(state.items, { includeGenuine: true });
 
   useEffect(() => {
     const controller = new AbortController();
