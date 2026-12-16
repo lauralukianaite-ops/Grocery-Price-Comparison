@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useAuth0 } from "@auth0/auth0-react";
 import { ArrowLeft, ArrowRight, Circle, CircleCheck, CircleX, Mail, ShoppingBasket } from "lucide-react";
 import { Link, Navigate, useLocation } from "react-router-dom";
@@ -58,6 +58,7 @@ function PasswordRequirement({ met, children, count }) {
 }
 
 const emptyChecks = checkSignupPassword("", "");
+const signupComplete = "Account created. Automatic sign-in failed. If you received a verification email, follow its link before signing in.";
 
 export default function SignInPage() {
   const { error, isAuthenticated, isLoading, loginWithRedirect } = useAuth0();
@@ -67,25 +68,51 @@ export default function SignInPage() {
   const [creatingAccount, setCreatingAccount] = useState(false);
   const [checks, setChecks] = useState(emptyChecks);
   const emailInput = useRef(null);
+  const lifetime = useRef(null);
   const [pendingAction, setPendingAction] = useState(null);
-  const [feedback, setFeedback] = useState(null);
+  const [createdEmail] = useState(() => signInRecovery.signupEmail(state?.callbackState));
+  const [feedback, setFeedback] = useState(createdEmail ? { message: signupComplete } : null);
   const [passwordVisible, setPasswordVisible] = useState(false);
   const formError = feedback?.error ?? (error && !feedback ? "Could not complete sign-in. Please try again." : null);
   const invalidLength = checks.tooLarge || (feedback?.submitted && !checks.longEnough);
 
-  // The router now owns the destination, including after a cancelled callback.
-  useEffect(() => { signInRecovery.clear(); }, []);
+  useLayoutEffect(() => {
+    lifetime.current = new AbortController();
+    // The router now owns the destination, including after a cancelled callback.
+    signInRecovery.clear();
+    function onPageHide() {
+      lifetime.current.abort();
+    }
+    function onPageShow(event) {
+      // Back can restore the still-disabled form from the browser's page cache.
+      if (event.persisted) {
+        lifetime.current = new AbortController();
+        signInRecovery.clear();
+        setPendingAction(null);
+      }
+    }
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("pageshow", onPageShow);
+    return () => {
+      window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("pageshow", onPageShow);
+      lifetime.current.abort();
+      signInRecovery.clear();
+    };
+  }, []);
 
   if (isAccountConfigured && isLoading) return <PageLoadingFallback />;
   if (isAccountConfigured && isAuthenticated && !reauthenticate) return <Navigate to={returnTo} replace />;
 
   async function beginSignIn(options) {
+    const { signal } = lifetime.current;
+    signal.throwIfAborted();
     const appState = reauthenticate ? { returnTo, reauthenticate, operation: state.operation } : { returnTo };
     signInRecovery.start(appState);
     try {
       await loginWithRedirect({ ...options, appState });
     } catch (failure) {
-      signInRecovery.clear();
+      if (!signal.aborted) signInRecovery.clear();
       throw failure;
     }
   }
@@ -106,6 +133,15 @@ export default function SignInPage() {
 
   async function submitCredentials(event) {
     event.preventDefault();
+    if (pendingAction) return;
+    const controller = lifetime.current;
+    const { signal } = controller;
+    const formPath = window.location.pathname;
+    function checkActive() {
+      // The URL can change before React unmounts the form during a route transition.
+      if (window.location.pathname !== formPath) controller.abort();
+      signal.throwIfAborted();
+    }
     const form = event.currentTarget;
     const data = new FormData(form);
     const email = data.get("email").trim();
@@ -132,31 +168,37 @@ export default function SignInPage() {
     let accountCreated = false;
     try {
       const client = await createEmbeddedAuthClient();
+      checkActive();
       if (creatingAccount) {
         await signUpWithPassword(client, email, password);
+        checkActive();
         accountCreated = true;
         setCreatingAccount(false);
         setPendingAction("Account created. Signing in…");
       }
+      // The SDK resolves when navigation starts. Keep the form locked until we leave.
       await signInWithPassword({
         client,
         loginWithRedirect: beginSignIn,
         returnTo,
         email,
         password,
+        checkActive,
+        beforeRedirect: accountCreated ? (callbackState) => signInRecovery.rememberSignup(callbackState, email) : undefined,
       });
     } catch (failure) {
+      if (signal.aborted) return;
+      setPendingAction(null);
       if (accountCreated) {
-        setFeedback({ message: "Account created. Automatic sign-in failed. If you received a verification email, follow its link before signing in." });
+        setFeedback({ message: signupComplete });
       } else {
         setFeedback(creatingAccount ? { error: signUpErrorMessage(failure) } : passwordSignInFeedback(failure));
       }
-    } finally {
-      setPendingAction(null);
     }
   }
 
   async function resetPassword(event) {
+    const { signal } = lifetime.current;
     const email = event.currentTarget.form.elements.email;
     if (!email.reportValidity()) return;
 
@@ -164,12 +206,14 @@ export default function SignInPage() {
     setFeedback({});
     try {
       const client = await createEmbeddedAuthClient();
+      signal.throwIfAborted();
       await requestPasswordReset(client, email.value.trim());
+      if (signal.aborted) return;
       setFeedback({ message: "If an account exists for that email, you’ll receive a reset link." });
     } catch {
-      setFeedback({ error: "Could not request a reset link. Please try again." });
+      if (!signal.aborted) setFeedback({ error: "Could not request a reset link. Please try again." });
     } finally {
-      setPendingAction(null);
+      if (!signal.aborted) setPendingAction(null);
     }
   }
 
@@ -181,9 +225,8 @@ export default function SignInPage() {
       if (reauthenticate) authorizationParams.prompt = "login";
       await beginSignIn({ authorizationParams });
     } catch {
-      setFeedback({ error: "Could not open sign-in. Please try again." });
-    } finally {
       setPendingAction(null);
+      setFeedback({ error: "Could not open sign-in. Please try again." });
     }
   }
 
@@ -238,6 +281,7 @@ export default function SignInPage() {
                         id="sign-in-email"
                         name="email"
                         type="email"
+                        defaultValue={createdEmail}
                         onChange={() => { if (feedback?.offerSignup) setFeedback({}); }}
                         autoComplete="username"
                         autoCapitalize="none"

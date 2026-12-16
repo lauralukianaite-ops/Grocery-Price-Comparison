@@ -11,17 +11,15 @@ const expired = "Your session has expired. Sign in again to continue.";
 const credentialsRejected = "This email may not be registered, or the password may be incorrect.";
 const saved = "/account/saved-baskets?from=account#result";
 const mock = fileURLToPath(new URL("./auth0.mjs", import.meta.url));
-const assets = new Map();
+let mockAssets, realAssets;
 let browser;
 
-before(async () => {
-  const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
-    ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : "playwright");
+async function buildAssets(alias) {
   const bundle = await build({
     root: fileURLToPath(new URL("../../", import.meta.url)),
     envDir: false,
     logLevel: "error",
-    resolve: { alias: { "@auth0/auth0-react": mock } },
+    resolve: { alias },
     define: {
       "import.meta.env.VITE_AUTH0_DOMAIN": JSON.stringify("tenant.example.test"),
       "import.meta.env.VITE_AUTH0_CLIENT_ID": JSON.stringify("test"),
@@ -30,12 +28,19 @@ before(async () => {
     },
     build: { write: false },
   });
-  for (const asset of bundle.output) assets.set("/" + asset.fileName, asset);
+  return new Map(bundle.output.map((asset) => ["/" + asset.fileName, asset]));
+}
+
+before(async () => {
+  const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
+    ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : "playwright");
+  mockAssets = await buildAssets({ "@auth0/auth0-react": mock });
+  realAssets = await buildAssets({});
   browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL });
 });
 after(() => browser?.close());
 
-async function open(t, path, responses, init) {
+async function open(t, path, responses, init, assets = mockAssets) {
   const page = await browser.newPage();
   const calls = [];
   const authRequests = [];
@@ -88,6 +93,91 @@ async function open(t, path, responses, init) {
     button: (name) => page.getByRole("button", { name, exact: true }),
     see: (text) => page.getByText(text, { exact: true }).waitFor(),
   };
+}
+
+// Use both real SDKs for redirect lifecycle tests. Only the HTTP responses are simulated.
+async function openSignup(t) {
+  const view = await open(t, "/sign-in", {
+    "/dbconnections/signup": { json: { _id: "created" } },
+    "/co/authenticate": { json: { login_ticket: "mock-ticket", co_id: "id", co_verifier: "verifier" } },
+  }, undefined, realAssets);
+  await view.button("Create an account").click();
+  await view.page.getByLabel("Email address").fill("new@example.test");
+  await view.page.getByLabel("Password", { exact: true }).fill("New-Password!42");
+  await view.page.getByLabel("Confirm password").fill("New-Password!42");
+  return view;
+}
+
+for (const path of ["/dbconnections/signup", "/co/authenticate"]) {
+  test("leaving the form during " + path + " cancels the rest of the login", async (t) => {
+    const { page, button, authRequests } = await openSignup(t);
+    const release = Promise.withResolvers();
+    const url = "https://tenant.example.test" + path;
+    await page.route(url, async (route) => {
+      await release.promise;
+      await route.fallback();
+    });
+    const started = page.waitForRequest(url);
+    await button("Create account").click();
+    await started;
+    await page.getByRole("link", { name: "Back to products" }).click();
+    await page.waitForURL(origin + "/products");
+    const finished = page.waitForResponse(url);
+    release.resolve();
+    await (await finished).finished();
+    await page.waitForLoadState("networkidle");
+    assert.equal(page.url(), origin + "/products");
+    assert.equal(authRequests.at(-1).path, path);
+    assert.equal(await page.evaluate(() => sessionStorage.getItem("pricebasket.sign-in")), null);
+  });
+}
+
+for (const result of ["error=access_denied", "code=failed-exchange"]) {
+  test("signup survives an automatic sign-in callback failure with " + result, async (t) => {
+    const { page, button, authRequests } = await openSignup(t);
+    await page.route("https://tenant.example.test/authorize?*", (route) => {
+      const state = new URL(route.request().url()).searchParams.get("state");
+      return route.fulfill({ status: 302, headers: { location: origin + "/?" + result + "&state=" + encodeURIComponent(state) } });
+    });
+    await button("Create account").click();
+    await page.getByRole("status").filter({ hasText: "Account created. Automatic sign-in failed." }).waitFor();
+    assert.equal(page.url(), origin + "/sign-in");
+    assert.equal(await page.getByLabel("Email address").inputValue(), "new@example.test");
+    assert.equal(await page.getByLabel("Password", { exact: true }).inputValue(), "");
+    assert.equal(await page.getByRole("alert").count(), 0);
+    assert.equal(await button("Sign in").isEnabled(), true);
+    assert.equal(authRequests.filter(({ path }) => path === "/dbconnections/signup").length, 1);
+    assert.equal(await page.evaluate(() => sessionStorage.getItem("pricebasket.sign-in")), null);
+    await page.reload();
+    await button("Sign in").waitFor();
+    assert.equal(await page.getByText(/Account created/).count(), 0);
+  });
+}
+
+for (const action of ["Create account", "Continue with Google"]) {
+  test(action + " keeps the form locked through redirect and unlocks on page restoration", async (t) => {
+    const { page, button } = await openSignup(t);
+    // Keep the outgoing document alive so we can inspect it after the SDK resolves.
+    const authorize = "https://tenant.example.test/authorize?*";
+    await page.route(authorize, (route) => route.fulfill({ status: 204 }));
+    const response = page.waitForResponse(authorize);
+    await button(action).click();
+    await response;
+    const email = page.getByLabel("Email address");
+    const submit = action === "Create account" ? "Sign in" : "Create account";
+    assert.equal(await email.isDisabled(), true);
+    assert.equal(await button(submit).isDisabled(), true);
+    assert.equal(await button("Continue with Google").isDisabled(), true);
+    assert.equal(await button(action === "Create account" ? "Create an account" : "Sign in").isDisabled(), true);
+    await page.evaluate(() => {
+      window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+      window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    });
+    assert.equal(await email.isEnabled(), true);
+    assert.equal(await button(submit).isEnabled(), true);
+    assert.equal(await button("Continue with Google").isEnabled(), true);
+    assert.equal(await page.evaluate(() => sessionStorage.getItem("pricebasket.sign-in")), null);
+  });
 }
 
 test("signup updates the password rules while typing and prevents invalid submissions", async (t) => {

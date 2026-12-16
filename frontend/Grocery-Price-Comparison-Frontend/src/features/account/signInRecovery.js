@@ -4,7 +4,7 @@ import { APP_ROUTES } from "../../router/routes.js";
 const storageKey = "pricebasket.sign-in";
 const lifetimeMs = 10 * 60 * 1000;
 
-// Keep only navigation and verification metadata. Never store tokens or request bodies.
+// Only retain a new account's email during its automatic sign-in. Never store passwords or tokens.
 export function createSignInRecovery(browser) {
   let memory;
 
@@ -26,7 +26,10 @@ export function createSignInRecovery(browser) {
     } catch {
       return null;
     }
-    if (!Number.isFinite(value?.expiresAt) || value.expiresAt <= Date.now()) return null;
+    if (!Number.isFinite(value?.expiresAt) || value.expiresAt <= Date.now()) {
+      if (value) write(null);
+      return null;
+    }
     return value;
   }
 
@@ -42,6 +45,15 @@ export function createSignInRecovery(browser) {
   return {
     start(state) {
       write({ ...destination(state, APP_ROUTES.account), phase: "pending", expiresAt: Date.now() + lifetimeMs });
+    },
+    rememberSignup(callbackState, email) {
+      const pending = read();
+      if (pending?.phase === "pending") write({ ...pending, callbackState, email });
+    },
+    signupEmail(callbackState) {
+      const pending = read();
+      if (!callbackState || pending?.phase !== "pending" || pending.callbackState !== callbackState) return undefined;
+      return typeof pending.email === "string" ? pending.email : undefined;
     },
     failed: (state) => destination(state, APP_ROUTES.account),
     finish(state, subject) {
