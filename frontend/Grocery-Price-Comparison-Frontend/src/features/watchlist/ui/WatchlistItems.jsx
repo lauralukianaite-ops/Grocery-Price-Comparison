@@ -1,15 +1,19 @@
-import { ArrowDownRight, Bookmark, Store } from "lucide-react";
+import { useRef, useState } from "react";
+import { ArrowDownRight, Bookmark, Store, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Button, buttonVariants } from "../../../components/ui/button";
 import { Skeleton } from "../../../components/ui/skeleton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../../../components/ui/tooltip";
 import { cn } from "../../../lib/utils";
 import { APP_ROUTES, getProductRoute } from "../../../router/routes";
 import ApiErrorState from "../../../shared/ui/ApiErrorState";
 import { formatPrice } from "../../catalog/productFormatting";
 import { useWatchlist } from "../model/useWatchlistSession";
 import { resolveWatchPrice } from "../model/watchlistPrices";
+import RemoveWatchDialog from "./RemoveWatchDialog";
+import WatchDialog from "./WatchDialog";
 
-const columns = "min-[821px]:grid-cols-[minmax(0,1fr)_10rem_9rem_9rem] min-[821px]:items-center min-[821px]:gap-4";
+const columns = "min-[821px]:grid-cols-[minmax(0,1fr)_9rem_8rem_8.5rem_7rem] min-[821px]:items-center min-[821px]:gap-4";
 const statusLabels = {
   "target-met": "Target met",
   "above-target": "Above target",
@@ -18,9 +22,11 @@ const statusLabels = {
   "refresh-required": "Refresh needed",
 };
 
-function WatchRow({ watch, price }) {
+function WatchRow({ watch, price, onOpen }) {
   const { currentPrice, status } = price;
   const met = status === "target-met";
+  const name = `${watch.itemName} at ${watch.storeName}`;
+  const edit = (event) => onOpen("edit", watch, event.currentTarget);
   return (
     <li className={cn("grid grid-cols-2 gap-3 p-4 sm:px-6 min-[821px]:py-5", columns)}>
       <div className="col-span-2 min-w-0 [overflow-wrap:anywhere] min-[821px]:col-span-1">
@@ -44,15 +50,30 @@ function WatchRow({ watch, price }) {
       </div>
       <div>
         <span className="text-xs text-muted-foreground min-[821px]:sr-only">Target</span>
-        <p className="leading-6 tabular-nums">{watch.targetPrice == null ? "No target" : formatPrice(watch.targetPrice)}</p>
+        {watch.targetPrice == null ? (
+          <button type="button" className="block min-h-11 underline underline-offset-4 min-[821px]:min-h-8"
+            aria-label={`Set target for ${name}`} onClick={edit}>Set target</button>
+        ) : <p className="leading-6 tabular-nums">{formatPrice(watch.targetPrice)}</p>}
       </div>
-      <div className="col-span-2 min-[821px]:col-span-1">
+      <div className="self-center">
         <span className="sr-only">Status</span>
         <span className={cn("inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium",
           met ? "bg-emerald-50 text-emerald-800" : "bg-muted")}>
           {met && <ArrowDownRight className="size-3.5" aria-hidden="true" />}
           {statusLabels[status]}
         </span>
+      </div>
+      <div className="flex items-center justify-end gap-1">
+        <Button type="button" data-watch-edit="" variant="outline" className="min-h-11 min-[821px]:min-h-9"
+          aria-label={`Edit ${name}`} onClick={edit}>Edit</Button>
+        <Tooltip>
+          <TooltipTrigger render={<Button type="button" variant="ghost" size="icon"
+            className="size-11 text-red-700 hover:bg-red-50 hover:text-red-800"
+            aria-label={`Remove ${name}`} onClick={(event) => onOpen("remove", watch, event.currentTarget)} />}>
+            <Trash2 aria-hidden="true" />
+          </TooltipTrigger>
+          <TooltipContent>Remove from watchlist</TooltipContent>
+        </Tooltip>
       </div>
     </li>
   );
@@ -78,15 +99,41 @@ function LoadingItems() {
 }
 
 export default function WatchlistItems() {
-  const { subject, watches, isLoading, isRefreshing, error, refresh } = useWatchlist();
-  if (!subject) return <ApiErrorState kind="verification-failed" />;
+  const list = useWatchlist();
+  if (!list.subject) return <ApiErrorState kind="verification-failed" />;
+  return <Items key={list.subject} list={list} />;
+}
+
+function Items({ list }) {
+  const { watches, isLoading, isRefreshing, error, refresh } = list;
+  const [dialog, setDialog] = useState(null);
+  const [notice, setNotice] = useState("");
+  const container = useRef(null);
+
+  function open(action, watch, trigger) {
+    setNotice("");
+    setDialog({ action, watch, trigger, index: watches.indexOf(watch) });
+  }
+
+  function close(message = "") {
+    setDialog(null);
+    setNotice(message);
+  }
+
+  function restoreFocus() {
+    if (dialog.trigger.isConnected) return dialog.trigger;
+    const buttons = container.current?.querySelectorAll("[data-watch-edit]");
+    return buttons?.[dialog.index] ?? buttons?.[buttons.length - 1] ?? container.current?.querySelector("a");
+  }
+
   if (isLoading) return <LoadingItems />;
 
   const rows = watches?.map((watch) => ({ watch, price: resolveWatchPrice({ watch }) }));
   const needsRefresh = rows?.some(({ price }) => price.status === "refresh-required");
   const loadError = watches ? "Couldn’t refresh. Prices may be out of date." : "Couldn’t load your watchlist.";
   return (
-    <div className="space-y-4">
+    <div ref={container} className="space-y-4">
+      {notice && <p role="status" className="rounded-xl bg-muted px-4 py-3">{notice}</p>}
       {isRefreshing && <p role="status" className="sr-only">Refreshing your watchlist…</p>}
       {error && (
         <ApiErrorState
@@ -117,10 +164,12 @@ export default function WatchlistItems() {
             <span>Product &amp; store</span><span>Current price</span><span>Target</span><span>Status</span>
           </div>
           <ul aria-label="Watched products" className="divide-y divide-border">
-            {rows.map(({ watch, price }) => <WatchRow key={watch.id} watch={watch} price={price} />)}
+            {rows.map(({ watch, price }) => <WatchRow key={watch.id} watch={watch} price={price} onOpen={open} />)}
           </ul>
         </div>
       )}
+      {dialog?.action === "edit" && <WatchDialog watch={dialog.watch} onClose={close} finalFocus={restoreFocus} />}
+      {dialog?.action === "remove" && <RemoveWatchDialog watch={dialog.watch} onClose={close} finalFocus={restoreFocus} />}
     </div>
   );
 }

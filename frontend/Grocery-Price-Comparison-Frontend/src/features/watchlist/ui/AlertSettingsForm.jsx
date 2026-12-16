@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Bell, Check, LoaderCircle, Mail } from "lucide-react";
 import { useBeforeUnload, useBlocker } from "react-router-dom";
 import {
@@ -63,7 +63,7 @@ function Channel({ icon: Icon, label, description, checked, disabled, onChange }
   );
 }
 
-function SettingsFields({ preferences }) {
+function SettingsFields({ preferences, onDirtyChange }) {
   const { settings, canSaveTarget: ready, isSaving, isRefreshing, save, saveError, unconfirmed, refresh } = preferences;
   const [draft, setDraft] = useState(null);
   const [submitted, setSubmitted] = useState(false);
@@ -71,6 +71,10 @@ function SettingsFields({ preferences }) {
   const dirty = values.emailAlertsEnabled !== settings.emailAlertsEnabled ||
     values.inAppAlertsEnabled !== settings.inAppAlertsEnabled;
   const enabled = values.emailAlertsEnabled || values.inAppAlertsEnabled;
+
+  useLayoutEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
 
   function change(channel, checked) {
     setSubmitted(false);
@@ -87,7 +91,7 @@ function SettingsFields({ preferences }) {
 
   return (
     <form onSubmit={submit} aria-label="Price notifications" className="divide-y divide-border">
-      {dirty && !isSaving && <UnsavedSettingsPrompt />}
+      {dirty && !isSaving && !onDirtyChange && <UnsavedSettingsPrompt />}
       <Channel
         icon={Mail}
         label="Email alerts"
@@ -139,7 +143,7 @@ function SettingsFields({ preferences }) {
   );
 }
 
-export default function AlertSettingsForm({ optional = false }) {
+export default function AlertSettingsForm({ optional = false, onDirtyChange }) {
   const preferences = useAlertSettings({ optional });
   const { subject, settings, isLoading, error, unconfirmed, refresh } = preferences;
   if (!subject) return <ApiErrorState kind="verification-failed" />;
@@ -157,7 +161,7 @@ export default function AlertSettingsForm({ optional = false }) {
             message={error.status === 403 ? undefined : "Couldn’t load notification settings."} />
         </div>
       )}
-      {settings && <SettingsFields key={subject} preferences={preferences} />}
+      {settings && <SettingsFields key={subject} preferences={preferences} onDirtyChange={onDirtyChange} />}
     </section>
   );
 }
