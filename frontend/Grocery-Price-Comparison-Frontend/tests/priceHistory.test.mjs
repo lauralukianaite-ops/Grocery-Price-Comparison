@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildPriceHistoryModel, normalizePriceHistory } from "../src/features/catalog/model/priceHistory.js";
-import { getSeededProduct } from "../src/features/catalog/seededProducts.js";
 
 const offer = {
   storeId: 2,
@@ -125,11 +124,14 @@ test("only the store missing a day has a break, even if stores share a display n
   assert.deepEqual(second.originalRuns, [{ start: 0, end: 3 }]);
 });
 
-test("calendar dates in sample history stay literal and store names can stand in for IDs", () => {
-  const { priceHistory } = getSeededProduct("sample-whole-milk");
-  const { data, series } = buildPriceHistoryModel(priceHistory.map((point) => ({ ...point, storeId: null })));
-  assert.equal(data[0].recordedAt, priceHistory[0].recordedAt);
-  assert.deepEqual(series.map((store) => store.name), ["Fresh Market", "Daily Grocer"]);
-  assert.equal(data[0][series[0].key], priceHistory[0].cost);
+test("calendar dates stay literal and store names can stand in for IDs", () => {
+  const points = [
+    { ...offer, recordedAt: "2026-10-01", storeId: null },
+    { ...offer, recordedAt: "2026-10-01", storeId: null, storeName: "Maxima", cost: 1.39 },
+  ];
+  const { data, series } = buildPriceHistoryModel(points);
+  assert.equal(data[0].recordedAt, "2026-10-01");
+  assert.deepEqual(series.map((store) => store.name), ["Rimi", "Maxima"]);
+  assert.deepEqual(series.map((store) => data[0][store.key]), [1.29, 1.39]);
   assert.deepEqual(buildPriceHistoryModel([]), { data: [], series: [] });
 });

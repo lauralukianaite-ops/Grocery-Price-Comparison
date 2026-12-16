@@ -3,7 +3,7 @@ import { getDiscountPercentage } from "../catalogProducts.js";
 
 const DAY_MS = 86_400_000;
 
-// Sample dates are calendar days. Live timestamps need an explicit time zone.
+// Calendar dates stand alone. Timestamps need an explicit time zone.
 const HISTORY_DATE = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d))?$/;
 
 function parseAmount(value) {

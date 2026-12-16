@@ -1,3 +1,8 @@
+export function isCatalogProductId(id) {
+  return (typeof id === "string" || typeof id === "number")
+    && /^[1-9]\d*$/.test(id) && Number(id) <= 2147483647;
+}
+
 export function getDiscountPercentage(offer) {
   const hasDiscount = offer?.retailCost > 0 && offer.retailCost > offer.cost;
   return hasDiscount ? ((offer.retailCost - offer.cost) / offer.retailCost) * 100 : 0;

@@ -66,12 +66,40 @@ test("catalog filters, product offers and similar items load only the opened off
   expect(api.posts).toHaveLength(0);
 });
 
-test("sample products do not offer reporting or fetch history", async ({ page, shop }) => {
+test("a retired product link shows no offers and makes no history request", async ({ page, shop }) => {
+  const historyRequests = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.endsWith("/price-history")) historyRequests.push(request.url());
+  });
   await page.goto("/products/sample-whole-milk");
-  const prices = page.getByRole("region", { name: "Store prices" });
-  await expect(prices).toBeVisible();
-  await expect(prices.getByRole("button", { name: /price reports/i })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Product not found" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Store prices" })).toHaveCount(0);
+  expect(historyRequests).toEqual([]);
   expect(shop.api.reads).toEqual([]);
+});
+
+test("a retired basket entry stays removable without blocking catalog lookups", async ({ page, shop }) => {
+  await page.addInitScript((appOrigin) => {
+    if (window !== window.top || location.origin !== appOrigin) return;
+    localStorage.setItem("pricebasket-basket", JSON.stringify({
+      version: 3,
+      state: { items: [{ productId: "retired", quantity: 1 }, { productId: "12", quantity: 2 }] },
+    }));
+  }, origin);
+  const lookups = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === "/api/items" && url.searchParams.has("ids")) lookups.push(url.searchParams.get("ids"));
+  });
+  await page.goto("/basket");
+  const basket = page.getByRole("region", { name: "Basket products" });
+  const product = basket.getByRole("link", { name: "View Whole milk" });
+  await expect(product).toBeVisible();
+  const remove = shop.button("Remove unavailable product retired from basket");
+  await remove.click();
+  await expect(remove).toHaveCount(0);
+  await expect(product).toBeVisible();
+  expect(lookups).toEqual(["12"]);
 });
 
 test("mobile submission validates cents and retries only history after a successful POST", async ({ page, shop }) => {

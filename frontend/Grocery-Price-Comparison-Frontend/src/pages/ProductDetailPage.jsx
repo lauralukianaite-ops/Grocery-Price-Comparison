@@ -9,7 +9,7 @@ import { BasketProductControls } from "../features/basket";
 import {
   formatPrice,
   formatUpdatedAt,
-  getSeededProduct,
+  isCatalogProductId,
   ProductVisual,
 } from "../features/catalog";
 import { APP_ROUTES } from "../router/routes";
@@ -21,16 +21,6 @@ import { getDiscountFlagLabel, useDiscountChecks } from "../features/catalog/mod
 import { useProductWithReportCounts } from "../features/catalog/model/useProductWithReportCounts";
 import DiscountCheckNotice from "../features/catalog/ui/DiscountCheckNotice";
 import OfferPriceReports from "../features/catalog/ui/OfferPriceReports";
-
-function resolveProduct(productId, routeProduct) {
-  const requestedId = String(productId);
-
-  if (routeProduct && String(routeProduct.id) === requestedId) {
-    return routeProduct;
-  }
-
-  return getSeededProduct(requestedId);
-}
 
 function StoreOfferCard({ product, offer, discountFlag }) {
   return (
@@ -58,9 +48,9 @@ export default function ProductDetailPage() {
   const { productId } = useParams();
   const navigate = useNavigate();
   const { pathname, search, hash, state } = useLocation();
-  const initialProduct = resolveProduct(productId, state?.product);
-  const snapshot = useProductWithReportCounts(initialProduct === state?.product ? initialProduct : null);
-  const canLoad = /^\d+$/.test(productId) && Number(productId) > 0 && Number(productId) <= 2147483647;
+  const canLoad = isCatalogProductId(productId);
+  const initialProduct = canLoad && String(state?.product?.id) === productId ? state.product : null;
+  const snapshot = useProductWithReportCounts(initialProduct);
   const [request, setRequest] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const requestKey = `${productId}:${attempt}`;
@@ -207,7 +197,7 @@ export default function ProductDetailPage() {
 
       <SimilarProducts key={product.id} product={product} />
 
-      <ProductPriceHistory key={product.id} product={product} />
+      <ProductPriceHistory key={product.id} productId={product.id} />
     </main>
   );
 }
