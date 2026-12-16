@@ -1,5 +1,6 @@
-import { useEffect } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { matchPath, Outlet, useLocation } from "react-router-dom";
+import { WatchlistContext, useWatchlistSession } from "../../features/watchlist/model/useWatchlistSession";
 import { APP_ROUTE_PATHS, APP_ROUTES } from "../../router/routes";
 import NavigationBar from "./NavigationBar";
 import WebsiteFooter from "./WebsiteFooter";
@@ -21,6 +22,10 @@ function getPageTitle(pathname) {
     return "Shared basket — Pricebasket";
   }
 
+  if (matchPath(APP_ROUTES.watchlist, pathname)) {
+    return "Items — Watchlist — Pricebasket";
+  }
+
   if (matchPath(APP_ROUTES.savedBaskets, pathname)) {
     return "Saved baskets — Pricebasket";
   }
@@ -33,19 +38,30 @@ function getPageTitle(pathname) {
 }
 
 export default function AppShell() {
-  const { pathname } = useLocation();
+  const { pathname, key } = useLocation();
+  const watchlist = useWatchlistSession();
+  const watchlistKey = matchPath(APP_ROUTES.watchlist, pathname) ? key : null;
+  const lastWatchlist = useRef(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.title = getPageTitle(pathname);
-    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
-  }, [pathname]);
+    const top = lastWatchlist.current?.key === watchlistKey ? lastWatchlist.current.top : 0;
+    window.scrollTo({ top, left: 0, behavior: "auto" });
+    if (watchlistKey) {
+      return () => {
+        lastWatchlist.current = { key: watchlistKey, top: window.scrollY };
+      };
+    }
+  }, [pathname, watchlistKey]);
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
-      <NavigationBar />
-      <div className="flex-1">
-        <Outlet />
-      </div>
+      <WatchlistContext.Provider value={watchlist}>
+        <NavigationBar />
+        <div className="flex-1">
+          <Outlet />
+        </div>
+      </WatchlistContext.Provider>
       <WebsiteFooter />
     </div>
   );

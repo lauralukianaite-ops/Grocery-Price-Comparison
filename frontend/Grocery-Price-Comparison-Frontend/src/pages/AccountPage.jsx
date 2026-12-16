@@ -42,7 +42,10 @@ function AccountSettings() {
           <h1 className="text-3xl font-semibold">Your account</h1>
           {account.data && <p className="text-sm text-muted-foreground">{account.data.email}</p>}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link to={APP_ROUTES.watchlist} className={buttonVariants({ variant: "ghost", className: "max-md:min-h-11" })}>
+            Watchlist
+          </Link>
           <Link to={APP_ROUTES.savedBaskets} className={buttonVariants({ variant: "ghost" })}>Saved baskets</Link>
           <Button type="button" variant="outline" onClick={signOut}>Sign out</Button>
         </div>
