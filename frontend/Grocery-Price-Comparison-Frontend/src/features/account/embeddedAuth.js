@@ -5,6 +5,15 @@ export async function createEmbeddedAuthClient() {
   return new auth0.WebAuth({ domain: authConfig.domain, clientID: authConfig.clientId });
 }
 
+export function signUpWithPassword(client, email, password) {
+  return new Promise((resolve, reject) => {
+    client.signup({ connection: authConfig.databaseConnection, email, password }, (error) => {
+      if (error) reject(error);
+      else resolve();
+    });
+  });
+}
+
 export function signInWithPassword({ client, loginWithRedirect, returnTo, email, password }) {
   return loginWithRedirect({
     appState: { returnTo },

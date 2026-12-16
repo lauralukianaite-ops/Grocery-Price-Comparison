@@ -20,7 +20,7 @@ before(async () => {
     root: fileURLToPath(new URL("../../", import.meta.url)),
     envDir: false,
     logLevel: "error",
-    resolve: { alias: { "@auth0/auth0-react": mock, "auth0-js": mock } },
+    resolve: { alias: { "@auth0/auth0-react": mock } },
     define: {
       "import.meta.env.VITE_AUTH0_DOMAIN": JSON.stringify("tenant.example.test"),
       "import.meta.env.VITE_AUTH0_CLIENT_ID": JSON.stringify("test"),
@@ -37,6 +37,7 @@ after(() => browser?.close());
 async function open(t, path, responses, init) {
   const page = await browser.newPage();
   const calls = [];
+  const authRequests = [];
   const errors = [];
   page.setDefaultTimeout(5000);
   page.on("pageerror", (error) => errors.push(error.message));
@@ -49,6 +50,19 @@ async function open(t, path, responses, init) {
   await page.route("**/*", (route) => {
     const request = route.request();
     const url = new URL(request.url());
+    if (url.origin === "https://tenant.example.test") {
+      const headers = { "access-control-allow-origin": origin, "access-control-allow-credentials": "true" };
+      if (request.method() === "OPTIONS") {
+        return route.fulfill({ status: 204, headers: { ...headers, "access-control-allow-headers": "auth0-client, content-type" } });
+      }
+      if (url.pathname === "/authorize" && url.searchParams.get("login_ticket") === "mock-ticket") {
+        return route.fulfill({ status: 302, headers: { location: origin + "/?code=test&state=s" } });
+      }
+      if (request.method() !== "POST") return route.abort();
+      authRequests.push({ path: url.pathname, body: request.postDataJSON() });
+      const response = responses[url.pathname] ?? { status: 403, json: { error: "invalid_grant" } };
+      return route.fulfill({ headers, ...response });
+    }
     if (url.origin !== origin) return route.abort();
     if (url.pathname.startsWith("/api/")) {
       const key = request.method() + " " + url.pathname.slice(4);
@@ -68,11 +82,101 @@ async function open(t, path, responses, init) {
   await page.goto(origin + path);
   return {
     page,
+    authRequests,
     count: (key) => calls.filter((call) => call === key).length,
     button: (name) => page.getByRole("button", { name, exact: true }),
     see: (text) => page.getByText(text, { exact: true }).waitFor(),
   };
 }
+
+test("signup validates confirmation locally and signs in with the same database connection", async (t) => {
+  const { page, button, see, authRequests } = await open(t, saved, {
+    "/dbconnections/signup": { json: { _id: "created" } },
+    "/co/authenticate": { json: { login_ticket: "mock-ticket", co_id: "id", co_verifier: "verifier" } },
+  }, (appOrigin) => {
+    if (location.origin === appOrigin && !location.search.includes("code=")) sessionStorage.setItem("mock.signedOut", "true");
+  });
+  const email = "new@example.test";
+  const password = " Test-password!42 ";
+  const field = page.getByLabel("Password", { exact: true });
+  await page.getByLabel("Email address").fill(email);
+  await field.fill("old-password");
+  await button("Create an account").click();
+  await see("Create your account");
+  assert.equal(page.url(), origin + "/sign-in");
+  assert.equal(await field.inputValue(), "");
+  assert.equal(await field.getAttribute("autocomplete"), "new-password");
+  assert.equal(await button("Reset password").count(), 0);
+  await field.fill(password);
+  await page.getByLabel("Confirm password").fill("mismatch");
+  await button("Create account").click();
+  await see("Passwords do not match. Please try again.");
+  assert.deepEqual(authRequests, []);
+  await page.getByLabel("Confirm password").fill(password);
+  await button("Create account").click();
+  await see("No saved baskets yet");
+  assert.equal(page.url(), origin + saved);
+  assert.deepEqual(authRequests.map(({ path }) => path), ["/dbconnections/signup", "/co/authenticate"]);
+  assert.deepEqual(authRequests[0].body, { client_id: "test", connection: "Username-Password-Authentication", email, password });
+  assert.equal(authRequests[1].body.realm, authRequests[0].body.connection);
+  assert.equal(authRequests[1].body.username, email);
+  assert.equal(authRequests[1].body.password, password);
+});
+
+test("switching back to sign-in retains the email and clears both new password fields", async (t) => {
+  const { page, button, see, authRequests } = await open(t, saved, { "GET /saved-baskets": 401 });
+  await see(expired);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await button("Create an account").click();
+  const password = page.getByLabel("Password", { exact: true });
+  const confirm = page.getByLabel("Confirm password");
+  await page.getByLabel("Email address").fill("new@example.test");
+  await password.fill("new-password");
+  await confirm.fill("new-password");
+  await button("Show password").click();
+  assert.equal(await confirm.getAttribute("type"), "text");
+  await button("Sign in").click();
+  await see(expired);
+  assert.equal(await password.getAttribute("type"), "password");
+  assert.equal(await password.getAttribute("autocomplete"), "current-password");
+  assert.equal(await password.inputValue(), "");
+  assert.equal(await page.getByLabel("Email address").inputValue(), "new@example.test");
+  await button("Create an account").click();
+  assert.equal(await confirm.inputValue(), "");
+  assert.deepEqual(authRequests, []);
+});
+
+test("signup errors stay local and a failed login after creation offers sign-in instead of resubmission", async (t) => {
+  const responses = {
+    "GET /saved-baskets": 401,
+    "/dbconnections/signup": { status: 400, json: { code: "invalid_password", description: "private details" } },
+  };
+  const { page, button, see, authRequests } = await open(t, saved, responses);
+  await see(expired);
+  await button("Create an account").click();
+  await page.getByLabel("Email address").fill("new@example.test");
+  const password = page.getByLabel("Password", { exact: true });
+  const confirm = page.getByLabel("Confirm password");
+  await password.fill("short");
+  await confirm.fill("short");
+  await button("Create account").click();
+  await page.getByRole("alert").filter({ hasText: "Choose a stronger" }).waitFor();
+  assert.equal(await page.getByText("private details").count(), 0);
+  assert.equal(await button("Continue on Auth0").count(), 0);
+  assert.equal(await password.inputValue(), "");
+  assert.equal(await confirm.inputValue(), "");
+  assert.equal(authRequests.length, 1);
+  responses["/dbconnections/signup"] = { json: { _id: "created" } };
+  await password.fill("New-Password!42");
+  await confirm.fill("New-Password!42");
+  await button("Create account").click();
+  await page.getByRole("status").filter({ hasText: "Account created. Automatic sign-in failed." }).waitFor();
+  assert.equal(await page.getByLabel("Email address").inputValue(), "new@example.test");
+  assert.equal(await password.inputValue(), "");
+  assert.equal(await confirm.count(), 0);
+  assert.equal(await button("Reset password").count(), 1);
+  assert.equal(authRequests.length, 3);
+});
 
 test("a password rejection stays on the form and a second 401 stops at the original URL", async (t) => {
   const { page, see, button, count } = await open(t, saved, { "GET /saved-baskets": 401 });
