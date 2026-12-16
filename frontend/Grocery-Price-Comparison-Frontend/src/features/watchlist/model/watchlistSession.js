@@ -16,8 +16,8 @@ function validTarget(targetPrice) {
     (Number.isFinite(targetPrice) && !parseTargetPrice(String(targetPrice)).error);
 }
 
-function initialState() {
-  return { watches: undefined, byItem: undefined, required: idle, optional: idle, mutations: new Map() };
+function initialState(invalidated = false) {
+  return { watches: undefined, byItem: undefined, required: idle, optional: idle, mutations: new Map(), invalidated };
 }
 
 // Abort the wait even if a token lookup has not settled. The account sender
@@ -32,13 +32,18 @@ async function send(connection, mode, request, operation) {
   });
   try {
     return await Promise.race([connection[mode](request, signal, operation), aborted]);
+  } catch (error) {
+    // The account guard rejects a changed identity with AbortError while the
+    // request is still live. Navigation and disposal abort our signal instead.
+    if (error?.name === "AbortError" && !signal.aborted) connection.invalidate();
+    throw error;
   } finally {
     signal.removeEventListener("abort", onAbort);
   }
 }
 
 export function createWatchlistSession(subject) {
-  const store = createStore(initialState);
+  const store = createStore(() => initialState());
   const observers = { required: 0, optional: 0 };
   let connection;
   const alertSettings = createAlertSettings(() => connection, send);
@@ -139,8 +144,8 @@ export function createWatchlistSession(subject) {
   }
 
   function connect(senders) {
-    if (!subject) return;
-    const owner = { ...senders, controller: new AbortController(), reads: {} };
+    if (!subject || store.getState().invalidated) return;
+    const owner = { ...senders, controller: new AbortController(), reads: {}, invalidate: () => reset(true) };
     connection = owner;
     alertSettings.reconnect();
     alerts.reconnect();
@@ -156,13 +161,19 @@ export function createWatchlistSession(subject) {
     };
   }
 
-  function dispose() {
+  function reset(invalidated) {
     generation++;
     connection?.controller.abort();
     connection = undefined;
     alertSettings.dispose();
     alerts.dispose();
-    store.setState(initialState(), true);
+    listExpires = 0;
+    store.setState(initialState(invalidated), true);
+  }
+
+  function verifySubject(currentSubject) {
+    const invalidated = currentSubject !== subject;
+    if (invalidated !== store.getState().invalidated) reset(invalidated);
   }
 
   function setMutation(key, result) {
@@ -268,7 +279,7 @@ export function createWatchlistSession(subject) {
   }
 
   return {
-    subject, store, connect, dispose, observe, alertSettings, alerts,
+    subject, store, connect, dispose: () => reset(false), verifySubject, observe, alertSettings, alerts,
     refresh: { optional: () => refresh("optional"), required: () => refresh("required") },
     add, update,
     clearTarget: (watch) => update(watch, null),

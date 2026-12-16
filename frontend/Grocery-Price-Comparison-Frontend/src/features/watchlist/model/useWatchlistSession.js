@@ -11,15 +11,38 @@ export const WatchlistContext = createContext(null);
 // Mount once above navigation and the outlet. Route changes replace the sender,
 // while a different account gets a completely separate store on its first render.
 export function useWatchlistSession() {
-  const { isAuthenticated, isLoading, user } = useAuth0();
+  const { isAuthenticated, isLoading, user, getIdTokenClaims } = useAuth0();
   const subject = isAccountConfigured && !isLoading && isAuthenticated ? user?.sub : null;
   const session = useMemo(() => createWatchlistSession(subject), [subject]);
+  const invalidated = useStore(session.store, (state) => state.invalidated);
+  const active = useMemo(() => invalidated ? createWatchlistSession(null) : session, [session, invalidated]);
   const required = useAccountApi();
   const optional = useAccountApi({ optional: true });
 
   useLayoutEffect(() => () => session.dispose(), [session]);
-  useLayoutEffect(() => session.connect({ required, optional }), [session, required, optional]);
-  return session;
+  useLayoutEffect(() => active.connect({ required, optional }), [active, required, optional]);
+
+  // Auth0's shared cache can change before this tab's React user does.
+  useLayoutEffect(() => {
+    if (!subject) return;
+    let latest = 0;
+    async function checkAccount() {
+      const check = ++latest;
+      const claims = await getIdTokenClaims().catch(() => null);
+      if (check === latest && session.store.getState().invalidated === invalidated) {
+        session.verifySubject(claims?.sub);
+      }
+    }
+    window.addEventListener("storage", checkAccount);
+    window.addEventListener("focus", checkAccount);
+    return () => {
+      latest++;
+      window.removeEventListener("storage", checkAccount);
+      window.removeEventListener("focus", checkAccount);
+    };
+  }, [session, subject, getIdTokenClaims, invalidated]);
+
+  return active;
 }
 
 export function useWatchlist({ optional = false } = {}) {
