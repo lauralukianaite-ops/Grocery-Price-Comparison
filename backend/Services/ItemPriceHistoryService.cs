@@ -20,6 +20,7 @@ public class ItemPriceHistoryService : IItemPriceHistoryService
 
         return prices
             .OrderBy(p => p.RecordedAt)
+            .ThenBy(p => p.Id)
             .Select(p => new PricePointDto(
                 p.StoreId,
                 p.Store!.Name,
