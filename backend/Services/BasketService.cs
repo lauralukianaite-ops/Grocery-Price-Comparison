@@ -66,14 +66,18 @@ public class BasketService : IBasketService
         var freshPrices = await _itemsRepository.GetLatestOffersAsync(
             candidateIds, now.Date.AddDays(-PriceFreshness.Days), CancellationToken.None);
 
-        // 2. One basket per store with the rows it can fill; only a store that fills every row can be a result on its own.
+        // 2. One basket per store with the rows it has: the stores that have every row, and stores bought together.
         var storeBaskets = StoreBaskets(freshPrices, rows, scores, CancellationToken.None);
         var baskets = storeBaskets.Where(basket => basket.Items.Count == rows.Count).ToList();
-        if (baskets.Count == 0) return new BasketResult(BasketOutcome.NoCompleteBasket, null);
+        var combinations = Combinations(storeBaskets, rows, request.MaxStores ?? 1);
+        if (baskets.Count == 0 && combinations.Count == 0) return new BasketResult(BasketOutcome.NoCompleteBasket, null);
 
         // 3. Only with a location: the nearest shop of each store, left out when beyond max km by straight line.
         if (request.Latitude is not null && request.Longitude is not null)
         {
+            // TEMPORARY: no combinations with a location, their travel cost is not calculated yet.
+            combinations.Clear();
+
             var locations = await _basketsRepository.GetAllLocationsAsync();
             var nearBaskets = new List<Basket>();
             var shops = new List<StoreLocation>();
@@ -101,10 +105,14 @@ public class BasketService : IBasketService
 
         // 5. Every store ranked, the lowest groceries + travel first.
         var ranked = RankBaskets(baskets);
-        // Complete baskets existed, so an empty list here means the road distance cut removed them all.
+
+        // 6. A combination that costs less than the best single store goes in front of it.
+        var combination = CheaperCombination(combinations, ranked.FirstOrDefault());
+        if (combination is not null) ranked.Insert(0, combination);
+        // Something could fill the basket, so an empty list here means the road distance cut removed it all.
         if (ranked.Count == 0) return new BasketResult(BasketOutcome.NoStoreInRange, null);
 
-        // 6. Reuse each item's discount history across the ranked stores.
+        // 7. Reuse each item's discount history across the ranked results.
         var itemIds = ranked.SelectMany(basket => basket.Items).Select(item => item.ItemId).Distinct().ToArray();
         var itemsWithHistory = await _itemsRepository.GetItemsWithRecentPricesAsync(
             itemIds, now.Date.AddDays(-DiscountHistoryPolicy.LookbackDays), CancellationToken.None);
@@ -113,10 +121,10 @@ public class BasketService : IBasketService
         foreach (var basket in ranked)
         {
             foreach (var item in basket.Items)
-                item.Verdict = VerdictFor(verdicts.GetValueOrDefault(item.ItemId), basket.StoreId);
+                item.Verdict = VerdictFor(verdicts.GetValueOrDefault(item.ItemId), item.StoreId ?? basket.StoreId);
         }
 
-        // 7. The cheapest is saved, with every other store as its alternatives.
+        // 8. The cheapest is saved, with every single store after it as its alternatives.
         var winner = ranked.First();
         winner.Alternatives = ranked.Skip(1).Select(ToAlternative).ToList();
         winner.CreatedAt = now;
@@ -125,7 +133,7 @@ public class BasketService : IBasketService
         winner.BannedItems = ToBannedItems(request.BannedIds);
         await _basketsRepository.SaveAsync(winner);
 
-        // 8. Answer from the stored row, so create and open can never differ (the database keeps microseconds, .NET keeps more).
+        // 9. Answer from the stored row, so create and open can never differ (the database keeps microseconds, .NET keeps more).
         return new BasketResult(BasketOutcome.Created, await GetAsync(winner.Id));
     }
 
@@ -308,6 +316,77 @@ public class BasketService : IBasketService
         };
     }
     
+    // Every pair of stores, and every three when max stores is 3, bought as one basket; sets that cannot be combined are left out.
+    // The next store always has a higher id than the one before, so each set is made once.
+    public List<Basket> Combinations(List<Basket> storeBaskets, List<BasketRequestItem> rows, int maxStores)
+    {
+        if (maxStores < 2) return new List<Basket>();
+
+        var sets = storeBaskets
+            .SelectMany(first => storeBaskets
+                .Where(second => second.StoreId > first.StoreId)
+                .Select(second => new List<Basket> { first, second }))
+            .ToList();
+        if (maxStores == 3)
+        {
+            var threes = sets
+                .SelectMany(pair => storeBaskets
+                    .Where(third => third.StoreId > pair[1].StoreId)
+                    .Select(third => new List<Basket> { pair[0], pair[1], third }))
+                .ToList();
+            sets.AddRange(threes);
+        }
+
+        return sets
+            .Select(set => CombineBaskets(set, rows))
+            .Where(combination => combination is not null)
+            .Select(combination => combination!)
+            .ToList();
+    }
+
+    // Each row is bought in the store of the set where it costs least, on equal cost the store whose name sorts first.
+    // Null when a row is in none of the stores, or when one store ends up with nothing to buy: the set without it is the same basket.
+    public Basket? CombineBaskets(List<Basket> storeBaskets, List<BasketRequestItem> rows)
+    {
+        var items = storeBaskets
+            .SelectMany(basket => basket.Items)
+            .GroupBy(item => item.Position)
+            .Select(row => row.OrderBy(item => item.RowTotal).ThenBy(item => item.StoreName).First())
+            .OrderBy(item => item.Position)
+            .ToList();
+        if (items.Count < rows.Count) return null;
+        if (storeBaskets.Any(basket => items.All(item => item.StoreId != basket.StoreId))) return null;
+
+        var stops = storeBaskets
+            .OrderBy(basket => basket.StoreName)
+            .Select((basket, index) => new BasketStop { Position = index + 1, StoreId = basket.StoreId, StoreName = basket.StoreName })
+            .ToList();
+
+        return new Basket
+        {
+            StoreId = stops[0].StoreId,
+            StoreName = string.Join(" + ", stops.Select(stop => stop.StoreName)),
+            Items = items,
+            GroceriesTotal = items.Sum(item => item.RowTotal),
+            Stops = stops
+        };
+    }
+
+    // The combination with the lowest groceries + travel, or null when the best single store costs the same or less.
+    // On equal totals fewer stores, then the name, so the result never flips between runs.
+    public Basket? CheaperCombination(List<Basket> combinations, Basket? bestStore)
+    {
+        var cheapest = combinations
+            .OrderBy(c => c.TravelCost + c.GroceriesTotal)
+            .ThenBy(c => c.Stops.Count)
+            .ThenBy(c => c.StoreName)
+            .FirstOrDefault();
+        if (cheapest is null || bestStore is null) return cheapest;
+
+        var costsLess = cheapest.TravelCost + cheapest.GroceriesTotal < bestStore.TravelCost + bestStore.GroceriesTotal;
+        return costsLess ? cheapest : null;
+    }
+
     // The nearest shop of the basket's store; null when the store has no shops or the nearest is beyond max km by straight line.
     public StoreLocation? ShopInRange(Basket basket, List<StoreLocation> locations, double latitude, double longitude,
         double maxKm)

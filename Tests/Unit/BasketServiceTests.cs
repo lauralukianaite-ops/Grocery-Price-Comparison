@@ -277,6 +277,173 @@ public class BasketServiceTests
         Assert.Equal(2.90m, basket.GroceriesTotal);
     }
 
+    // A store's basket as StoreBaskets builds it: one row per position the store can fill, each carrying its store.
+    private static Basket StoreBasket(Store store, params (int Position, decimal RowTotal)[] rows)
+    {
+        return new Basket
+        {
+            StoreId = store.Id,
+            StoreName = store.Name,
+            GroceriesTotal = rows.Sum(row => row.RowTotal),
+            Items = rows
+                .Select(row => new BasketItem
+                {
+                    Position = row.Position, RowTotal = row.RowTotal, StoreId = store.Id, StoreName = store.Name
+                })
+                .ToList()
+        };
+    }
+
+    private static List<BasketRequestItem> Rows(int count)
+    {
+        return Enumerable.Range(1, count)
+            .Select(position => new BasketRequestItem { Position = position, ItemId = position, Quantity = 1 })
+            .ToList();
+    }
+
+    // Alpha has row 1 for 2.00 and row 2 for 5.00, Beta 3.00 and 1.00: row 1 comes from Alpha, row 2 from Beta, 3.00 in all.
+    [Fact]
+    public void CombineBaskets_BuysEachRowWhereItIsCheapest()
+    {
+        var alpha = StoreBasket(S(1, "Alpha"), (1, 2.00m), (2, 5.00m));
+        var beta = StoreBasket(S(2, "Beta"), (1, 3.00m), (2, 1.00m));
+
+        var combination = Service.CombineBaskets(new List<Basket> { beta, alpha }, Rows(2));
+
+        Assert.NotNull(combination);
+        Assert.Equal(3.00m, combination.GroceriesTotal);
+        Assert.Equal("Alpha + Beta", combination.StoreName);
+        Assert.Equal(new List<string?> { "Alpha", "Beta" }, combination.Items.Select(item => item.StoreName).ToList());
+        Assert.Equal(new List<string> { "Alpha", "Beta" }, combination.Stops.Select(stop => stop.StoreName).ToList());
+    }
+
+    // Row 2 is in neither store, so the two cannot be combined; and when Alpha is cheapest for every row, Beta would buy nothing.
+    [Fact]
+    public void CombineBaskets_RowInNoStoreOrStoreWithNothingToBuy_GivesNull()
+    {
+        var alphaRowOne = StoreBasket(S(1, "Alpha"), (1, 2.00m));
+        var betaRowOne = StoreBasket(S(2, "Beta"), (1, 1.00m));
+        var alphaCheapest = StoreBasket(S(1, "Alpha"), (1, 1.00m), (2, 1.00m));
+        var betaDearer = StoreBasket(S(2, "Beta"), (1, 2.00m), (2, 2.00m));
+
+        Assert.Null(Service.CombineBaskets(new List<Basket> { alphaRowOne, betaRowOne }, Rows(2)));
+        Assert.Null(Service.CombineBaskets(new List<Basket> { alphaCheapest, betaDearer }, Rows(2)));
+    }
+
+    // Three stores, each the cheapest for one of three rows: max stores 2 gives the three pairs, 3 adds the set of all three, 1 gives nothing.
+    [Fact]
+    public void Combinations_PairsForTwo_AlsoThreesForThree_NoneForOne()
+    {
+        var stores = new List<Basket>
+        {
+            StoreBasket(S(1, "Alpha"), (1, 1.00m), (2, 5.00m), (3, 5.00m)),
+            StoreBasket(S(2, "Beta"), (1, 5.00m), (2, 1.00m), (3, 5.00m)),
+            StoreBasket(S(3, "Gamma"), (1, 5.00m), (2, 5.00m), (3, 1.00m))
+        };
+
+        Assert.Empty(Service.Combinations(stores, Rows(3), 1));
+        Assert.Equal(3, Service.Combinations(stores, Rows(3), 2).Count);
+        var upToThree = Service.Combinations(stores, Rows(3), 3);
+        Assert.Equal(4, upToThree.Count);
+        Assert.Equal(3.00m, Service.CheaperCombination(upToThree, null)!.GroceriesTotal);
+    }
+
+    // Two combinations cost 4.00: the one with two stores goes before the one with three.
+    [Fact]
+    public void CheaperCombination_OnEqualTotals_PrefersFewerStores()
+    {
+        var three = new Basket
+        {
+            StoreName = "Alpha + Beta + Gamma", GroceriesTotal = 4.00m,
+            Stops = new List<BasketStop> { new(), new(), new() }
+        };
+        var two = new Basket
+        {
+            StoreName = "Beta + Gamma", GroceriesTotal = 4.00m,
+            Stops = new List<BasketStop> { new(), new() }
+        };
+
+        Assert.Same(two, Service.CheaperCombination(new List<Basket> { three, two }, null));
+    }
+
+    // The combination costs 4.00: it wins against a store at 4.01, not against a store at 4.00.
+    [Fact]
+    public void CheaperCombination_StoreCostsTheSameOrLess_GivesNull()
+    {
+        var combination = new Basket { StoreName = "Beta + Gamma", GroceriesTotal = 4.00m };
+        var combinations = new List<Basket> { combination };
+
+        Assert.Same(combination, Service.CheaperCombination(combinations, new Basket { GroceriesTotal = 4.01m }));
+        Assert.Null(Service.CheaperCombination(combinations, new Basket { GroceriesTotal = 4.00m }));
+    }
+
+    // Gamma has only milk (0.50), Beta milk 1.20 and bread 0.50, Alpha both for 1.00 each.
+    // Max stores 2: milk at Gamma + bread at Beta is 1.00 and goes first, then Beta 1.70 and Alpha 2.00 as today.
+    [Fact]
+    public async Task MaxStoresTwo_CheaperCombinationGoesFirst_ThenEverySingleStore()
+    {
+        var milk = I(1, "pienas");
+        var bread = I(2, "duona");
+        var gamma = S(1, "Gamma");
+        var beta = S(2, "Beta");
+        var alpha = S(3, "Alpha");
+        var prices = new List<Price>
+        {
+            P(gamma, milk, 0.50m), P(beta, milk, 1.20m), P(beta, bread, 0.50m),
+            P(alpha, milk, 1.00m), P(alpha, bread, 1.00m)
+        };
+        var request = Request("normal", new(1, 1), new(2, 1)) with { MaxStores = 2 };
+
+        var result = await CalculateAsync(request, [milk, bread], prices);
+        var basket = Assert.IsType<BasketResponseDto>(result.Basket);
+
+        Assert.Equal("Beta + Gamma", basket.StoreName);
+        Assert.Equal(1.00m, basket.GroceriesTotal);
+        Assert.Equal(new List<string> { "Beta", "Alpha" }, basket.Alternatives.Select(a => a.StoreName).ToList());
+    }
+
+    // Alpha is the cheapest for both rows, so no second store has anything to add: the answer is today's, Alpha then Beta.
+    [Fact]
+    public async Task MaxStoresTwo_NoStoreIsCheaperForAnyRow_GivesNoCombination()
+    {
+        var milk = I(1, "pienas");
+        var bread = I(2, "duona");
+        var alpha = S(1, "Alpha");
+        var beta = S(2, "Beta");
+        var prices = new List<Price>
+        {
+            P(alpha, milk, 1.00m), P(alpha, bread, 1.00m), P(beta, milk, 2.00m), P(beta, bread, 2.00m)
+        };
+        var request = Request("normal", new(1, 1), new(2, 1)) with { MaxStores = 2 };
+
+        var result = await CalculateAsync(request, [milk, bread], prices);
+        var basket = Assert.IsType<BasketResponseDto>(result.Basket);
+
+        Assert.Equal("Alpha", basket.StoreName);
+        Assert.Equal("Beta", Assert.Single(basket.Alternatives).StoreName);
+    }
+
+    // Gamma has only milk and Delta only bread. With max stores 1 nothing can fill the basket; with 2 the pair is the only card.
+    [Fact]
+    public async Task NoSingleStoreHasEverything_CombinationIsTheOnlyCard()
+    {
+        var milk = I(1, "pienas");
+        var bread = I(2, "duona");
+        var gamma = S(1, "Gamma");
+        var delta = S(2, "Delta");
+        var prices = new List<Price> { P(gamma, milk, 0.50m), P(delta, bread, 0.70m) };
+        var oneStore = Request("normal", new(1, 1), new(2, 1));
+
+        var alone = await CalculateAsync(oneStore, [milk, bread], prices);
+        var together = await CalculateAsync(oneStore with { MaxStores = 2 }, [milk, bread], prices);
+
+        Assert.Equal(BasketOutcome.NoCompleteBasket, alone.Outcome);
+        var basket = Assert.IsType<BasketResponseDto>(together.Basket);
+        Assert.Equal("Delta + Gamma", basket.StoreName);
+        Assert.Equal(1.20m, basket.GroceriesTotal);
+        Assert.Empty(basket.Alternatives);
+    }
+
     // Maxima's shops are 11 km and 1.1 km from the user, Iki's is 0.1 km: a Maxima basket gets the 1.1 km shop, not Iki's nearer one.
     [Fact]
     public void ShopInRange_PicksTheNearestShopOfTheBasketsOwnStore()
