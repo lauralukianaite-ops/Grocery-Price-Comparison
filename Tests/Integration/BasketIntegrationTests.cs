@@ -242,8 +242,9 @@ public class BasketIntegrationTests
         Assert.Equal(DiscountVerdict.Real, basket.Rows.Single(r => r.ItemId == Milk).Verdict);
     }
 
-    // Milk at Assorti 1.00 + bread at Iki 11.00 = 12.00. By road Iki first is 3 + 0.5 = 3.5 km and 1 km home, Assorti first is 1 + 4 = 5 km and 3 km home,
-    // so the trip is Iki then Assorti: travel 4.5 x 0.20 = 0.90, total 12.90, in front of Iki alone (23.20) and Maxima (33.60).
+    // Milk at Assorti 1.00 + bread at Iki 11.00 = 12.00.
+    // By road Iki first is 3 + 0.5 = 3.5 km and 1 km home, Assorti first is 1 + 4 = 5 km and 3 km home.
+    // So the trip is Iki then Assorti: travel 4.5 x 0.20 = 0.90, total 12.90, in front of Iki alone (23.20) and Maxima (33.60).
     [Fact]
     public async Task MaxStoresWithLocation_CombinationGoesFirst_WithTheShorterOrderByRoad()
     {

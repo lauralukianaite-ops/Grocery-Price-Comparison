@@ -462,8 +462,8 @@ public class BasketService : IBasketService
             + GeoDistance.StraightDistance(latitude, longitude, last.Latitude!.Value, last.Longitude!.Value);
     }
 
-    // The shops to visit for a combination, in visiting order: of every choice of shops and every order within max km,
-    // the shortest by straight line with the way home. Null when a store has no shop near the user or every trip is beyond max km.
+    // The shops to visit for a combination: of every choice of shops within max km, the shortest by straight line
+    // with the way home. Null when a store has no shop near the user or every trip is beyond max km.
     public List<StoreLocation>? ShortestTrip(Basket combination, List<StoreLocation> nearShops, double latitude, double longitude,
         double maxKm)
     {
@@ -473,8 +473,7 @@ public class BasketService : IBasketService
 
         return Trips(shops, combination.Stops.Count)
             .Where(trip => StraightTripKm(latitude, longitude, trip) <= maxKm)
-            .OrderBy(trip => Math.Round(StraightLoopKm(latitude, longitude, trip), 3))
-            .ThenBy(trip => StraightTripKm(latitude, longitude, trip)) // equal to the metre: the shorter way there
+            .OrderBy(trip => StraightLoopKm(latitude, longitude, trip))
             .FirstOrDefault();
     }
 

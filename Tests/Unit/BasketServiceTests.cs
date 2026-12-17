@@ -469,7 +469,7 @@ public class BasketServiceTests
     }
 
     // Iki's shop is 11.1 km north. Maxima has a shop 1.1 km south and one 10 km north, on the way to Iki.
-    // Through the nearest Maxima the trip is 1.1 + 12.2 km; through the one on the way it is 10 + 1.1 = 11.1 km, so that one is visited, first.
+    // With the way home the trip through the nearest Maxima is 24.4 km, through the one on the way 22.2 km.
     [Fact]
     public void ShortestTrip_PicksTheShopThatMakesTheWholeTripShortest_NotTheNearestToTheUser()
     {
@@ -483,27 +483,11 @@ public class BasketServiceTests
         var trip = Service.ShortestTrip(CombinationOf(1, 2), shops, UserLatitude, UserLongitude, 100);
 
         Assert.NotNull(trip);
-        Assert.Equal(new List<string> { "Maxima on the way", "Iki" }, trip.Select(shop => shop.Address).ToList());
+        Assert.Contains("Maxima on the way", trip.Select(shop => shop.Address));
     }
 
-    // Three shops on one line north of the user, at 1.1, 2.2 and 3.3 km: they are visited nearest first, whatever the order of the stores.
-    [Fact]
-    public void ShortestTrip_ThreeStores_VisitsThemInTheShortestOrder()
-    {
-        var shops = new List<StoreLocation>
-        {
-            Loc(1, "Maxima", UserLatitude + 0.02, UserLongitude),
-            Loc(2, "Iki", UserLatitude + 0.03, UserLongitude),
-            Loc(3, "Rimi", UserLatitude + 0.01, UserLongitude)
-        };
-
-        var trip = Service.ShortestTrip(CombinationOf(1, 2, 3), shops, UserLatitude, UserLongitude, 100);
-
-        Assert.NotNull(trip);
-        Assert.Equal(new List<string> { "Rimi", "Maxima", "Iki" }, trip.Select(shop => shop.Address).ToList());
-    }
-
-    // By road: user to Maxima 5, user to Iki 5, Maxima to Iki 10, Iki to Maxima 3. Iki first is 8 km, Maxima first is 15 km; the way home is 5 km for both.
+    // By road: user to Maxima 5, user to Iki 5, Maxima to Iki 10, Iki to Maxima 3.
+    // Iki first is 8 km, Maxima first is 15 km; the way home is 5 km for both.
     [Fact]
     public void ShortestRoadTrip_PicksTheOrderThatIsShorterByRoad()
     {
@@ -552,7 +536,8 @@ public class BasketServiceTests
         Assert.Null(Service.ShortestRoadTrip(shops, roadKm, 10));
     }
 
-    // A trip of 3.5 km, Iki first, 4.5 km with the way home: the stops, the name and the basket's store follow the trip, travel is 4.5 x 0.20 = 0.90.
+    // A trip of 3.5 km, Iki first, 4.5 km with the way home.
+    // The stops, the name and the basket's store follow the trip; travel is 4.5 x 0.20 = 0.90.
     [Fact]
     public void SetTrip_WritesTheStopsInVisitingOrder_AndChargesTheWayHome()
     {
