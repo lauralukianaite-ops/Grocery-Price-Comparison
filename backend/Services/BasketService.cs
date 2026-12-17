@@ -467,6 +467,7 @@ public class BasketService : IBasketService
         flags?.FirstOrDefault(flag => flag.StoreId == storeId)?.Verdict ?? DiscountVerdict.Real;
 
     // Both create and open answer from the stored basket, so the two can never differ.
+    // A row's store is its own when the basket spans several stores, otherwise the basket's.
     public BasketResponseDto ToResponse(Basket basket)
     {
         return ToResponse(
@@ -487,7 +488,9 @@ public class BasketService : IBasketService
                 item.UnitCost,
                 item.RowTotal,
                 item.Verdict,
-                reportCounts.GetValueOrDefault((item.ItemId, basket.StoreId))))
+                reportCounts.GetValueOrDefault((item.ItemId, item.StoreId ?? basket.StoreId)),
+                item.StoreId ?? basket.StoreId,
+                item.StoreName ?? basket.StoreName))
             .ToList();
 
         return new BasketResponseDto(
@@ -520,8 +523,11 @@ public class BasketService : IBasketService
                     i.UnitCost,
                     i.RowTotal,
                     i.Verdict,
-                    reportCounts.GetValueOrDefault((i.ItemId, a.StoreId)))).ToList()
-            )).ToList()
+                    reportCounts.GetValueOrDefault((i.ItemId, a.StoreId)),
+                    a.StoreId,
+                    a.StoreName)).ToList()
+            )).ToList(),
+            basket.Stops.Select(s => new BasketStopDto(s.StoreId, s.StoreName, s.LocationAddress)).ToList()
         );
     }
 }

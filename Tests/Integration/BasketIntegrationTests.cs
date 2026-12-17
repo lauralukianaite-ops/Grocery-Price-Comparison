@@ -93,10 +93,11 @@ public class BasketIntegrationTests
         _distances.RoadKm.Add(("Iki street 3", 3));
     }
 
-    private static BasketRequestDto MilkAndBread(double? latitude = null, double? longitude = null, double? maxKm = null)
+    private static BasketRequestDto MilkAndBread(
+        double? latitude = null, double? longitude = null, double? maxKm = null, int? maxStores = null)
     {
         var items = new List<BasketRequestItemDto> { new(Milk, 1), new(Bread, 1) };
-        return new BasketRequestDto(items, "normal", null, latitude, longitude, null, maxKm);
+        return new BasketRequestDto(items, "normal", null, latitude, longitude, null, maxKm, maxStores);
     }
 
     private async Task<BasketResponseDto> CreateOk(BasketRequestDto request)
@@ -188,6 +189,41 @@ public class BasketIntegrationTests
         Assert.Equal(DiscountVerdict.False, iki.Rows.Single(r => r.ItemId == Milk).Verdict);
         Assert.Equal(DiscountVerdict.Real, iki.Rows.Single(r => r.ItemId == Bread).Verdict);
         Assert.Equal(DiscountVerdict.Real, basket.Rows.Single(r => r.ItemId == Milk).Verdict);
+    }
+
+    // Max stores 2: milk at Assorti (1.00) + bread at Maxima (10.00, same as Rimi, Maxima sorts first) is 11.00 and goes before Rimi 19.00.
+    // Opened by its id it gives the stops, each row's store and the single stores after it; the report on Maxima's bread is counted on the bread row.
+    [Fact]
+    public async Task MaxStoresTwo_CombinationGoesFirst_WithStopsAndEachRowsStore()
+    {
+        _context.PriceReports.Add(new PriceReport { ItemId = Bread, StoreId = 2, ReportedPrice = 9.00m, ReportedAtUtc = DateTime.UtcNow });
+        _context.SaveChanges();
+
+        var created = await CreateOk(MilkAndBread(maxStores: 2));
+        _context.ChangeTracker.Clear();
+        var result = await _controller.Get(created.Id);
+        var opened = Assert.IsType<BasketResponseDto>(Assert.IsType<OkObjectResult>(result).Value);
+
+        Assert.Equal("Assorti + Maxima", opened.StoreName);
+        Assert.Equal(11.00m, opened.GrandTotal);
+        Assert.Equal(new List<string> { "Assorti", "Maxima" }, opened.Stops.Select(s => s.StoreName));
+        Assert.Equal(new List<int> { 4, 2 }, opened.Rows.Select(r => r.StoreId));
+        Assert.Equal(new List<string> { "Assorti", "Maxima" }, opened.Rows.Select(r => r.StoreName));
+        Assert.Equal(new List<int> { 0, 1 }, opened.Rows.Select(r => r.PriceReportCount));
+        Assert.Equal(new List<string> { "Rimi", "Maxima", "Iki" }, opened.Alternatives.Select(a => a.StoreName));
+        Assert.All(opened.Alternatives[0].Rows, row => Assert.Equal("Rimi", row.StoreName));
+    }
+
+    // Without max stores the answer is today's: Rimi alone, no stops, and every row carries Rimi.
+    [Fact]
+    public async Task WithoutMaxStores_NoStops_AndRowsCarryTheBasketsStore()
+    {
+        var basket = await CreateOk(MilkAndBread());
+
+        Assert.Equal("Rimi", basket.StoreName);
+        Assert.Empty(basket.Stops);
+        Assert.All(basket.Rows, row => Assert.Equal(1, row.StoreId));
+        Assert.All(basket.Rows, row => Assert.Equal("Rimi", row.StoreName));
     }
 
     // An id that was never saved gives 404.
