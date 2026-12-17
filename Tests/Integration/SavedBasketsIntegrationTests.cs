@@ -401,6 +401,36 @@ public class SavedBasketsIntegrationTests
         Assert.Equal(7.50m, recalculated.GrandTotal);
     }
 
+    // Maxima has milk 2.25 and bread 2.00, Iki only milk for 1.00: with max stores 2 the saved basket becomes Iki + Maxima for 3.00.
+    [Fact]
+    public async Task Recalculate_WithMaxStores_PutsTheCombinationFirst()
+    {
+        _context.Items.AddRange(new Item { Id = 10, Name = "pienas" }, new Item { Id = 11, Name = "duona" });
+        _context.Stores.AddRange(new Store { Id = 1, Name = "Maxima" }, new Store { Id = 2, Name = "Iki" });
+        _context.Prices.AddRange(
+            new Price { ItemId = 10, StoreId = 1, Cost = 2.25m, RecordedAt = DateTime.UtcNow },
+            new Price { ItemId = 11, StoreId = 1, Cost = 2.00m, RecordedAt = DateTime.UtcNow },
+            new Price { ItemId = 10, StoreId = 2, Cost = 1.00m, RecordedAt = DateTime.UtcNow });
+        _context.BasketRequestItems.AddRange(
+            new BasketRequestItem { BasketId = _basketId, Position = 1, ItemId = 10, Quantity = 1 },
+            new BasketRequestItem { BasketId = _basketId, Position = 2, ItemId = 11, Quantity = 1 });
+        await _context.SaveChangesAsync();
+
+        await _controller.Save(new SaveBasketRequestDto(_basketId, "My basket"));
+        var savedEntry = await _context.SavedBaskets.SingleAsync();
+
+        var result = await _controller.Recalculate(
+            savedEntry.Id,
+            new RecalculateBasketRequestDto(MaxStores: 2));
+
+        var ok = Assert.IsType<OkObjectResult>(result);
+        var recalculated = Assert.IsType<BasketResponseDto>(ok.Value);
+        Assert.Equal("Iki + Maxima", recalculated.StoreName);
+        Assert.Equal(3.00m, recalculated.GrandTotal);
+        Assert.Equal(new[] { "Iki", "Maxima" }, recalculated.Stops.Select(s => s.StoreName));
+        Assert.Equal(new[] { "Maxima" }, recalculated.Alternatives.Select(a => a.StoreName));
+    }
+
     [Fact]
     public async Task Recalculate_EntryOwnedByAnotherUser_ReturnsNotFoundWithoutCreatingSnapshot()
     {
