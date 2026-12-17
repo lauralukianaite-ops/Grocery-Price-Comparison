@@ -301,19 +301,20 @@ public class BasketServiceTests
             .ToList();
     }
 
-    // Alpha has row 1 for 2.00 and row 2 for 5.00, Beta 3.00 and 1.00: row 1 comes from Alpha, row 2 from Beta, 3.00 in all.
+    // Alpha has row 1 for 2.00 and row 2 for 5.00, Beta 3.00 and 1.00: row 1 comes from Alpha, row 2 from Beta.
+    // Row 3 costs 4.00 in both and goes to Alpha, the name that sorts first. 7.00 in all.
     [Fact]
-    public void CombineBaskets_BuysEachRowWhereItIsCheapest()
+    public void CombineBaskets_BuysEachRowWhereItIsCheapest_OnEqualCostTheFirstName()
     {
-        var alpha = StoreBasket(S(1, "Alpha"), (1, 2.00m), (2, 5.00m));
-        var beta = StoreBasket(S(2, "Beta"), (1, 3.00m), (2, 1.00m));
+        var alpha = StoreBasket(S(1, "Alpha"), (1, 2.00m), (2, 5.00m), (3, 4.00m));
+        var beta = StoreBasket(S(2, "Beta"), (1, 3.00m), (2, 1.00m), (3, 4.00m));
 
-        var combination = Service.CombineBaskets(new List<Basket> { beta, alpha }, Rows(2));
+        var combination = Service.CombineBaskets(new List<Basket> { beta, alpha }, Rows(3));
 
         Assert.NotNull(combination);
-        Assert.Equal(3.00m, combination.GroceriesTotal);
+        Assert.Equal(7.00m, combination.GroceriesTotal);
         Assert.Equal("Alpha + Beta", combination.StoreName);
-        Assert.Equal(new List<string?> { "Alpha", "Beta" }, combination.Items.Select(item => item.StoreName).ToList());
+        Assert.Equal(new List<string?> { "Alpha", "Beta", "Alpha" }, combination.Items.Select(item => item.StoreName).ToList());
         Assert.Equal(new List<string> { "Alpha", "Beta" }, combination.Stops.Select(stop => stop.StoreName).ToList());
     }
 

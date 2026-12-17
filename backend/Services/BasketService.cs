@@ -70,14 +70,13 @@ public class BasketService : IBasketService
         var storeBaskets = StoreBaskets(freshPrices, rows, scores, CancellationToken.None);
         var baskets = storeBaskets.Where(basket => basket.Items.Count == rows.Count).ToList();
         var combinations = Combinations(storeBaskets, rows, request.MaxStores ?? 1);
+        // TEMPORARY: no combinations with a location, their travel cost is not calculated yet.
+        if (request.Latitude is not null) combinations.Clear();
         if (baskets.Count == 0 && combinations.Count == 0) return new BasketResult(BasketOutcome.NoCompleteBasket, null);
 
         // 3. Only with a location: the nearest shop of each store, left out when beyond max km by straight line.
         if (request.Latitude is not null && request.Longitude is not null)
         {
-            // TEMPORARY: no combinations with a location, their travel cost is not calculated yet.
-            combinations.Clear();
-
             var locations = await _basketsRepository.GetAllLocationsAsync();
             var nearBaskets = new List<Basket>();
             var shops = new List<StoreLocation>();
@@ -467,7 +466,6 @@ public class BasketService : IBasketService
         flags?.FirstOrDefault(flag => flag.StoreId == storeId)?.Verdict ?? DiscountVerdict.Real;
 
     // Both create and open answer from the stored basket, so the two can never differ.
-    // A row's store is its own when the basket spans several stores, otherwise the basket's.
     public BasketResponseDto ToResponse(Basket basket)
     {
         return ToResponse(
@@ -475,6 +473,7 @@ public class BasketService : IBasketService
             new Dictionary<(int ItemId, int StoreId), int>());
     }
 
+    // Rows saved before baskets could span stores have no store of their own, so they answer with the basket's.
     private static BasketResponseDto ToResponse(
         Basket basket,
         IReadOnlyDictionary<(int ItemId, int StoreId), int> reportCounts)

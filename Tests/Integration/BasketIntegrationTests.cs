@@ -214,6 +214,39 @@ public class BasketIntegrationTests
         Assert.All(opened.Alternatives[0].Rows, row => Assert.Equal("Rimi", row.StoreName));
     }
 
+    // Maxima sold bread for 9.00 yesterday and today "discounts" it from 15.00 to 10.00.
+    // In Assorti + Maxima the bread row is Maxima's, so it is a false discount; the milk row is Assorti's and is not.
+    [Fact]
+    public async Task CombinationRows_GetTheVerdictOfTheirOwnStore()
+    {
+        var maximaBread = _context.Prices.Single(p => p.StoreId == 2 && p.ItemId == Bread);
+        maximaBread.RetailCost = 15.00m;
+        _context.Prices.Add(new Price { StoreId = 2, ItemId = Bread, Cost = 9.00m, RecordedAt = DateTime.UtcNow.AddDays(-1) });
+        _context.SaveChanges();
+
+        var basket = await CreateOk(MilkAndBread(maxStores: 2));
+
+        Assert.Equal("Assorti + Maxima", basket.StoreName);
+        Assert.Equal(DiscountVerdict.False, basket.Rows.Single(r => r.ItemId == Bread).Verdict);
+        Assert.Equal(DiscountVerdict.Real, basket.Rows.Single(r => r.ItemId == Milk).Verdict);
+    }
+
+    // Bread is only in Rimi, Maxima and Iki, kefir only in Assorti: no single store has both.
+    // With a location combinations are not used yet, so max stores 2 answers like no max stores: 422 and Google is not asked.
+    [Fact]
+    public async Task MaxStoresWithLocation_NoSingleStoreHasEverything_Gives422NoStoreHasAllItems()
+    {
+        _context.Prices.Add(new Price { StoreId = 4, ItemId = Kefir, Cost = 2.00m });
+        _context.SaveChanges();
+        var items = new List<BasketRequestItemDto> { new(Bread, 1), new(Kefir, 1) };
+        var request = new BasketRequestDto(items, "normal", null, UserLatitude, UserLongitude, MaxStores: 2);
+
+        var message = await Create422(request);
+
+        Assert.StartsWith("No store has all these items.", message);
+        Assert.Equal(0, _distances.Calls);
+    }
+
     // Without max stores the answer is today's: Rimi alone, no stops, and every row carries Rimi.
     [Fact]
     public async Task WithoutMaxStores_NoStops_AndRowsCarryTheBasketsStore()
