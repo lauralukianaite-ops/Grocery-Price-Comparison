@@ -8,7 +8,7 @@ using backend.Services.Interfaces;
 
 namespace backend.Tests.Integration;
 
-// Stands in for Google in tests: answers with the road km written here, found by shop address, and counts the calls.
+// Stands in for Google in tests: answers with the road km written here, found by shop address, and counts the calls for the single stores.
 public class FixedDistanceProvider : IDistanceProvider
 {
     public List<(string Address, double? Km)> RoadKm { get; } = new();

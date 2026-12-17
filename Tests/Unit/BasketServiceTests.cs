@@ -517,6 +517,26 @@ public class BasketServiceTests
         Assert.Equal(8, Service.RoadTripKm(shops, roadKm, trip));
     }
 
+    // Three shops: user to Iki 1, Iki to Rimi 2, Rimi to Maxima 3 is 6 km; every other leg is 9 km, so every other order is longer.
+    [Fact]
+    public void ShortestRoadTrip_ThreeShops_AddsAllThreeLegs()
+    {
+        var shops = new List<StoreLocation> { Loc(1, "Maxima", 0, 0), Loc(2, "Iki", 0, 0), Loc(3, "Rimi", 0, 0) };
+        var roadKm = new List<List<double?>>
+        {
+            new() { 9, 1, 9 },
+            new() { 0, 9, 9 },
+            new() { 9, 0, 2 },
+            new() { 3, 9, 0 }
+        };
+
+        var trip = Service.ShortestRoadTrip(shops, roadKm, 100);
+
+        Assert.NotNull(trip);
+        Assert.Equal(new List<string> { "Iki", "Rimi", "Maxima" }, trip.Select(shop => shop.Address).ToList());
+        Assert.Equal(6, Service.RoadTripKm(shops, roadKm, trip));
+    }
+
     // Iki first is 8 km but has no road from Iki to Maxima, so Maxima first (15 km) is used; at max 10 km no order is left.
     [Fact]
     public void ShortestRoadTrip_SkipsAnOrderWithoutARoadOrBeyondMaxKm()

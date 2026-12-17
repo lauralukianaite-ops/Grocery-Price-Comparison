@@ -89,7 +89,7 @@ public class BasketService : IBasketService
             }
             if (shops.Count == 0 && combinations.Count == 0) return new BasketResult(BasketOutcome.NoStoreInRange, null);
             
-            // 4. One Google call for the road km to those shops; too far by road is left out, the rest get a travel cost.
+            // 4. Road km from Google: stores too far by road are left out, the rest get a travel cost, a combination gets its trip.
             try
             {
                 var distances = await _distanceProvider.RoadDistanceKmAsync(request.Latitude.Value, request.Longitude.Value, shops);
@@ -108,7 +108,7 @@ public class BasketService : IBasketService
         // 6. A combination that costs less than the best single store goes in front of it.
         var combination = CheaperCombination(combinations, ranked.FirstOrDefault());
         if (combination is not null) ranked.Insert(0, combination);
-        // Something could fill the basket, so an empty list here means the road distance cut removed it all.
+        // Something could fill the basket, so an empty list here means nothing is within max km.
         if (ranked.Count == 0) return new BasketResult(BasketOutcome.NoStoreInRange, null);
 
         // 7. Reuse each item's discount history across the ranked results.
@@ -415,10 +415,10 @@ public class BasketService : IBasketService
     {
         return locations
             .Where(shop => shop.Latitude is not null && shop.Longitude is not null)
-            .Where(shop => StraightTripKm(latitude, longitude, new List<StoreLocation> { shop }) <= maxKm)
+            .Where(shop => GeoDistance.StraightDistance(latitude, longitude, shop.Latitude!.Value, shop.Longitude!.Value) <= maxKm)
             .GroupBy(shop => shop.StoreId)
             .SelectMany(store => store
-                .OrderBy(shop => StraightTripKm(latitude, longitude, new List<StoreLocation> { shop }))
+                .OrderBy(shop => GeoDistance.StraightDistance(latitude, longitude, shop.Latitude!.Value, shop.Longitude!.Value))
                 .Take(ShopsPerStore))
             .ToList();
     }
@@ -500,11 +500,11 @@ public class BasketService : IBasketService
             .ToList();
         combination.StoreId = combination.Stops[0].StoreId;
         combination.StoreName = string.Join(" + ", combination.Stops.Select(stop => stop.StoreName));
-        combination.DistanceKm = km;
+        combination.DistanceKm = Math.Round(km, 3);
         combination.TravelCost = Math.Round((decimal)km * 2 * costPerKm, 2);
     }
 
-    // The combination with the cheapest trip, measured by road. Empty when no trip fits or a single store costs less.
+    // The combination that looks cheapest by straight line, with its trip by road. Empty when there is none.
     private async Task<List<Basket>> CheapestCombinationByRoadAsync(List<Basket> combinations, List<Basket> baskets,
         List<StoreLocation> locations, BasketRequestDto request)
     {

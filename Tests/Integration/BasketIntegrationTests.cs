@@ -273,6 +273,22 @@ public class BasketIntegrationTests
         Assert.Empty(basket.Stops);
     }
 
+    // 60 km by road between the shops: the trip is 61 km, travel 24.40, total 36.40. Iki alone costs 23.20, so no combination card.
+    [Fact]
+    public async Task MaxStoresWithLocation_CombinationCostsMoreByRoad_GivesNoCombination()
+    {
+        AddAssortiShop();
+        _distances.RoadKmBetweenShops.Clear();
+        _distances.RoadKmBetweenShops.Add(("Assorti street 4", "Iki street 3", 60));
+        _distances.RoadKmBetweenShops.Add(("Iki street 3", "Assorti street 4", 60));
+
+        var basket = await CreateOk(MilkAndBread(UserLatitude, UserLongitude, maxStores: 2));
+
+        Assert.Equal("Iki", basket.StoreName);
+        Assert.Equal(23.20m, basket.GrandTotal);
+        Assert.Empty(basket.Stops);
+    }
+
     // Google answers for the single stores but not for the trip between the shops: 503, and nothing is saved.
     [Fact]
     public async Task MaxStoresWithLocation_GoogleFailsOnTheTrip_Gives503()
