@@ -242,8 +242,8 @@ public class BasketIntegrationTests
         Assert.Equal(DiscountVerdict.Real, basket.Rows.Single(r => r.ItemId == Milk).Verdict);
     }
 
-    // Milk at Assorti 1.00 + bread at Iki 11.00 = 12.00. By road Iki first is 3 + 0.5 = 3.5 km, Assorti first is 1 + 4 = 5 km,
-    // so the trip is Iki then Assorti: travel 1.40, total 13.40, in front of Iki alone (23.20) and Maxima (33.60).
+    // Milk at Assorti 1.00 + bread at Iki 11.00 = 12.00. By road Iki first is 3 + 0.5 = 3.5 km and 1 km home, Assorti first is 1 + 4 = 5 km and 3 km home,
+    // so the trip is Iki then Assorti: travel 4.5 x 0.20 = 0.90, total 12.90, in front of Iki alone (23.20) and Maxima (33.60).
     [Fact]
     public async Task MaxStoresWithLocation_CombinationGoesFirst_WithTheShorterOrderByRoad()
     {
@@ -255,8 +255,8 @@ public class BasketIntegrationTests
         Assert.Equal(new List<string> { "Iki street 3", "Assorti street 4" }, basket.Stops.Select(s => s.Address));
         Assert.Equal(12.00m, basket.GroceriesTotal);
         Assert.Equal(3.5, basket.DistanceKm);
-        Assert.Equal(1.40m, basket.TravelCost);
-        Assert.Equal(13.40m, basket.GrandTotal);
+        Assert.Equal(0.90m, basket.TravelCost);
+        Assert.Equal(12.90m, basket.GrandTotal);
         Assert.Equal(new List<string> { "Iki", "Maxima" }, basket.Alternatives.Select(a => a.StoreName));
     }
 
@@ -273,7 +273,7 @@ public class BasketIntegrationTests
         Assert.Empty(basket.Stops);
     }
 
-    // 60 km by road between the shops: the trip is 61 km, travel 24.40, total 36.40. Iki alone costs 23.20, so no combination card.
+    // 60 km by road between the shops: 64 km with the way home, travel 12.80, total 24.80. Iki alone costs 23.20, so no combination card.
     [Fact]
     public async Task MaxStoresWithLocation_CombinationCostsMoreByRoad_GivesNoCombination()
     {
@@ -316,7 +316,7 @@ public class BasketIntegrationTests
         var basket = await CreateOk(request);
 
         Assert.Equal("Iki + Assorti", basket.StoreName);
-        Assert.Equal(14.40m, basket.GrandTotal);
+        Assert.Equal(13.90m, basket.GrandTotal);
         Assert.Empty(basket.Alternatives);
     }
 
