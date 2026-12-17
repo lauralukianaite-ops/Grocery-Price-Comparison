@@ -503,6 +503,60 @@ public class BasketServiceTests
         Assert.Equal(new List<string> { "Rimi", "Maxima", "Iki" }, trip.Select(shop => shop.Address).ToList());
     }
 
+    // By road: user to Maxima 5, user to Iki 5, Maxima to Iki 10, Iki to Maxima 3. Iki first is 8 km, Maxima first is 15 km.
+    [Fact]
+    public void ShortestRoadTrip_PicksTheOrderThatIsShorterByRoad()
+    {
+        var shops = new List<StoreLocation> { Loc(1, "Maxima", 0, 0), Loc(2, "Iki", 0, 0) };
+        var roadKm = new List<List<double?>> { new() { 5, 5 }, new() { 0, 10 }, new() { 3, 0 } };
+
+        var trip = Service.ShortestRoadTrip(shops, roadKm, 100);
+
+        Assert.NotNull(trip);
+        Assert.Equal(new List<string> { "Iki", "Maxima" }, trip.Select(shop => shop.Address).ToList());
+        Assert.Equal(8, Service.RoadTripKm(shops, roadKm, trip));
+    }
+
+    // Iki first is 8 km but has no road from Iki to Maxima, so Maxima first (15 km) is used; at max 10 km no order is left.
+    [Fact]
+    public void ShortestRoadTrip_SkipsAnOrderWithoutARoadOrBeyondMaxKm()
+    {
+        var shops = new List<StoreLocation> { Loc(1, "Maxima", 0, 0), Loc(2, "Iki", 0, 0) };
+        var roadKm = new List<List<double?>> { new() { 5, 5 }, new() { 0, 10 }, new() { null, 0 } };
+
+        var trip = Service.ShortestRoadTrip(shops, roadKm, 100);
+
+        Assert.NotNull(trip);
+        Assert.Equal(new List<string> { "Maxima", "Iki" }, trip.Select(shop => shop.Address).ToList());
+        Assert.Null(Service.ShortestRoadTrip(shops, roadKm, 10));
+    }
+
+    // A trip of 3.5 km, Iki first: the stops, the name and the basket's store follow the trip, travel is 3.5 x 2 x 0.20 = 1.40.
+    [Fact]
+    public void SetTrip_WritesTheStopsInVisitingOrder_AndDoublesTheKm()
+    {
+        var combination = new Basket
+        {
+            StoreId = 4,
+            StoreName = "Assorti + Iki",
+            Stops = new List<BasketStop>
+            {
+                new() { Position = 1, StoreId = 4, StoreName = "Assorti" },
+                new() { Position = 2, StoreId = 3, StoreName = "Iki" }
+            }
+        };
+        var trip = new List<StoreLocation> { Loc(3, "Iki street 3", 0, 0), Loc(4, "Assorti street 4", 0, 0) };
+
+        Service.SetTrip(combination, trip, 3.5, 0.2m);
+
+        Assert.Equal("Iki + Assorti", combination.StoreName);
+        Assert.Equal(3, combination.StoreId);
+        Assert.Equal(new List<string> { "Iki street 3", "Assorti street 4" }, combination.Stops.Select(stop => stop.LocationAddress).ToList());
+        Assert.Equal(new List<int> { 1, 2 }, combination.Stops.Select(stop => stop.Position).ToList());
+        Assert.Equal(3.5, combination.DistanceKm);
+        Assert.Equal(1.40m, combination.TravelCost);
+    }
+
     // The shortest trip to Maxima and Iki is 11.1 km: no trip at max 10 km. And without a shop of Iki near the user there is no trip at all.
     [Fact]
     public void ShortestTrip_BeyondMaxKmOrAStoreWithoutAShop_GivesNull()

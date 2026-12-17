@@ -93,6 +93,17 @@ public class BasketIntegrationTests
         _distances.RoadKm.Add(("Iki street 3", 3));
     }
 
+    // Assorti gets a shop 0.55 km north of the user. By road: 1 km from the user, 4 km on to Iki, 0.5 km from Iki to it.
+    private void AddAssortiShop()
+    {
+        _context.StoreLocations.Add(
+            new StoreLocation { StoreId = 4, Address = "Assorti street 4", Latitude = 54.6922, Longitude = UserLongitude });
+        _context.SaveChanges();
+        _distances.RoadKm.Add(("Assorti street 4", 1));
+        _distances.RoadKmBetweenShops.Add(("Assorti street 4", "Iki street 3", 4));
+        _distances.RoadKmBetweenShops.Add(("Iki street 3", "Assorti street 4", 0.5));
+    }
+
     private static BasketRequestDto MilkAndBread(
         double? latitude = null, double? longitude = null, double? maxKm = null, int? maxStores = null)
     {
@@ -231,20 +242,66 @@ public class BasketIntegrationTests
         Assert.Equal(DiscountVerdict.Real, basket.Rows.Single(r => r.ItemId == Milk).Verdict);
     }
 
-    // Bread is only in Rimi, Maxima and Iki, kefir only in Assorti: no single store has both.
-    // With a location combinations are not used yet, so max stores 2 answers like no max stores: 422 and Google is not asked.
+    // Milk at Assorti 1.00 + bread at Iki 11.00 = 12.00. By road Iki first is 3 + 0.5 = 3.5 km, Assorti first is 1 + 4 = 5 km,
+    // so the trip is Iki then Assorti: travel 1.40, total 13.40, in front of Iki alone (23.20) and Maxima (33.60).
     [Fact]
-    public async Task MaxStoresWithLocation_NoSingleStoreHasEverything_Gives422NoStoreHasAllItems()
+    public async Task MaxStoresWithLocation_CombinationGoesFirst_WithTheShorterOrderByRoad()
     {
+        AddAssortiShop();
+
+        var basket = await CreateOk(MilkAndBread(UserLatitude, UserLongitude, maxStores: 2));
+
+        Assert.Equal("Iki + Assorti", basket.StoreName);
+        Assert.Equal(new List<string> { "Iki street 3", "Assorti street 4" }, basket.Stops.Select(s => s.Address));
+        Assert.Equal(12.00m, basket.GroceriesTotal);
+        Assert.Equal(3.5, basket.DistanceKm);
+        Assert.Equal(1.40m, basket.TravelCost);
+        Assert.Equal(13.40m, basket.GrandTotal);
+        Assert.Equal(new List<string> { "Iki", "Maxima" }, basket.Alternatives.Select(a => a.StoreName));
+    }
+
+    // No road between Assorti's shop and Iki's in either direction: no combination card, Iki alone is first as without max stores.
+    [Fact]
+    public async Task MaxStoresWithLocation_NoRoadBetweenTheShops_GivesNoCombination()
+    {
+        AddAssortiShop();
+        _distances.RoadKmBetweenShops.Clear();
+
+        var basket = await CreateOk(MilkAndBread(UserLatitude, UserLongitude, maxStores: 2));
+
+        Assert.Equal("Iki", basket.StoreName);
+        Assert.Empty(basket.Stops);
+    }
+
+    // Google answers for the single stores but not for the trip between the shops: 503, and nothing is saved.
+    [Fact]
+    public async Task MaxStoresWithLocation_GoogleFailsOnTheTrip_Gives503()
+    {
+        AddAssortiShop();
+        _distances.FailsBetweenShops = true;
+
+        var result = await _controller.Create(MilkAndBread(UserLatitude, UserLongitude, maxStores: 2));
+
+        var unavailable = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(503, unavailable.StatusCode);
+        Assert.Empty(_context.Baskets);
+    }
+
+    // Bread is only in Rimi, Maxima and Iki, kefir only in Assorti: no single store has both, so the combination is the only card.
+    [Fact]
+    public async Task MaxStoresWithLocation_NoSingleStoreHasEverything_CombinationIsTheOnlyCard()
+    {
+        AddAssortiShop();
         _context.Prices.Add(new Price { StoreId = 4, ItemId = Kefir, Cost = 2.00m });
         _context.SaveChanges();
         var items = new List<BasketRequestItemDto> { new(Bread, 1), new(Kefir, 1) };
         var request = new BasketRequestDto(items, "normal", null, UserLatitude, UserLongitude, MaxStores: 2);
 
-        var message = await Create422(request);
+        var basket = await CreateOk(request);
 
-        Assert.StartsWith("No store has all these items.", message);
-        Assert.Equal(0, _distances.Calls);
+        Assert.Equal("Iki + Assorti", basket.StoreName);
+        Assert.Equal(14.40m, basket.GrandTotal);
+        Assert.Empty(basket.Alternatives);
     }
 
     // Without max stores the answer is today's: Rimi alone, no stops, and every row carries Rimi.
