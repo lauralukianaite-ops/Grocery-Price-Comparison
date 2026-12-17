@@ -445,6 +445,77 @@ public class BasketServiceTests
         Assert.Empty(basket.Alternatives);
     }
 
+    private static Basket CombinationOf(params int[] storeIds)
+    {
+        return new Basket { Stops = storeIds.Select(storeId => new BasketStop { StoreId = storeId }).ToList() };
+    }
+
+    // Rimi has 7 shops, 1.1 km to 7.8 km north of the user: the 5 nearest stay. Iki's shop at 2.2 km stays, its shop at 111 km is beyond max 100 km.
+    [Fact]
+    public void ShopsNearUser_KeepsTheFiveNearestOfEachStore_WithinMaxKm()
+    {
+        var shops = Enumerable.Range(1, 7)
+            .Select(number => Loc(1, $"Rimi {number}", UserLatitude + number * 0.01, UserLongitude))
+            .Reverse()
+            .ToList();
+        shops.Add(Loc(2, "Iki near", UserLatitude + 0.02, UserLongitude));
+        shops.Add(Loc(2, "Iki far", UserLatitude + 1, UserLongitude));
+
+        var near = Service.ShopsNearUser(shops, UserLatitude, UserLongitude, 100);
+
+        Assert.Equal(
+            new List<string> { "Rimi 1", "Rimi 2", "Rimi 3", "Rimi 4", "Rimi 5", "Iki near" },
+            near.Select(shop => shop.Address).ToList());
+    }
+
+    // Iki's shop is 11.1 km north. Maxima has a shop 1.1 km south and one 10 km north, on the way to Iki.
+    // Through the nearest Maxima the trip is 1.1 + 12.2 km; through the one on the way it is 10 + 1.1 = 11.1 km, so that one is visited, first.
+    [Fact]
+    public void ShortestTrip_PicksTheShopThatMakesTheWholeTripShortest_NotTheNearestToTheUser()
+    {
+        var shops = new List<StoreLocation>
+        {
+            Loc(1, "Maxima near", UserLatitude - 0.01, UserLongitude),
+            Loc(1, "Maxima on the way", UserLatitude + 0.09, UserLongitude),
+            Loc(2, "Iki", UserLatitude + 0.10, UserLongitude)
+        };
+
+        var trip = Service.ShortestTrip(CombinationOf(1, 2), shops, UserLatitude, UserLongitude, 100);
+
+        Assert.NotNull(trip);
+        Assert.Equal(new List<string> { "Maxima on the way", "Iki" }, trip.Select(shop => shop.Address).ToList());
+    }
+
+    // Three shops on one line north of the user, at 1.1, 2.2 and 3.3 km: they are visited nearest first, whatever the order of the stores.
+    [Fact]
+    public void ShortestTrip_ThreeStores_VisitsThemInTheShortestOrder()
+    {
+        var shops = new List<StoreLocation>
+        {
+            Loc(1, "Maxima", UserLatitude + 0.02, UserLongitude),
+            Loc(2, "Iki", UserLatitude + 0.03, UserLongitude),
+            Loc(3, "Rimi", UserLatitude + 0.01, UserLongitude)
+        };
+
+        var trip = Service.ShortestTrip(CombinationOf(1, 2, 3), shops, UserLatitude, UserLongitude, 100);
+
+        Assert.NotNull(trip);
+        Assert.Equal(new List<string> { "Rimi", "Maxima", "Iki" }, trip.Select(shop => shop.Address).ToList());
+    }
+
+    // The shortest trip to Maxima and Iki is 11.1 km: no trip at max 10 km. And without a shop of Iki near the user there is no trip at all.
+    [Fact]
+    public void ShortestTrip_BeyondMaxKmOrAStoreWithoutAShop_GivesNull()
+    {
+        var maxima = Loc(1, "Maxima on the way", UserLatitude + 0.09, UserLongitude);
+        var iki = Loc(2, "Iki", UserLatitude + 0.10, UserLongitude);
+
+        Assert.Null(Service.ShortestTrip(
+            CombinationOf(1, 2), new List<StoreLocation> { maxima, iki }, UserLatitude, UserLongitude, 10));
+        Assert.Null(Service.ShortestTrip(
+            CombinationOf(1, 2), new List<StoreLocation> { maxima }, UserLatitude, UserLongitude, 100));
+    }
+
     // Maxima's shops are 11 km and 1.1 km from the user, Iki's is 0.1 km: a Maxima basket gets the 1.1 km shop, not Iki's nearer one.
     [Fact]
     public void ShopInRange_PicksTheNearestShopOfTheBasketsOwnStore()

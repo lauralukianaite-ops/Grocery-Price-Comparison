@@ -16,6 +16,7 @@ public class BasketService : IBasketService
     public const decimal DefaultCostPerKm = 0.2m;
     public const double DefaultMaxKm = 100;
     public const int MaxStoresLimit = 3;
+    public const int ShopsPerStore = 5;
     
     private static readonly List<string> StrictnessWords = new() { "broad", "normal", "strict" };
 
@@ -407,6 +408,62 @@ public class BasketService : IBasketService
             .Where(loc => loc.Latitude is not null && loc.Longitude is not null)
             .OrderBy(loc => GeoDistance
                 .StraightDistance(userLatitude, userLongitude, loc.Latitude.Value, loc.Longitude.Value))
+            .FirstOrDefault();
+    }
+
+    // Of every store, its 5 shops nearest to the user by straight line; shops beyond max km or without coordinates are left out.
+    public List<StoreLocation> ShopsNearUser(List<StoreLocation> locations, double latitude, double longitude, double maxKm)
+    {
+        return locations
+            .Where(shop => shop.Latitude is not null && shop.Longitude is not null)
+            .Where(shop => StraightTripKm(latitude, longitude, new List<StoreLocation> { shop }) <= maxKm)
+            .GroupBy(shop => shop.StoreId)
+            .SelectMany(store => store
+                .OrderBy(shop => StraightTripKm(latitude, longitude, new List<StoreLocation> { shop }))
+                .Take(ShopsPerStore))
+            .ToList();
+    }
+
+    // Every way to visit one shop of each store, in every order. The shops belong to 2 or 3 stores.
+    public List<List<StoreLocation>> Trips(List<StoreLocation> shops, int storeCount)
+    {
+        var trips = shops
+            .SelectMany(first => shops
+                .Where(second => second.StoreId != first.StoreId)
+                .Select(second => new List<StoreLocation> { first, second }))
+            .ToList();
+        if (storeCount == 2) return trips;
+
+        return trips
+            .SelectMany(pair => shops
+                .Where(third => third.StoreId != pair[0].StoreId && third.StoreId != pair[1].StoreId)
+                .Select(third => new List<StoreLocation> { pair[0], pair[1], third }))
+            .ToList();
+    }
+
+    // Km of the one-way trip by straight line: from the user to the first shop and from each shop to the next.
+    public double StraightTripKm(double latitude, double longitude, List<StoreLocation> trip)
+    {
+        var fromUser = GeoDistance.StraightDistance(latitude, longitude, trip[0].Latitude!.Value, trip[0].Longitude!.Value);
+        var betweenShops = trip
+            .Zip(trip.Skip(1), (from, to) => GeoDistance.StraightDistance(
+                from.Latitude!.Value, from.Longitude!.Value, to.Latitude!.Value, to.Longitude!.Value))
+            .Sum();
+        return fromUser + betweenShops;
+    }
+
+    // The shops to visit for a combination, in visiting order: of every choice of shops and every order,
+    // the shortest one-way trip by straight line. Null when a store has no shop near the user or every trip is beyond max km.
+    public List<StoreLocation>? ShortestTrip(Basket combination, List<StoreLocation> nearShops, double latitude, double longitude,
+        double maxKm)
+    {
+        var shops = nearShops
+            .Where(shop => combination.Stops.Any(stop => stop.StoreId == shop.StoreId))
+            .ToList();
+
+        return Trips(shops, combination.Stops.Count)
+            .Where(trip => StraightTripKm(latitude, longitude, trip) <= maxKm)
+            .OrderBy(trip => StraightTripKm(latitude, longitude, trip))
             .FirstOrDefault();
     }
 
