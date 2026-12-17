@@ -58,4 +58,14 @@ public class GoogleDistanceProvider : IDistanceProvider
             throw new DistanceUnavailableException("Google did not return road distances", ex);
         }
     }
+
+    public async Task<List<List<double?>>> RoadKmBetweenAsync(double userLatitude, double userLongitude, List<StoreLocation> shops)
+    {
+        var rows = new List<List<double?>> { await RoadDistanceKmAsync(userLatitude, userLongitude, shops) };
+        foreach (var shop in shops)
+        {
+            rows.Add(await RoadDistanceKmAsync(shop.Latitude!.Value, shop.Longitude!.Value, shops));
+        }
+        return rows;
+    }
 }

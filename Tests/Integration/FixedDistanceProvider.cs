@@ -15,6 +15,10 @@ public class FixedDistanceProvider : IDistanceProvider
     public bool Fails { get; set; }
     public int Calls { get; private set; }
 
+    // A pair not listed has no road.
+    public List<(string From, string To, double? Km)> RoadKmBetweenShops { get; } = new();
+    public bool FailsBetweenShops { get; set; }
+
     public Task<List<double?>> RoadDistanceKmAsync(double userLatitude, double userLongitude, List<StoreLocation> destinations)
     {
         Calls++;
@@ -23,5 +27,16 @@ public class FixedDistanceProvider : IDistanceProvider
             .Select(d => RoadKm.First(r => r.Address == d.Address).Km)
             .ToList();
         return Task.FromResult(km);
+    }
+
+    public Task<List<List<double?>>> RoadKmBetweenAsync(double userLatitude, double userLongitude, List<StoreLocation> shops)
+    {
+        if (FailsBetweenShops) throw new DistanceUnavailableException("Google does not answer.");
+        var rows = new List<List<double?>> { shops.Select(to => RoadKm.First(r => r.Address == to.Address).Km).ToList() };
+        foreach (var from in shops)
+        {
+            rows.Add(shops.Select(to => RoadKmBetweenShops.FirstOrDefault(r => r.From == from.Address && r.To == to.Address).Km).ToList());
+        }
+        return Task.FromResult(rows);
     }
 }
