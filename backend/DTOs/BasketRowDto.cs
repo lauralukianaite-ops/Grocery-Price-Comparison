@@ -10,5 +10,7 @@ public record BasketRowDto(
     decimal UnitCost,
     decimal RowTotal,
     DiscountVerdict Verdict,
-    int PriceReportCount
+    int PriceReportCount,
+    int StoreId,
+    string StoreName
 );

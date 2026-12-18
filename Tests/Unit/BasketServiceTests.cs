@@ -135,6 +135,21 @@ public class BasketServiceTests
         Assert.Contains("Strictness must be one of: broad, normal, strict.", problems);
     }
 
+    // Max stores 0 and 4 are rejected; 1, 3 and no value at all are fine.
+    [Fact]
+    public void MaxStoresOutsideOneToThree_IsReported()
+    {
+        var items = new List<BasketRequestItemDto> { new(1, 1) };
+        var existing = new List<int> { 1 };
+        var message = new List<string> { "Maximum number of stores must be between 1 and 3." };
+
+        Assert.Equal(message, Service.FindProblems(new BasketRequestDto(items, "normal", MaxStores: 0), existing));
+        Assert.Equal(message, Service.FindProblems(new BasketRequestDto(items, "normal", MaxStores: 4), existing));
+        Assert.Empty(Service.FindProblems(new BasketRequestDto(items, "normal", MaxStores: 1), existing));
+        Assert.Empty(Service.FindProblems(new BasketRequestDto(items, "normal", MaxStores: 3), existing));
+        Assert.Empty(Service.FindProblems(new BasketRequestDto(items, "normal"), existing));
+    }
+
     // [7x2, 3x1, 7x3] becomes [7x5 at position 1, 3x1 at position 2]: summed, first appearance first.
     [Fact]
     public void DuplicateIds_MergeIntoOneEntry_InFirstAppearanceOrder()
@@ -260,6 +275,305 @@ public class BasketServiceTests
 
         Assert.Equal(new List<decimal> { 2.40m, 0.50m }, basket.Rows.Select(row => row.RowTotal));
         Assert.Equal(2.90m, basket.GroceriesTotal);
+    }
+
+    // A store's basket as StoreBaskets builds it: one row per position the store can fill, each carrying its store.
+    private static Basket StoreBasket(Store store, params (int Position, decimal RowTotal)[] rows)
+    {
+        return new Basket
+        {
+            StoreId = store.Id,
+            StoreName = store.Name,
+            GroceriesTotal = rows.Sum(row => row.RowTotal),
+            Items = rows
+                .Select(row => new BasketItem
+                {
+                    Position = row.Position, RowTotal = row.RowTotal, StoreId = store.Id, StoreName = store.Name
+                })
+                .ToList()
+        };
+    }
+
+    private static List<BasketRequestItem> Rows(int count)
+    {
+        return Enumerable.Range(1, count)
+            .Select(position => new BasketRequestItem { Position = position, ItemId = position, Quantity = 1 })
+            .ToList();
+    }
+
+    // Alpha has row 1 for 2.00 and row 2 for 5.00, Beta 3.00 and 1.00: row 1 comes from Alpha, row 2 from Beta.
+    // Row 3 costs 4.00 in both and goes to Alpha, the name that sorts first. 7.00 in all.
+    [Fact]
+    public void CombineBaskets_BuysEachRowWhereItIsCheapest_OnEqualCostTheFirstName()
+    {
+        var alpha = StoreBasket(S(1, "Alpha"), (1, 2.00m), (2, 5.00m), (3, 4.00m));
+        var beta = StoreBasket(S(2, "Beta"), (1, 3.00m), (2, 1.00m), (3, 4.00m));
+
+        var combination = Service.CombineBaskets(new List<Basket> { beta, alpha }, Rows(3));
+
+        Assert.NotNull(combination);
+        Assert.Equal(7.00m, combination.GroceriesTotal);
+        Assert.Equal("Alpha + Beta", combination.StoreName);
+        Assert.Equal(new List<string?> { "Alpha", "Beta", "Alpha" }, combination.Items.Select(item => item.StoreName).ToList());
+        Assert.Equal(new List<string> { "Alpha", "Beta" }, combination.Stops.Select(stop => stop.StoreName).ToList());
+    }
+
+    // Row 2 is in neither store, so the two cannot be combined; and when Alpha is cheapest for every row, Beta would buy nothing.
+    [Fact]
+    public void CombineBaskets_RowInNoStoreOrStoreWithNothingToBuy_GivesNull()
+    {
+        var alphaRowOne = StoreBasket(S(1, "Alpha"), (1, 2.00m));
+        var betaRowOne = StoreBasket(S(2, "Beta"), (1, 1.00m));
+        var alphaCheapest = StoreBasket(S(1, "Alpha"), (1, 1.00m), (2, 1.00m));
+        var betaDearer = StoreBasket(S(2, "Beta"), (1, 2.00m), (2, 2.00m));
+
+        Assert.Null(Service.CombineBaskets(new List<Basket> { alphaRowOne, betaRowOne }, Rows(2)));
+        Assert.Null(Service.CombineBaskets(new List<Basket> { alphaCheapest, betaDearer }, Rows(2)));
+    }
+
+    // Three stores, each the cheapest for one of three rows: max stores 2 gives the three pairs, 3 adds the set of all three, 1 gives nothing.
+    [Fact]
+    public void Combinations_PairsForTwo_AlsoThreesForThree_NoneForOne()
+    {
+        var stores = new List<Basket>
+        {
+            StoreBasket(S(1, "Alpha"), (1, 1.00m), (2, 5.00m), (3, 5.00m)),
+            StoreBasket(S(2, "Beta"), (1, 5.00m), (2, 1.00m), (3, 5.00m)),
+            StoreBasket(S(3, "Gamma"), (1, 5.00m), (2, 5.00m), (3, 1.00m))
+        };
+
+        Assert.Empty(Service.Combinations(stores, Rows(3), 1));
+        Assert.Equal(3, Service.Combinations(stores, Rows(3), 2).Count);
+        var upToThree = Service.Combinations(stores, Rows(3), 3);
+        Assert.Equal(4, upToThree.Count);
+        Assert.Equal(3.00m, Service.CheaperCombination(upToThree, null)!.GroceriesTotal);
+    }
+
+    // Two combinations cost 4.00: the one with two stores goes before the one with three.
+    [Fact]
+    public void CheaperCombination_OnEqualTotals_PrefersFewerStores()
+    {
+        var three = new Basket
+        {
+            StoreName = "Alpha + Beta + Gamma", GroceriesTotal = 4.00m,
+            Stops = new List<BasketStop> { new(), new(), new() }
+        };
+        var two = new Basket
+        {
+            StoreName = "Beta + Gamma", GroceriesTotal = 4.00m,
+            Stops = new List<BasketStop> { new(), new() }
+        };
+
+        Assert.Same(two, Service.CheaperCombination(new List<Basket> { three, two }, null));
+    }
+
+    // The combination costs 4.00: it wins against a store at 4.01, not against a store at 4.00.
+    [Fact]
+    public void CheaperCombination_StoreCostsTheSameOrLess_GivesNull()
+    {
+        var combination = new Basket { StoreName = "Beta + Gamma", GroceriesTotal = 4.00m };
+        var combinations = new List<Basket> { combination };
+
+        Assert.Same(combination, Service.CheaperCombination(combinations, new Basket { GroceriesTotal = 4.01m }));
+        Assert.Null(Service.CheaperCombination(combinations, new Basket { GroceriesTotal = 4.00m }));
+    }
+
+    // Gamma has only milk (0.50), Beta milk 1.20 and bread 0.50, Alpha both for 1.00 each.
+    // Max stores 2: milk at Gamma + bread at Beta is 1.00 and goes first, then Beta 1.70 and Alpha 2.00 as today.
+    [Fact]
+    public async Task MaxStoresTwo_CheaperCombinationGoesFirst_ThenEverySingleStore()
+    {
+        var milk = I(1, "pienas");
+        var bread = I(2, "duona");
+        var gamma = S(1, "Gamma");
+        var beta = S(2, "Beta");
+        var alpha = S(3, "Alpha");
+        var prices = new List<Price>
+        {
+            P(gamma, milk, 0.50m), P(beta, milk, 1.20m), P(beta, bread, 0.50m),
+            P(alpha, milk, 1.00m), P(alpha, bread, 1.00m)
+        };
+        var request = Request("normal", new(1, 1), new(2, 1)) with { MaxStores = 2 };
+
+        var result = await CalculateAsync(request, [milk, bread], prices);
+        var basket = Assert.IsType<BasketResponseDto>(result.Basket);
+
+        Assert.Equal("Beta + Gamma", basket.StoreName);
+        Assert.Equal(1.00m, basket.GroceriesTotal);
+        Assert.Equal(new List<string> { "Beta", "Alpha" }, basket.Alternatives.Select(a => a.StoreName).ToList());
+    }
+
+    // Alpha is the cheapest for both rows, so no second store has anything to add: the answer is today's, Alpha then Beta.
+    [Fact]
+    public async Task MaxStoresTwo_NoStoreIsCheaperForAnyRow_GivesNoCombination()
+    {
+        var milk = I(1, "pienas");
+        var bread = I(2, "duona");
+        var alpha = S(1, "Alpha");
+        var beta = S(2, "Beta");
+        var prices = new List<Price>
+        {
+            P(alpha, milk, 1.00m), P(alpha, bread, 1.00m), P(beta, milk, 2.00m), P(beta, bread, 2.00m)
+        };
+        var request = Request("normal", new(1, 1), new(2, 1)) with { MaxStores = 2 };
+
+        var result = await CalculateAsync(request, [milk, bread], prices);
+        var basket = Assert.IsType<BasketResponseDto>(result.Basket);
+
+        Assert.Equal("Alpha", basket.StoreName);
+        Assert.Equal("Beta", Assert.Single(basket.Alternatives).StoreName);
+    }
+
+    // Gamma has only milk and Delta only bread. With max stores 1 nothing can fill the basket; with 2 the pair is the only card.
+    [Fact]
+    public async Task NoSingleStoreHasEverything_CombinationIsTheOnlyCard()
+    {
+        var milk = I(1, "pienas");
+        var bread = I(2, "duona");
+        var gamma = S(1, "Gamma");
+        var delta = S(2, "Delta");
+        var prices = new List<Price> { P(gamma, milk, 0.50m), P(delta, bread, 0.70m) };
+        var oneStore = Request("normal", new(1, 1), new(2, 1));
+
+        var alone = await CalculateAsync(oneStore, [milk, bread], prices);
+        var together = await CalculateAsync(oneStore with { MaxStores = 2 }, [milk, bread], prices);
+
+        Assert.Equal(BasketOutcome.NoCompleteBasket, alone.Outcome);
+        var basket = Assert.IsType<BasketResponseDto>(together.Basket);
+        Assert.Equal("Delta + Gamma", basket.StoreName);
+        Assert.Equal(1.20m, basket.GroceriesTotal);
+        Assert.Empty(basket.Alternatives);
+    }
+
+    private static Basket CombinationOf(params int[] storeIds)
+    {
+        return new Basket { Stops = storeIds.Select(storeId => new BasketStop { StoreId = storeId }).ToList() };
+    }
+
+    // Rimi has 7 shops, 1.1 km to 7.8 km north of the user: the 5 nearest stay. Iki's shop at 2.2 km stays, its shop at 111 km is beyond max 100 km.
+    [Fact]
+    public void ShopsNearUser_KeepsTheFiveNearestOfEachStore_WithinMaxKm()
+    {
+        var shops = Enumerable.Range(1, 7)
+            .Select(number => Loc(1, $"Rimi {number}", UserLatitude + number * 0.01, UserLongitude))
+            .Reverse()
+            .ToList();
+        shops.Add(Loc(2, "Iki near", UserLatitude + 0.02, UserLongitude));
+        shops.Add(Loc(2, "Iki far", UserLatitude + 1, UserLongitude));
+
+        var near = Service.ShopsNearUser(shops, UserLatitude, UserLongitude, 100);
+
+        Assert.Equal(
+            new List<string> { "Rimi 1", "Rimi 2", "Rimi 3", "Rimi 4", "Rimi 5", "Iki near" },
+            near.Select(shop => shop.Address).ToList());
+    }
+
+    // Iki's shop is 11.1 km north. Maxima has a shop 1.1 km south and one 10 km north, on the way to Iki.
+    // With the way home the trip through the nearest Maxima is 24.4 km, through the one on the way 22.2 km.
+    [Fact]
+    public void ShortestTrip_PicksTheShopThatMakesTheWholeTripShortest_NotTheNearestToTheUser()
+    {
+        var shops = new List<StoreLocation>
+        {
+            Loc(1, "Maxima near", UserLatitude - 0.01, UserLongitude),
+            Loc(1, "Maxima on the way", UserLatitude + 0.09, UserLongitude),
+            Loc(2, "Iki", UserLatitude + 0.10, UserLongitude)
+        };
+
+        var trip = Service.ShortestTrip(CombinationOf(1, 2), shops, UserLatitude, UserLongitude, 100);
+
+        Assert.NotNull(trip);
+        Assert.Contains("Maxima on the way", trip.Select(shop => shop.Address));
+    }
+
+    // By road: user to Maxima 5, user to Iki 5, Maxima to Iki 10, Iki to Maxima 3.
+    // Iki first is 8 km, Maxima first is 15 km; the way home is 5 km for both.
+    [Fact]
+    public void ShortestRoadTrip_PicksTheOrderThatIsShorterByRoad()
+    {
+        var shops = new List<StoreLocation> { Loc(1, "Maxima", 0, 0), Loc(2, "Iki", 0, 0) };
+        var roadKm = new List<List<double?>> { new() { 5, 5 }, new() { 0, 10 }, new() { 3, 0 } };
+
+        var trip = Service.ShortestRoadTrip(shops, roadKm, 100);
+
+        Assert.NotNull(trip);
+        Assert.Equal(new List<string> { "Iki", "Maxima" }, trip.Select(shop => shop.Address).ToList());
+        Assert.Equal(8, Service.RoadTripKm(shops, roadKm, trip));
+        Assert.Equal(13, Service.RoadLoopKm(shops, roadKm, trip));
+    }
+
+    // Three shops: user to Iki 1, Iki to Rimi 2, Rimi to Maxima 3 is 6 km; every other leg is 9 km, so every other order is longer.
+    [Fact]
+    public void ShortestRoadTrip_ThreeShops_AddsAllThreeLegs()
+    {
+        var shops = new List<StoreLocation> { Loc(1, "Maxima", 0, 0), Loc(2, "Iki", 0, 0), Loc(3, "Rimi", 0, 0) };
+        var roadKm = new List<List<double?>>
+        {
+            new() { 9, 1, 9 },
+            new() { 0, 9, 9 },
+            new() { 9, 0, 2 },
+            new() { 3, 9, 0 }
+        };
+
+        var trip = Service.ShortestRoadTrip(shops, roadKm, 100);
+
+        Assert.NotNull(trip);
+        Assert.Equal(new List<string> { "Iki", "Rimi", "Maxima" }, trip.Select(shop => shop.Address).ToList());
+        Assert.Equal(6, Service.RoadTripKm(shops, roadKm, trip));
+    }
+
+    // Iki first is 8 km but has no road from Iki to Maxima, so Maxima first (15 km) is used; at max 10 km no order is left.
+    [Fact]
+    public void ShortestRoadTrip_SkipsAnOrderWithoutARoadOrBeyondMaxKm()
+    {
+        var shops = new List<StoreLocation> { Loc(1, "Maxima", 0, 0), Loc(2, "Iki", 0, 0) };
+        var roadKm = new List<List<double?>> { new() { 5, 5 }, new() { 0, 10 }, new() { null, 0 } };
+
+        var trip = Service.ShortestRoadTrip(shops, roadKm, 100);
+
+        Assert.NotNull(trip);
+        Assert.Equal(new List<string> { "Maxima", "Iki" }, trip.Select(shop => shop.Address).ToList());
+        Assert.Null(Service.ShortestRoadTrip(shops, roadKm, 10));
+    }
+
+    // A trip of 3.5 km, Iki first, 4.5 km with the way home.
+    // The stops, the name and the basket's store follow the trip; travel is 4.5 x 0.20 = 0.90.
+    [Fact]
+    public void SetTrip_WritesTheStopsInVisitingOrder_AndChargesTheWayHome()
+    {
+        var combination = new Basket
+        {
+            StoreId = 4,
+            StoreName = "Assorti + Iki",
+            Stops = new List<BasketStop>
+            {
+                new() { Position = 1, StoreId = 4, StoreName = "Assorti" },
+                new() { Position = 2, StoreId = 3, StoreName = "Iki" }
+            }
+        };
+        var trip = new List<StoreLocation> { Loc(3, "Iki street 3", 0, 0), Loc(4, "Assorti street 4", 0, 0) };
+
+        Service.SetTrip(combination, trip, 3.5, 4.5, 0.2m);
+
+        Assert.Equal("Iki + Assorti", combination.StoreName);
+        Assert.Equal(3, combination.StoreId);
+        Assert.Equal(new List<string> { "Iki street 3", "Assorti street 4" }, combination.Stops.Select(stop => stop.LocationAddress).ToList());
+        Assert.Equal(new List<int> { 1, 2 }, combination.Stops.Select(stop => stop.Position).ToList());
+        Assert.Equal(3.5, combination.DistanceKm);
+        Assert.Equal(0.90m, combination.TravelCost);
+    }
+
+    // The shortest trip to Maxima and Iki is 11.1 km: no trip at max 10 km. And without a shop of Iki near the user there is no trip at all.
+    [Fact]
+    public void ShortestTrip_BeyondMaxKmOrAStoreWithoutAShop_GivesNull()
+    {
+        var maxima = Loc(1, "Maxima on the way", UserLatitude + 0.09, UserLongitude);
+        var iki = Loc(2, "Iki", UserLatitude + 0.10, UserLongitude);
+
+        Assert.Null(Service.ShortestTrip(
+            CombinationOf(1, 2), new List<StoreLocation> { maxima, iki }, UserLatitude, UserLongitude, 10));
+        Assert.Null(Service.ShortestTrip(
+            CombinationOf(1, 2), new List<StoreLocation> { maxima }, UserLatitude, UserLongitude, 100));
     }
 
     // Maxima's shops are 11 km and 1.1 km from the user, Iki's is 0.1 km: a Maxima basket gets the 1.1 km shop, not Iki's nearer one.

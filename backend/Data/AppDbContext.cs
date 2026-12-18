@@ -20,6 +20,7 @@ public class AppDbContext : DbContext
     public DbSet<BannedItem> BannedItems { get; set; }
     public DbSet<AlternativeBasket> AlternativeBaskets { get; set; }
     public DbSet<AlternativeBasketItem> AlternativeBasketItems { get; set; }
+    public DbSet<BasketStop> BasketStops { get; set; }
     public DbSet<AppUser> AppUsers { get; set; }
     public DbSet<WatchlistItem> WatchlistItems { get; set; }
     public DbSet<Alert> Alerts { get; set; }
@@ -82,6 +83,7 @@ public class AppDbContext : DbContext
         {
             entity.Property(i => i.UnitCost).HasPrecision(10, 2);
             entity.Property(i => i.RowTotal).HasPrecision(10, 2);
+            entity.Property(i => i.StoreName).HasMaxLength(100);
             entity.HasOne(i => i.Basket)
                 .WithMany(b => b.Items)
                 .HasForeignKey(i => i.BasketId)
@@ -101,6 +103,16 @@ public class AppDbContext : DbContext
             entity.HasOne(i => i.Basket)
                 .WithMany(b => b.BannedItems)
                 .HasForeignKey(i => i.BasketId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<BasketStop>(entity =>
+        {
+            entity.Property(s => s.StoreName).HasMaxLength(100);
+            entity.Property(s => s.LocationAddress).HasMaxLength(300);
+            entity.HasOne(s => s.Basket)
+                .WithMany(b => b.Stops)
+                .HasForeignKey(s => s.BasketId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 

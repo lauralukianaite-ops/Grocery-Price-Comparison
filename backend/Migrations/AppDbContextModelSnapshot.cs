@@ -256,6 +256,13 @@ namespace backend.Migrations
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
 
+                    b.Property<int?>("StoreId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("StoreName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<decimal>("UnitCost")
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
@@ -295,6 +302,39 @@ namespace backend.Migrations
                     b.HasIndex("BasketId");
 
                     b.ToTable("BasketRequestItems");
+                });
+
+            modelBuilder.Entity("backend.Entities.BasketStop", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<Guid>("BasketId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("LocationAddress")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("StoreId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("StoreName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BasketId");
+
+                    b.ToTable("BasketStops");
                 });
 
             modelBuilder.Entity("backend.Entities.CatalogCurrentPrice", b =>
@@ -685,6 +725,17 @@ namespace backend.Migrations
                     b.Navigation("Basket");
                 });
 
+            modelBuilder.Entity("backend.Entities.BasketStop", b =>
+                {
+                    b.HasOne("backend.Entities.Basket", "Basket")
+                        .WithMany("Stops")
+                        .HasForeignKey("BasketId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Basket");
+                });
+
             modelBuilder.Entity("backend.Entities.CatalogCurrentPrice", b =>
                 {
                     b.HasOne("backend.Entities.Store", "Store")
@@ -831,6 +882,8 @@ namespace backend.Migrations
                     b.Navigation("RequestItems");
 
                     b.Navigation("SavedEntries");
+
+                    b.Navigation("Stops");
                 });
 
             modelBuilder.Entity("backend.Entities.Item", b =>
