@@ -120,7 +120,7 @@ public class PriceReportsRepository : IPriceReportsRepository
         CancellationToken cancellationToken)
     {
         var pairs = basket.Items
-            .Select(item => (item.ItemId, basket.StoreId))
+            .Select(item => (item.ItemId, item.StoreId ?? basket.StoreId))
             .Concat(basket.Alternatives.SelectMany(alternative =>
                 alternative.Items.Select(item => (item.ItemId, alternative.StoreId))))
             .Distinct()

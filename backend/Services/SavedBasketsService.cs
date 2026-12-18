@@ -129,7 +129,8 @@ public class SavedBasketsService : ISavedBasketsService
             options?.Latitude,
             options?.Longitude,
             options?.CostPerKm,
-            options?.MaxKm);
+            options?.MaxKm,
+            options?.MaxStores);
 
         var result = await _basketService.CreateAsync(request);
         if (result.Outcome != BasketOutcome.Created)

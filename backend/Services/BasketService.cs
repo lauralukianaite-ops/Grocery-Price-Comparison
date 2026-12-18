@@ -15,6 +15,8 @@ public class BasketService : IBasketService
     public const int MaxItemQuantity = 1000;
     public const decimal DefaultCostPerKm = 0.2m;
     public const double DefaultMaxKm = 100;
+    public const int MaxStoresLimit = 3; // Combinations, Trips and RoadTripKm are written for 2 or 3 stores
+    public const int ShopsPerStore = 5;
     
     private static readonly List<string> StrictnessWords = new() { "broad", "normal", "strict" };
 
@@ -65,31 +67,37 @@ public class BasketService : IBasketService
         var freshPrices = await _itemsRepository.GetLatestOffersAsync(
             candidateIds, now.Date.AddDays(-PriceFreshness.Days), CancellationToken.None);
 
-        // 2. Build one basket for each store that can fill every row.
-        var baskets = CompleteBaskets(freshPrices, rows, scores, CancellationToken.None);
-        if (baskets.Count == 0) return new BasketResult(BasketOutcome.NoCompleteBasket, null);
+        // 2. One basket per store with the rows it has: the stores that have every row, and stores bought together.
+        var storeBaskets = StoreBaskets(freshPrices, rows, scores, CancellationToken.None);
+        var baskets = storeBaskets.Where(basket => basket.Items.Count == rows.Count).ToList();
+        var combinations = Combinations(storeBaskets, rows, request.MaxStores ?? 1);
+        if (baskets.Count == 0 && combinations.Count == 0) return new BasketResult(BasketOutcome.NoCompleteBasket, null);
 
         // 3. Only with a location: the nearest shop of each store, left out when beyond max km by straight line.
         if (request.Latitude is not null && request.Longitude is not null)
         {
+            var latitude = request.Latitude.Value;
+            var longitude = request.Longitude.Value;
+            var maxKm = request.MaxKm ?? DefaultMaxKm;
+            var costPerKm = request.CostPerKm ?? DefaultCostPerKm;
             var locations = await _basketsRepository.GetAllLocationsAsync();
             var nearBaskets = new List<Basket>();
             var shops = new List<StoreLocation>();
             foreach (var candidate in baskets)
             {
-                var shop = ShopInRange(candidate, locations, request.Latitude.Value, request.Longitude.Value,
-                    request.MaxKm ?? DefaultMaxKm);
+                var shop = ShopInRange(candidate, locations, latitude, longitude, maxKm);
                 if (shop is null) continue;
                 nearBaskets.Add(candidate);
                 shops.Add(shop);
             }
-            if (shops.Count == 0) return new BasketResult(BasketOutcome.NoStoreInRange, null);
+            if (shops.Count == 0 && combinations.Count == 0) return new BasketResult(BasketOutcome.NoStoreInRange, null);
             
-            // 4. One Google call for the road km to those shops; too far by road is left out, the rest get a travel cost.
+            // 4. Road km from Google: stores too far by road are left out, the rest get a travel cost, a combination gets its trip.
             try
             {
-                var distances = await _distanceProvider.RoadDistanceKmAsync(request.Latitude.Value, request.Longitude.Value, shops);
-                baskets = AddTravel(nearBaskets, shops, distances, request.CostPerKm ?? DefaultCostPerKm, request.MaxKm ?? DefaultMaxKm);
+                var distances = await _distanceProvider.RoadDistanceKmAsync(latitude, longitude, shops);
+                baskets = AddTravel(nearBaskets, shops, distances, costPerKm, maxKm);
+                combinations = await CheapestCombinationByRoadAsync(combinations, baskets, locations, latitude, longitude, maxKm, costPerKm);
             }
             catch (DistanceUnavailableException)
             {
@@ -99,10 +107,14 @@ public class BasketService : IBasketService
 
         // 5. Every store ranked, the lowest groceries + travel first.
         var ranked = RankBaskets(baskets);
-        // Complete baskets existed, so an empty list here means the road distance cut removed them all.
+
+        // 6. A combination that costs less than the best single store goes in front of it.
+        var combination = CheaperCombination(combinations, ranked.FirstOrDefault());
+        if (combination is not null) ranked.Insert(0, combination);
+        // Something could fill the basket, so an empty list here means nothing is within max km.
         if (ranked.Count == 0) return new BasketResult(BasketOutcome.NoStoreInRange, null);
 
-        // 6. Reuse each item's discount history across the ranked stores.
+        // 7. Reuse each item's discount history across the ranked results.
         var itemIds = ranked.SelectMany(basket => basket.Items).Select(item => item.ItemId).Distinct().ToArray();
         var itemsWithHistory = await _itemsRepository.GetItemsWithRecentPricesAsync(
             itemIds, now.Date.AddDays(-DiscountHistoryPolicy.LookbackDays), CancellationToken.None);
@@ -111,10 +123,10 @@ public class BasketService : IBasketService
         foreach (var basket in ranked)
         {
             foreach (var item in basket.Items)
-                item.Verdict = VerdictFor(verdicts.GetValueOrDefault(item.ItemId), basket.StoreId);
+                item.Verdict = VerdictFor(verdicts.GetValueOrDefault(item.ItemId), item.StoreId ?? basket.StoreId);
         }
 
-        // 7. The cheapest is saved, with every other store as its alternatives.
+        // 8. The cheapest is saved, with every single store after it as its alternatives.
         var winner = ranked.First();
         winner.Alternatives = ranked.Skip(1).Select(ToAlternative).ToList();
         winner.CreatedAt = now;
@@ -123,7 +135,7 @@ public class BasketService : IBasketService
         winner.BannedItems = ToBannedItems(request.BannedIds);
         await _basketsRepository.SaveAsync(winner);
 
-        // 8. Answer from the stored row, so create and open can never differ (the database keeps microseconds, .NET keeps more).
+        // 9. Answer from the stored row, so create and open can never differ (the database keeps microseconds, .NET keeps more).
         return new BasketResult(BasketOutcome.Created, await GetAsync(winner.Id));
     }
 
@@ -162,6 +174,8 @@ public class BasketService : IBasketService
             problems.Add("The cost per km must be at least 0.");
         if (request.MaxKm <= 0)
             problems.Add("Max kilometers must be over 0.");
+        if (request.MaxStores < 1 || request.MaxStores > MaxStoresLimit)
+            problems.Add($"Maximum number of stores must be between 1 and {MaxStoresLimit}.");
         if (request.Latitude is null && request.Longitude is not null)
             problems.Add("Latitude not provided.");
         if (request.Latitude is not null && request.Longitude is null)
@@ -253,7 +267,8 @@ public class BasketService : IBasketService
         return scores;
     }
 
-    private static List<Basket> CompleteBaskets(
+    // A store that lacks some rows still gets a basket with the rows it has.
+    private static List<Basket> StoreBaskets(
         List<Price> freshPrices, List<BasketRequestItem> rows,
         IReadOnlyDictionary<int, Dictionary<int, double>> scores, CancellationToken cancellationToken)
     {
@@ -265,10 +280,8 @@ public class BasketService : IBasketService
             foreach (var row in rows)
             {
                 var match = CheapestItem(row, group, scores[row.ItemId]);
-                if (match is null) break;
-                items.Add(match);
+                if (match is not null) items.Add(match);
             }
-            if (items.Count != rows.Count) continue;
 
             var store = group.First().Store!;
             baskets.Add(new Basket
@@ -299,10 +312,83 @@ public class BasketService : IBasketService
             ItemName = price.Item!.Name,
             Quantity = row.Quantity,
             UnitCost = price.Cost,
-            RowTotal = price.Cost * row.Quantity
+            RowTotal = price.Cost * row.Quantity,
+            StoreId = price.StoreId,
+            StoreName = price.Store!.Name
         };
     }
     
+    // Every pair of stores, and every three when max stores is 3, bought as one basket; sets that cannot be combined are left out.
+    // The next store always has a higher id than the one before, so each set is made once.
+    public List<Basket> Combinations(List<Basket> storeBaskets, List<BasketRequestItem> rows, int maxStores)
+    {
+        if (maxStores < 2) return new List<Basket>();
+
+        var sets = storeBaskets
+            .SelectMany(first => storeBaskets
+                .Where(second => second.StoreId > first.StoreId)
+                .Select(second => new List<Basket> { first, second }))
+            .ToList();
+        if (maxStores == 3)
+        {
+            var threes = sets
+                .SelectMany(pair => storeBaskets
+                    .Where(third => third.StoreId > pair[1].StoreId)
+                    .Select(third => new List<Basket> { pair[0], pair[1], third }))
+                .ToList();
+            sets.AddRange(threes);
+        }
+
+        return sets
+            .Select(set => CombineBaskets(set, rows))
+            .Where(combination => combination is not null)
+            .Select(combination => combination!)
+            .ToList();
+    }
+
+    // Each row is bought in the store of the set where it costs least, on equal cost the store whose name sorts first.
+    // Null when a row is in none of the stores, or when one store ends up with nothing to buy: the set without it is the same basket.
+    public Basket? CombineBaskets(List<Basket> storeBaskets, List<BasketRequestItem> rows)
+    {
+        var items = storeBaskets
+            .SelectMany(basket => basket.Items)
+            .GroupBy(item => item.Position)
+            .Select(row => row.OrderBy(item => item.RowTotal).ThenBy(item => item.StoreName).First())
+            .OrderBy(item => item.Position)
+            .ToList();
+        if (items.Count < rows.Count) return null;
+        if (storeBaskets.Any(basket => items.All(item => item.StoreId != basket.StoreId))) return null;
+
+        var stops = storeBaskets
+            .OrderBy(basket => basket.StoreName)
+            .Select((basket, index) => new BasketStop { Position = index + 1, StoreId = basket.StoreId, StoreName = basket.StoreName })
+            .ToList();
+
+        return new Basket
+        {
+            StoreId = stops[0].StoreId,
+            StoreName = string.Join(" + ", stops.Select(stop => stop.StoreName)),
+            Items = items,
+            GroceriesTotal = items.Sum(item => item.RowTotal),
+            Stops = stops
+        };
+    }
+
+    // The combination with the lowest groceries + travel, or null when the best single store costs the same or less.
+    // On equal totals fewer stores, then the name, so the result never flips between runs.
+    public Basket? CheaperCombination(List<Basket> combinations, Basket? bestStore)
+    {
+        var cheapest = combinations
+            .OrderBy(c => c.TravelCost + c.GroceriesTotal)
+            .ThenBy(c => c.Stops.Count)
+            .ThenBy(c => c.StoreName)
+            .FirstOrDefault();
+        if (cheapest is null || bestStore is null) return cheapest;
+
+        var costsLess = cheapest.TravelCost + cheapest.GroceriesTotal < bestStore.TravelCost + bestStore.GroceriesTotal;
+        return costsLess ? cheapest : null;
+    }
+
     // The nearest shop of the basket's store; null when the store has no shops or the nearest is beyond max km by straight line.
     public StoreLocation? ShopInRange(Basket basket, List<StoreLocation> locations, double latitude, double longitude,
         double maxKm)
@@ -325,6 +411,141 @@ public class BasketService : IBasketService
             .OrderBy(loc => GeoDistance
                 .StraightDistance(userLatitude, userLongitude, loc.Latitude.Value, loc.Longitude.Value))
             .FirstOrDefault();
+    }
+
+    // Of every store, its shops nearest to the user by straight line; shops beyond max km or without coordinates are left out.
+    public List<StoreLocation> ShopsNearUser(List<StoreLocation> locations, double latitude, double longitude, double maxKm)
+    {
+        return locations
+            .Where(shop => shop.Latitude is not null && shop.Longitude is not null)
+            .Where(shop => GeoDistance.StraightDistance(latitude, longitude, shop.Latitude!.Value, shop.Longitude!.Value) <= maxKm)
+            .GroupBy(shop => shop.StoreId)
+            .SelectMany(store => store
+                .OrderBy(shop => GeoDistance.StraightDistance(latitude, longitude, shop.Latitude!.Value, shop.Longitude!.Value))
+                .Take(ShopsPerStore))
+            .ToList();
+    }
+
+    // Every way to visit one shop of each store, in every order. The shops belong to 2 or 3 stores.
+    public List<List<StoreLocation>> Trips(List<StoreLocation> shops, int storeCount)
+    {
+        var trips = shops
+            .SelectMany(first => shops
+                .Where(second => second.StoreId != first.StoreId)
+                .Select(second => new List<StoreLocation> { first, second }))
+            .ToList();
+        if (storeCount == 2) return trips;
+
+        return trips
+            .SelectMany(pair => shops
+                .Where(third => third.StoreId != pair[0].StoreId && third.StoreId != pair[1].StoreId)
+                .Select(third => new List<StoreLocation> { pair[0], pair[1], third }))
+            .ToList();
+    }
+
+    // Km of the one-way trip by straight line: from the user to the first shop and from each shop to the next.
+    public double StraightTripKm(double latitude, double longitude, List<StoreLocation> trip)
+    {
+        var fromUser = GeoDistance.StraightDistance(latitude, longitude, trip[0].Latitude!.Value, trip[0].Longitude!.Value);
+        var betweenShops = trip
+            .Zip(trip.Skip(1), (from, to) => GeoDistance.StraightDistance(
+                from.Latitude!.Value, from.Longitude!.Value, to.Latitude!.Value, to.Longitude!.Value))
+            .Sum();
+        return fromUser + betweenShops;
+    }
+
+    // The one-way trip plus the way home, which counts as the km from the user to the last shop.
+    public double StraightLoopKm(double latitude, double longitude, List<StoreLocation> trip)
+    {
+        var last = trip.Last();
+        return StraightTripKm(latitude, longitude, trip)
+            + GeoDistance.StraightDistance(latitude, longitude, last.Latitude!.Value, last.Longitude!.Value);
+    }
+
+    // The shops to visit for a combination: of every choice of shops within max km, the shortest by straight line
+    // with the way home. Null when a store has no shop near the user or every trip is beyond max km.
+    public List<StoreLocation>? ShortestTrip(Basket combination, List<StoreLocation> nearShops, double latitude, double longitude,
+        double maxKm)
+    {
+        var shops = nearShops
+            .Where(shop => combination.Stops.Any(stop => stop.StoreId == shop.StoreId))
+            .ToList();
+
+        return Trips(shops, combination.Stops.Count)
+            .Where(trip => StraightTripKm(latitude, longitude, trip) <= maxKm)
+            .OrderBy(trip => StraightLoopKm(latitude, longitude, trip))
+            .FirstOrDefault();
+    }
+
+    // Km of the one-way trip by road; null when a leg has no road.
+    public double? RoadTripKm(List<StoreLocation> shops, List<List<double?>> roadKm, List<StoreLocation> trip)
+    {
+        var first = shops.IndexOf(trip[0]);
+        var second = shops.IndexOf(trip[1]);
+        var km = roadKm[0][first] + roadKm[first + 1][second];
+        if (trip.Count == 2) return km;
+
+        return km + roadKm[second + 1][shops.IndexOf(trip[2])];
+    }
+
+    // The one-way trip plus the way home, which counts as the km from the user to the last shop.
+    public double? RoadLoopKm(List<StoreLocation> shops, List<List<double?>> roadKm, List<StoreLocation> trip)
+    {
+        return RoadTripKm(shops, roadKm, trip) + roadKm[0][shops.IndexOf(trip.Last())];
+    }
+
+    // Of the orders within max km, the shortest by road with the way home; null when there is none.
+    public List<StoreLocation>? ShortestRoadTrip(List<StoreLocation> shops, List<List<double?>> roadKm, double maxKm)
+    {
+        return Trips(shops, shops.Count)
+            .Where(trip => RoadTripKm(shops, roadKm, trip) <= maxKm && RoadLoopKm(shops, roadKm, trip) is not null)
+            .OrderBy(trip => RoadLoopKm(shops, roadKm, trip))
+            .FirstOrDefault();
+    }
+
+    // Writes the trip on the combination: the stops in order, the km there, and the travel cost of the km with the way home.
+    public void SetTrip(Basket combination, List<StoreLocation> trip, double km, double loopKm, decimal costPerKm)
+    {
+        combination.Stops = trip
+            .Select((shop, index) => new BasketStop
+            {
+                Position = index + 1,
+                StoreId = shop.StoreId,
+                StoreName = combination.Stops.First(stop => stop.StoreId == shop.StoreId).StoreName,
+                LocationAddress = shop.Address
+            })
+            .ToList();
+        combination.StoreId = combination.Stops[0].StoreId;
+        combination.StoreName = string.Join(" + ", combination.Stops.Select(stop => stop.StoreName));
+        combination.DistanceKm = Math.Round(km, 3);
+        combination.TravelCost = Math.Round((decimal)loopKm * costPerKm, 2);
+    }
+
+    // The combination that looks cheapest by straight line, with its trip by road. Empty when there is none.
+    private async Task<List<Basket>> CheapestCombinationByRoadAsync(List<Basket> combinations, List<Basket> baskets,
+        List<StoreLocation> locations, double latitude, double longitude, double maxKm, decimal costPerKm)
+    {
+        var nearShops = ShopsNearUser(locations, latitude, longitude, maxKm);
+
+        var reachable = new List<Basket>();
+        foreach (var combination in combinations)
+        {
+            var trip = ShortestTrip(combination, nearShops, latitude, longitude, maxKm);
+            if (trip is null) continue;
+            SetTrip(combination, trip, StraightTripKm(latitude, longitude, trip), StraightLoopKm(latitude, longitude, trip), costPerKm);
+            reachable.Add(combination);
+        }
+
+        var cheapest = CheaperCombination(reachable, RankBaskets(baskets).FirstOrDefault());
+        if (cheapest is null) return new List<Basket>();
+
+        var shops = ShortestTrip(cheapest, nearShops, latitude, longitude, maxKm)!;
+        var roadKm = await _distanceProvider.RoadKmBetweenAsync(latitude, longitude, shops);
+        var roadTrip = ShortestRoadTrip(shops, roadKm, maxKm);
+        if (roadTrip is null) return new List<Basket>();
+
+        SetTrip(cheapest, roadTrip, RoadTripKm(shops, roadKm, roadTrip)!.Value, RoadLoopKm(shops, roadKm, roadTrip)!.Value, costPerKm);
+        return new List<Basket> { cheapest };
     }
 
     // The three lists are in the same order. A basket with no road or beyond max km by road is left out;
@@ -390,6 +611,7 @@ public class BasketService : IBasketService
             new Dictionary<(int ItemId, int StoreId), int>());
     }
 
+    // Rows saved before baskets could span stores have no store of their own, so they answer with the basket's.
     private static BasketResponseDto ToResponse(
         Basket basket,
         IReadOnlyDictionary<(int ItemId, int StoreId), int> reportCounts)
@@ -403,7 +625,9 @@ public class BasketService : IBasketService
                 item.UnitCost,
                 item.RowTotal,
                 item.Verdict,
-                reportCounts.GetValueOrDefault((item.ItemId, basket.StoreId))))
+                reportCounts.GetValueOrDefault((item.ItemId, item.StoreId ?? basket.StoreId)),
+                item.StoreId ?? basket.StoreId,
+                item.StoreName ?? basket.StoreName))
             .ToList();
 
         return new BasketResponseDto(
@@ -436,8 +660,11 @@ public class BasketService : IBasketService
                     i.UnitCost,
                     i.RowTotal,
                     i.Verdict,
-                    reportCounts.GetValueOrDefault((i.ItemId, a.StoreId)))).ToList()
-            )).ToList()
+                    reportCounts.GetValueOrDefault((i.ItemId, a.StoreId)),
+                    a.StoreId,
+                    a.StoreName)).ToList()
+            )).ToList(),
+            basket.Stops.Select(s => new BasketStopDto(s.StoreId, s.StoreName, s.LocationAddress)).ToList()
         );
     }
 }

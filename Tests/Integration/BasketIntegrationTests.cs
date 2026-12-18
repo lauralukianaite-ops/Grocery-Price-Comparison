@@ -93,10 +93,22 @@ public class BasketIntegrationTests
         _distances.RoadKm.Add(("Iki street 3", 3));
     }
 
-    private static BasketRequestDto MilkAndBread(double? latitude = null, double? longitude = null, double? maxKm = null)
+    // Assorti gets a shop 0.55 km north of the user. By road: 1 km from the user, 4 km on to Iki, 0.5 km from Iki to it.
+    private void AddAssortiShop()
+    {
+        _context.StoreLocations.Add(
+            new StoreLocation { StoreId = 4, Address = "Assorti street 4", Latitude = 54.6922, Longitude = UserLongitude });
+        _context.SaveChanges();
+        _distances.RoadKm.Add(("Assorti street 4", 1));
+        _distances.RoadKmBetweenShops.Add(("Assorti street 4", "Iki street 3", 4));
+        _distances.RoadKmBetweenShops.Add(("Iki street 3", "Assorti street 4", 0.5));
+    }
+
+    private static BasketRequestDto MilkAndBread(
+        double? latitude = null, double? longitude = null, double? maxKm = null, int? maxStores = null)
     {
         var items = new List<BasketRequestItemDto> { new(Milk, 1), new(Bread, 1) };
-        return new BasketRequestDto(items, "normal", null, latitude, longitude, null, maxKm);
+        return new BasketRequestDto(items, "normal", null, latitude, longitude, null, maxKm, maxStores);
     }
 
     private async Task<BasketResponseDto> CreateOk(BasketRequestDto request)
@@ -188,6 +200,137 @@ public class BasketIntegrationTests
         Assert.Equal(DiscountVerdict.False, iki.Rows.Single(r => r.ItemId == Milk).Verdict);
         Assert.Equal(DiscountVerdict.Real, iki.Rows.Single(r => r.ItemId == Bread).Verdict);
         Assert.Equal(DiscountVerdict.Real, basket.Rows.Single(r => r.ItemId == Milk).Verdict);
+    }
+
+    // Max stores 2: milk at Assorti (1.00) + bread at Maxima (10.00, same as Rimi, Maxima sorts first) is 11.00 and goes before Rimi 19.00.
+    // Opened by its id it gives the stops, each row's store and the single stores after it; the report on Maxima's bread is counted on the bread row.
+    [Fact]
+    public async Task MaxStoresTwo_CombinationGoesFirst_WithStopsAndEachRowsStore()
+    {
+        _context.PriceReports.Add(new PriceReport { ItemId = Bread, StoreId = 2, ReportedPrice = 9.00m, ReportedAtUtc = DateTime.UtcNow });
+        _context.SaveChanges();
+
+        var created = await CreateOk(MilkAndBread(maxStores: 2));
+        _context.ChangeTracker.Clear();
+        var result = await _controller.Get(created.Id);
+        var opened = Assert.IsType<BasketResponseDto>(Assert.IsType<OkObjectResult>(result).Value);
+
+        Assert.Equal("Assorti + Maxima", opened.StoreName);
+        Assert.Equal(11.00m, opened.GrandTotal);
+        Assert.Equal(new List<string> { "Assorti", "Maxima" }, opened.Stops.Select(s => s.StoreName));
+        Assert.Equal(new List<int> { 4, 2 }, opened.Rows.Select(r => r.StoreId));
+        Assert.Equal(new List<string> { "Assorti", "Maxima" }, opened.Rows.Select(r => r.StoreName));
+        Assert.Equal(new List<int> { 0, 1 }, opened.Rows.Select(r => r.PriceReportCount));
+        Assert.Equal(new List<string> { "Rimi", "Maxima", "Iki" }, opened.Alternatives.Select(a => a.StoreName));
+        Assert.All(opened.Alternatives[0].Rows, row => Assert.Equal("Rimi", row.StoreName));
+    }
+
+    // Maxima sold bread for 9.00 yesterday and today "discounts" it from 15.00 to 10.00.
+    // In Assorti + Maxima the bread row is Maxima's, so it is a false discount; the milk row is Assorti's and is not.
+    [Fact]
+    public async Task CombinationRows_GetTheVerdictOfTheirOwnStore()
+    {
+        var maximaBread = _context.Prices.Single(p => p.StoreId == 2 && p.ItemId == Bread);
+        maximaBread.RetailCost = 15.00m;
+        _context.Prices.Add(new Price { StoreId = 2, ItemId = Bread, Cost = 9.00m, RecordedAt = DateTime.UtcNow.AddDays(-1) });
+        _context.SaveChanges();
+
+        var basket = await CreateOk(MilkAndBread(maxStores: 2));
+
+        Assert.Equal("Assorti + Maxima", basket.StoreName);
+        Assert.Equal(DiscountVerdict.False, basket.Rows.Single(r => r.ItemId == Bread).Verdict);
+        Assert.Equal(DiscountVerdict.Real, basket.Rows.Single(r => r.ItemId == Milk).Verdict);
+    }
+
+    // Milk at Assorti 1.00 + bread at Iki 11.00 = 12.00.
+    // By road Iki first is 3 + 0.5 = 3.5 km and 1 km home, Assorti first is 1 + 4 = 5 km and 3 km home.
+    // So the trip is Iki then Assorti: travel 4.5 x 0.20 = 0.90, total 12.90, in front of Iki alone (23.20) and Maxima (33.60).
+    [Fact]
+    public async Task MaxStoresWithLocation_CombinationGoesFirst_WithTheShorterOrderByRoad()
+    {
+        AddAssortiShop();
+
+        var basket = await CreateOk(MilkAndBread(UserLatitude, UserLongitude, maxStores: 2));
+
+        Assert.Equal("Iki + Assorti", basket.StoreName);
+        Assert.Equal(new List<string> { "Iki street 3", "Assorti street 4" }, basket.Stops.Select(s => s.Address));
+        Assert.Equal(12.00m, basket.GroceriesTotal);
+        Assert.Equal(3.5, basket.DistanceKm);
+        Assert.Equal(0.90m, basket.TravelCost);
+        Assert.Equal(12.90m, basket.GrandTotal);
+        Assert.Equal(new List<string> { "Iki", "Maxima" }, basket.Alternatives.Select(a => a.StoreName));
+    }
+
+    // No road between Assorti's shop and Iki's in either direction: no combination card, Iki alone is first as without max stores.
+    [Fact]
+    public async Task MaxStoresWithLocation_NoRoadBetweenTheShops_GivesNoCombination()
+    {
+        AddAssortiShop();
+        _distances.RoadKmBetweenShops.Clear();
+
+        var basket = await CreateOk(MilkAndBread(UserLatitude, UserLongitude, maxStores: 2));
+
+        Assert.Equal("Iki", basket.StoreName);
+        Assert.Empty(basket.Stops);
+    }
+
+    // 60 km by road between the shops: 64 km with the way home, travel 12.80, total 24.80. Iki alone costs 23.20, so no combination card.
+    [Fact]
+    public async Task MaxStoresWithLocation_CombinationCostsMoreByRoad_GivesNoCombination()
+    {
+        AddAssortiShop();
+        _distances.RoadKmBetweenShops.Clear();
+        _distances.RoadKmBetweenShops.Add(("Assorti street 4", "Iki street 3", 60));
+        _distances.RoadKmBetweenShops.Add(("Iki street 3", "Assorti street 4", 60));
+
+        var basket = await CreateOk(MilkAndBread(UserLatitude, UserLongitude, maxStores: 2));
+
+        Assert.Equal("Iki", basket.StoreName);
+        Assert.Equal(23.20m, basket.GrandTotal);
+        Assert.Empty(basket.Stops);
+    }
+
+    // Google answers for the single stores but not for the trip between the shops: 503, and nothing is saved.
+    [Fact]
+    public async Task MaxStoresWithLocation_GoogleFailsOnTheTrip_Gives503()
+    {
+        AddAssortiShop();
+        _distances.FailsBetweenShops = true;
+
+        var result = await _controller.Create(MilkAndBread(UserLatitude, UserLongitude, maxStores: 2));
+
+        var unavailable = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(503, unavailable.StatusCode);
+        Assert.Empty(_context.Baskets);
+    }
+
+    // Bread is only in Rimi, Maxima and Iki, kefir only in Assorti: no single store has both, so the combination is the only card.
+    [Fact]
+    public async Task MaxStoresWithLocation_NoSingleStoreHasEverything_CombinationIsTheOnlyCard()
+    {
+        AddAssortiShop();
+        _context.Prices.Add(new Price { StoreId = 4, ItemId = Kefir, Cost = 2.00m });
+        _context.SaveChanges();
+        var items = new List<BasketRequestItemDto> { new(Bread, 1), new(Kefir, 1) };
+        var request = new BasketRequestDto(items, "normal", null, UserLatitude, UserLongitude, MaxStores: 2);
+
+        var basket = await CreateOk(request);
+
+        Assert.Equal("Iki + Assorti", basket.StoreName);
+        Assert.Equal(13.90m, basket.GrandTotal);
+        Assert.Empty(basket.Alternatives);
+    }
+
+    // Without max stores the answer is today's: Rimi alone, no stops, and every row carries Rimi.
+    [Fact]
+    public async Task WithoutMaxStores_NoStops_AndRowsCarryTheBasketsStore()
+    {
+        var basket = await CreateOk(MilkAndBread());
+
+        Assert.Equal("Rimi", basket.StoreName);
+        Assert.Empty(basket.Stops);
+        Assert.All(basket.Rows, row => Assert.Equal(1, row.StoreId));
+        Assert.All(basket.Rows, row => Assert.Equal("Rimi", row.StoreName));
     }
 
     // An id that was never saved gives 404.
